@@ -45,7 +45,7 @@ Eventi e topic vengono creati automaticamente, senza un elenco di categorie defi
 ### 1. Acquisizione e archivio storico
 
 - Importare articoli dalla API GNews; mantenere la possibilità di sostituire la sorgente se il pilot ne mostra limiti incompatibili con il prodotto.
-- Tentare un aggiornamento circa ogni ora, per una vista quasi in tempo reale nei limiti della sorgente scelta. Il test iniziale deve verificare se i nuovi dati arrivano davvero con questa frequenza.
+- Tentare un aggiornamento ogni 30 minuti, per una vista quasi in tempo reale nei limiti della sorgente scelta. Il test iniziale deve verificare se i nuovi dati arrivano davvero con questa frequenza e senza superare la quota giornaliera.
 - Non restringere il prodotto a un settore tematico; dichiarare però quali query, categorie e intervalli temporali di GNews compongono il corpus effettivamente osservato.
 - Normalizzare i dati in un formato comune.
 - Evitare duplicati esatti dello stesso articolo.
@@ -141,7 +141,7 @@ Il database locale conserva i dati importati e i risultati del clustering. La da
 
 ## Esecuzione continua e server
 
-Il sito pubblico e l'archivio devono restare disponibili in modo continuativo. Un processo separato tenta l'acquisizione e l'aggiornamento dei gruppi circa ogni ora; il modello semantico lavora sui nuovi articoli quando serve, senza rielaborare l'intero archivio a ogni ciclo. Dopo un riavvio, il sistema deve riprendere senza duplicare dati e mostrare l'ultimo aggiornamento riuscito.
+Il sito pubblico e l'archivio devono restare disponibili in modo continuativo. Un processo separato tenta l'acquisizione e l'aggiornamento dei gruppi ogni 30 minuti; il modello semantico lavora sui nuovi articoli quando serve, senza rielaborare l'intero archivio a ogni ciclo. Dopo un riavvio, il sistema deve riprendere senza duplicare dati e mostrare l'ultimo aggiornamento riuscito.
 
 È disponibile un Dell OptiPlex 7040 Micro con Ubuntu Linux, Intel i5-6400T (4 core/4 thread), 8 GB di RAM espandibili a 32 GB, SSD da 256 GB e sola grafica integrata. Il modello di embedding già installato ha superato i carichi di prova descritti sopra. Resta da misurare il carico completo: importazione, clustering, database e risposta del sito mentre arrivano nuovi articoli. Verificare anche RAM e spazio occupato nel tempo. Evitare algoritmi che richiedono di confrontare in memoria ogni articolo storico con tutti gli altri.
 
@@ -164,7 +164,7 @@ Gli articoli originali non devono essere eliminati dopo il clustering: sono nece
 
 Ordine di lavoro:
 
-1. ottenere l'accesso accademico GNews e testare il campionamento per varietà delle testate, storico, lingue, aggiornamenti orari e uso dei dati su un sito pubblico;
+1. ottenere l'accesso accademico GNews e testare il campionamento per varietà delle testate, storico, lingue, aggiornamenti ogni 30 minuti e uso dei dati su un sito pubblico;
 2. definire schema dati e archivio persistente;
 3. implementare importazione, aggiornamento, normalizzazione e deduplicazione;
 4. creare il clustering articolo → evento e ripetere la valutazione su esempi controllati;
@@ -211,7 +211,7 @@ Il prototipo è riuscito se, su un dataset documentato:
 - fattibilità dell'importazione iniziale dell'ultimo mese;
 - conferma o sostituzione del modello di embedding installato in base alla lingua e alla qualità dei cluster; algoritmo e parametri di clustering;
 - eventuale limite geografico del corpus: non assumere che un solo paese migliori automaticamente i cluster; confrontare, per quanto possibile, campioni con la stessa lingua e un numero simile di articoli/testate prima di decidere;
-- fattibilità dell'aggiornamento orario con le sorgenti scelte;
+- sostenibilità dell'aggiornamento ogni 30 minuti rispetto alla quota e alla disponibilità della sorgente;
 - hosting domestico o esterno, stack tecnico, backup e risorse necessarie;
 - eventuali metriche aggiuntive per confrontare fonti, eventi e topic.
 - utilità di mostrare anche la quota percentuale di articoli di un topic rispetto a tutti gli articoli raccolti nel giorno; per ora il grafico richiesto mostra il numero di articoli.

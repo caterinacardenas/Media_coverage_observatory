@@ -3,6 +3,7 @@
 import io
 import json
 import re
+import sys
 import tempfile
 import unittest
 from dataclasses import replace
@@ -13,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from observatory.archive import Archive, get_state
+from observatory.__main__ import gnews_key, parse_args
 from observatory.cleanup import purge_dpg_media_privacy_gates
 from observatory.clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from observatory.models import ROME, Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
@@ -64,6 +66,20 @@ class TestEmbedder:
 
 
 class SourceTests(unittest.TestCase):
+    def test_worker_defaults_to_thirty_minutes(self):
+        with patch.object(sys, "argv", ["observatory", "worker"]):
+            args = parse_args()
+        self.assertEqual(args.interval_minutes, 30)
+
+    def test_gnews_key_can_be_read_from_protected_file(self):
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as key_file:
+            key_file.write("fixture-key\n")
+            key_file.flush()
+            with patch.dict("os.environ", {
+                "GNEWS_API_KEY": "", "GNEWS_API_KEY_FILE": key_file.name,
+            }):
+                self.assertEqual(gnews_key(), "fixture-key")
+
     def test_dpg_privacy_gate_is_excluded_but_hln_article_is_kept(self):
         gate = payload("gate", "DPG Media Privacy Gate", url=PRIVACY_GATE_URL)
         article = payload("article", "Harbor trial", url="https://www.hln.be/nieuws/harbor-trial~abc/")

@@ -51,13 +51,15 @@ Per verificare lo storico, sostituisci le date con un giorno già concluso. Gli 
 
 Da un altro terminale sul server esegui `curl -fsS http://127.0.0.1:8000/healthz`. Per provare il sito da un altro computer durante il pilot, usa un tunnel SSH verso la porta locale. Il sito e l'acquisizione devono ricevere lo stesso `OBS_DB_PATH`.
 
-Per una prova continua avvia `.venv/bin/python -m observatory worker` in un secondo processo con la chiave e il percorso dell'archivio nel suo ambiente. Il worker tenta un ciclo ogni 60 minuti. Le ultime tre ore si sovrappongono tra cicli per recuperare articoli indicizzati in ritardo. Dopo una pausa più lunga puoi recuperare le date mancanti con `ingest --start … --end …`.
+Per una prova continua avvia `.venv/bin/python -m observatory worker` in un secondo processo con la chiave e il percorso dell'archivio nel suo ambiente. Il worker tenta un ciclo ogni 30 minuti; puoi cambiare la frequenza con `--interval-minutes`. Le ultime tre ore si sovrappongono tra cicli per recuperare articoli indicizzati in ritardo. Dopo una pausa più lunga puoi recuperare le date mancanti con `ingest --start … --end …`.
+
+Su un servizio persistente puoi fornire la chiave tramite un file leggibile solo dall'utente del processo e impostare `GNEWS_API_KEY_FILE` al relativo percorso. Con systemd è preferibile usare `LoadCredential=` e passare il file temporaneo sotto `/run/credentials`, senza scrivere la chiave nell'unità o nel repository.
 
 ## Campionamento
 
 La configurazione iniziale usa Top Headlines in inglese, tutte le nove categorie e nessun filtro geografico. Richiede fino a due pagine da 25 risultati per categoria e finestra. Il pilot del 18 novembre 2026 ha recuperato 90 articoli da 62 testate in inglese e 28 articoli da 18 testate in italiano nelle stesse tre ore, con una pagina da 10. Con due pagine da 25, il campione in inglese del 19 ottobre ha restituito 403 articoli da 232 testate in 18 richieste. [Documentazione di Top Headlines](https://docs.gnews.io/endpoints/top-headlines-endpoint)
 
-Il limite teorico con questi parametri è di 432 richieste ogni 24 cicli orari, oppure 540 per importare 30 giorni di storico. Fai il conto rispetto alla quota effettiva del tuo piano prima di eseguire prove aggiuntive. La pagina **Data coverage** mostra i risultati ricevuti e quelli segnalati da GNews per categoria, insieme ai limiti di campionamento e ai giorni parziali o mancanti. [Piano accademico GNews](https://gnews.io/student-education)
+Il limite teorico con questi parametri è di 864 richieste ogni 48 cicli giornalieri da 30 minuti, oppure 540 per importare 30 giorni di storico. Su una quota da 1.000 richieste/giorno restano al massimo 136 richieste per prove o recuperi: monitora gli errori di quota prima di aggiungere altri job. La pagina **Data coverage** mostra i risultati ricevuti e quelli segnalati da GNews per categoria, insieme ai limiti di campionamento e ai giorni parziali o mancanti. [Piano accademico GNews](https://gnews.io/student-education)
 
 Per ripetere il confronto senza creare un archivio, esegui `python -m observatory probe --language en --language it --days-ago 1 --days-ago 30` con la chiave nell'ambiente. Aggiungi `--country` per provare un filtro geografico. Il comando stampa conteggi di articoli e testate, date di pubblicazione estreme ed esiti per categoria.
 
@@ -65,7 +67,7 @@ Per ripetere il confronto senza creare un archivio, esegui `python -m observator
 
 | Variabile | Valore iniziale o funzione |
 | --- | --- |
-| `GNEWS_API_KEY` | Credenziale richiesta per `ingest`, `worker` e `probe`. |
+| `GNEWS_API_KEY`, `GNEWS_API_KEY_FILE` | Credenziale richiesta per `ingest`, `worker` e `probe`, direttamente nell'ambiente oppure tramite file protetto. |
 | `GNEWS_LANGUAGE`, `GNEWS_COUNTRY` | `en` e nessun filtro per paese della testata. |
 | `GNEWS_CATEGORIES`, `GNEWS_QUERY` | Categorie separate da virgole. Una query attiva l'endpoint Search. |
 | `GNEWS_PAGE_SIZE`, `GNEWS_PAGES` | `25` e `2`. |

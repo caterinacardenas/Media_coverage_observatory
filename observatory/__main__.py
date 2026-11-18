@@ -38,7 +38,7 @@ def parse_args():
 
     worker = commands.add_parser("worker", help="Run acquisition and clustering in a separate process")
     worker.add_argument("--lookback-hours", type=int, default=3)
-    worker.add_argument("--interval-minutes", type=int, default=60)
+    worker.add_argument("--interval-minutes", type=int, default=30)
 
     probe = commands.add_parser("probe", help="Measure a limited GNews sample without creating an archive")
     probe.add_argument("--language", action="append", help="Language to test, may be repeated")
@@ -71,8 +71,16 @@ def cluster_worker(archive):
 
 def gnews_key(*, ask=False):
     key = getpass.getpass("GNews API key: ").strip() if ask else os.getenv("GNEWS_API_KEY", "").strip()
+    key_file = os.getenv("GNEWS_API_KEY_FILE", "").strip()
+    if not key and not ask and key_file:
+        try:
+            key = Path(key_file).read_text(encoding="utf-8").strip()
+        except OSError:
+            # Il percorso può descrivere la disposizione dei segreti del server;
+            # non lo includiamo nei log del worker.
+            raise ValueError("Unable to read GNEWS_API_KEY_FILE") from None
     if not key:
-        raise ValueError("Set GNEWS_API_KEY to run GNews acquisition")
+        raise ValueError("Set GNEWS_API_KEY or GNEWS_API_KEY_FILE to run GNews acquisition")
     return key
 
 
