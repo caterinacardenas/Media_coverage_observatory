@@ -44,6 +44,12 @@ class TestEmbedder:
         "Harbor opening": [0.89, 0, 0.45, 0],
         "Research grant": [0, 0, 0, 1],
         "DPG Media Privacy Gate": [0.89, 0.45, 0, 0],
+        "Australia HPV vaccination record low": [1, 0, 0, 0],
+        "Ireland cervical cancer elimination target": [0.86, 0.51, 0, 0],
+        "Voyager reaches one light-day milestone": [0, 1, 0, 0],
+        "Voyager crosses one light-day from Earth": [0, 0.835, 0.55, 0],
+        "IGAD treaty ratification": [0, 0, 1, 0],
+        "Olympic sailing review": [0, 0.66, 0.75, 0],
     }
 
     def __init__(self):
@@ -203,6 +209,46 @@ class ArchiveTests(unittest.TestCase):
             self.assertNotEqual(topic_ids["Harbor trial"], topic_ids["Research grant"])
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM article_origins").fetchone()[0], 5)
 
+    def test_title_guard_splits_distinct_facts_and_keeps_paraphrases(self):
+        self.stage([
+            payload("hpv-au", "Australia HPV vaccination record low"),
+            payload("hpv-ie", "Ireland cervical cancer elimination target", outlet="two"),
+            payload("voyager-a", "Voyager reaches one light-day milestone", outlet="three"),
+            payload("voyager-b", "Voyager crosses one light-day from Earth", outlet="four"),
+        ])
+        self.assertEqual(self.worker.process(), 4)
+        with self.archive.transaction() as connection:
+            memberships = {
+                row["title"]: row["event_id"] for row in connection.execute(
+                    """
+                    SELECT a.title, m.event_id FROM articles a
+                    JOIN memberships m ON m.article_id = a.id AND m.version = ?
+                    """,
+                    (self.worker.version,),
+                )
+            }
+        self.assertNotEqual(
+            memberships["Australia HPV vaccination record low"],
+            memberships["Ireland cervical cancer elimination target"],
+        )
+        self.assertEqual(
+            memberships["Voyager reaches one light-day milestone"],
+            memberships["Voyager crosses one light-day from Earth"],
+        )
+
+    def test_topic_title_guard_blocks_unrelated_broad_similarity(self):
+        self.stage([
+            payload("igad", "IGAD treaty ratification"),
+            payload("sailing", "Olympic sailing review", outlet="two"),
+        ])
+        self.assertEqual(self.worker.process(), 2)
+        with self.archive.transaction() as connection:
+            rows = connection.execute(
+                "SELECT label, topic_id FROM events WHERE version = ? ORDER BY label",
+                (self.worker.version,),
+            ).fetchall()
+        self.assertEqual(len({row["topic_id"] for row in rows}), 2)
+
     def test_archive_filter_keeps_legitimate_article_from_same_outlet(self):
         gate = payload("gate", "DPG Media Privacy Gate", url=PRIVACY_GATE_URL)
         article = payload("article", "Harbor trial", url="https://www.hln.be/nieuws/harbor-trial~abc/")
@@ -262,7 +308,11 @@ class ArchiveTests(unittest.TestCase):
         self.worker.process()
         with self.archive.transaction() as connection:
             old_event = connection.execute("SELECT id FROM events LIMIT 1").fetchone()[0]
-        rebuilt = ClusterWorker(self.archive, replace(self.settings, event_threshold=0.75), self.embedder)
+        rebuilt = ClusterWorker(
+            self.archive,
+            replace(self.settings, event_threshold=0.78, topic_threshold=0.72),
+            self.embedder,
+        )
         with self.assertRaises(ValueError):
             rebuilt.verify_active()
         self.assertEqual(rebuilt.process(rebuild=True), 2)

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from urllib.error import HTTPError, URLError
@@ -14,7 +15,20 @@ from .archive import Archive, get_state, set_default, set_state
 from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
 
 BATCH_SIZE = 64
-ALGORITHM_REVISION = "centroid-and-anchor-1"
+ALGORITHM_REVISION = "centroid-anchor-and-title-2"
+
+# Parole frequenti nei titoli che non identificano una vicenda. Il filtro non
+# cerca di capire la lingua: elimina solo segnali deboli che nel pilot hanno
+# permesso merge fra fatti distinti (per esempio il solo termine "rates").
+GENERIC_TITLE_TERMS = {
+    "about", "after", "again", "against", "ahead", "amid", "among", "around",
+    "before", "behind", "being", "between", "could", "during", "first", "from",
+    "have", "into", "latest", "live", "more", "news", "report", "reports",
+    "review", "says", "study", "than", "their", "there", "these", "they",
+    "this", "those", "through", "today", "under", "update", "updates", "what",
+    "when", "where", "which", "while", "with", "would", "rates",
+}
+TITLE_TERM = re.compile(r"[^\W_][\w’'-]*", re.UNICODE)
 
 
 class EmbeddingError(RuntimeError):
@@ -44,15 +58,25 @@ class Ollama:
 
 @dataclass(frozen=True)
 class ClusteringSettings:
-    event_threshold: float = 0.84
-    topic_threshold: float = 0.72
+    event_threshold: float = 0.835
+    topic_threshold: float = 0.76
     event_gap_hours: int = 96
     event_span_days: int = 14
     topic_gap_days: int = 28
+    event_min_shared_terms: int = 1
+    topic_min_shared_terms: int = 1
+    event_semantic_override: float = 0.90
+    topic_semantic_override: float = 0.90
 
     def __post_init__(self):
         if not 0 < self.topic_threshold <= self.event_threshold <= 1:
             raise ValueError("Clustering thresholds must satisfy 0 < topic <= event <= 1")
+        if not 0 <= self.event_min_shared_terms <= 10 or not 0 <= self.topic_min_shared_terms <= 10:
+            raise ValueError("Shared title term requirements must be between 0 and 10")
+        if not self.event_threshold <= self.event_semantic_override <= 1:
+            raise ValueError("Event semantic override must be at least the event threshold")
+        if not self.topic_threshold <= self.topic_semantic_override <= 1:
+            raise ValueError("Topic semantic override must be at least the topic threshold")
         if not 1 <= self.event_gap_hours <= self.event_span_days * 24 <= 24 * 365:
             raise ValueError("Event gap and span must be positive, increasing and at most 365 days")
         if not 1 <= self.topic_gap_days <= 365:
@@ -67,6 +91,18 @@ class ClusteringSettings:
             event_gap_hours=int(os.getenv("OBS_EVENT_GAP_HOURS", defaults.event_gap_hours)),
             event_span_days=int(os.getenv("OBS_EVENT_SPAN_DAYS", defaults.event_span_days)),
             topic_gap_days=int(os.getenv("OBS_TOPIC_GAP_DAYS", defaults.topic_gap_days)),
+            event_min_shared_terms=int(os.getenv(
+                "OBS_EVENT_MIN_SHARED_TERMS", defaults.event_min_shared_terms
+            )),
+            topic_min_shared_terms=int(os.getenv(
+                "OBS_TOPIC_MIN_SHARED_TERMS", defaults.topic_min_shared_terms
+            )),
+            event_semantic_override=float(os.getenv(
+                "OBS_EVENT_SEMANTIC_OVERRIDE", defaults.event_semantic_override
+            )),
+            topic_semantic_override=float(os.getenv(
+                "OBS_TOPIC_SEMANTIC_OVERRIDE", defaults.topic_semantic_override
+            )),
         )
 
 
@@ -89,6 +125,7 @@ def normalized(vector):
 @dataclass
 class Cluster:
     id: int
+    label: str
     first_at: str
     last_at: str
     anchor: np.ndarray
@@ -100,7 +137,7 @@ class Cluster:
     def from_row(cls, row, *, is_event=False):
         vector_sum = read_vector(row["vector_sum"])
         return cls(
-            row["id"], row["first_at"], row["last_at"], read_vector(row["anchor"]),
+            row["id"], row["label"], row["first_at"], row["last_at"], read_vector(row["anchor"]),
             vector_sum, normalized(vector_sum),
             row["topic_id"] if is_event else None,
         )
@@ -112,7 +149,17 @@ class Cluster:
         self.last_at = max(self.last_at, at)
 
 
-def _best_match(candidates, vector, lower, upper, threshold, span_limits=None):
+def title_terms(title):
+    return {
+        term for term in (match.group(0).casefold().strip("'-’") for match in TITLE_TERM.finditer(title))
+        if len(term) >= 4 and term not in GENERIC_TITLE_TERMS and not term.isdecimal()
+    }
+
+
+def _best_match(
+    candidates, vector, lower, upper, threshold, span_limits=None, *, title="",
+    min_shared_terms=0, semantic_override=1.0,
+):
     eligible = [
         cluster for cluster in candidates
         if cluster.last_at >= lower and cluster.first_at <= upper
@@ -127,10 +174,18 @@ def _best_match(candidates, vector, lower, upper, threshold, span_limits=None):
     # Richiediamo vicinanza anche al primo membro. La sola media può cambiare
     # gradualmente e finire per unire due avvenimenti diversi.
     centroid_scores = np.einsum("ij,j->i", np.stack([cluster.centroid for cluster in eligible]), vector)
+    incoming_terms = title_terms(title) if min_shared_terms else set()
     best, best_score = None, threshold
     for index in np.flatnonzero(centroid_scores >= threshold):
         candidate = eligible[index]
         score = min(1.0, float(centroid_scores[index]), float(np.dot(candidate.anchor, vector)))
+        # Una similarità moderata da sola non basta: nel pilot il modello ha
+        # avvicinato titoli con forma giornalistica simile ma fatti scollegati.
+        # Un punteggio molto alto resta un'uscita per parafrasi senza parole comuni.
+        if min_shared_terms and score < semantic_override and len(
+            incoming_terms & title_terms(candidate.label)
+        ) < min_shared_terms:
+            continue
         if score >= threshold and (best is None or score > best_score):
             best, best_score = candidate, score
     return (best, best_score) if best else (None, 1.0)
@@ -170,12 +225,16 @@ class Candidates:
             utc_text(when - self.worker.event_gap), utc_text(when + self.worker.event_gap),
             settings.event_threshold,
             (utc_text(when - self.worker.event_span), utc_text(when + self.worker.event_span)),
+            title=article["title"], min_shared_terms=settings.event_min_shared_terms,
+            semantic_override=settings.event_semantic_override,
         )
         if event is None:
             topic, topic_score = _best_match(
                 self.topics.values(), vector,
                 utc_text(when - self.worker.topic_gap), utc_text(when + self.worker.topic_gap),
                 settings.topic_threshold,
+                title=article["title"], min_shared_terms=settings.topic_min_shared_terms,
+                semantic_override=settings.topic_semantic_override,
             )
             if topic is None:
                 topic = self._create("topics", article, vector)
@@ -214,7 +273,7 @@ class Candidates:
             values += (topic_id, topic_score)
         placeholders = ", ".join("?" for _ in values)
         cursor = self.connection.execute(f"INSERT INTO {table} ({columns}) VALUES ({placeholders})", values)
-        return Cluster(cursor.lastrowid, at, at, vector, vector, vector, topic_id)
+        return Cluster(cursor.lastrowid, article["title"], at, at, vector, vector, vector, topic_id)
 
     def _save(self, table, cluster):
         self.connection.execute(
