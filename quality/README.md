@@ -78,6 +78,14 @@ contenere sovrapposizioni. Le colonne “nuovi” e “testate” sono deduplica
 database. I tre giorni storici hanno prodotto 1.138 articoli nuovi; dopo i due
 cicli orari l'archivio di verifica contiene 1.210 articoli di 475 testate.
 
+Dopo la selezione è stato verificato anche un ingest incrementale con gli esatti
+default finali `0.835/0.76`: 504 risultati dichiarati, 372 ricevuti, 190 nuovi
+articoli di 106 testate, 6 privacy gate filtrati e 18 richieste. Il fetch ha
+richiesto 15.873 s e il clustering 7.220 s. L'archivio finale di replay e ingest
+contiene 900 articoli di 379 testate, 750 eventi e 667 topic attivi; le
+regressioni HPV e Nvidia restano corrette e la dashboard continua a rispondere
+con HTTP 200.
+
 Con 18 richieste per strategia sul 2026-11-17:
 
 | Strategia | Dichiarati | Ricevuti | Unici | Testate | Privacy gate | Tempo |
