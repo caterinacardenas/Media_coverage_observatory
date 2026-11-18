@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .archive import Archive, get_state, set_default
+from .cleanup import purge_dpg_media_privacy_gates
 from .clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from .demo import DemoEmbedder, build_demo
 from .models import ROME, Window, days_between, utc_now, utc_text
@@ -28,6 +29,7 @@ def parse_args():
     commands.add_parser("demo", help="Populate a separate archive with synthetic news")
     commands.add_parser("cluster", help="Process articles already in the archive")
     commands.add_parser("recluster", help="Build and activate a version with current clustering settings")
+    commands.add_parser("cleanup", help="Remove known technical consent pages from the archive")
 
     ingest = commands.add_parser("ingest", help="Run a single update or a historical import")
     ingest.add_argument("--start", type=date.fromisoformat, help="First local day of historical import")
@@ -164,6 +166,11 @@ def run(args):
                 set_default(connection, "demo_seeded", "yes")
         assigned = cluster_worker(archive).process()
         LOG.info("Demo archive %s: %d articles assigned", archive.path, assigned)
+        return 0
+
+    if args.command == "cleanup":
+        removed = purge_dpg_media_privacy_gates(archive)
+        LOG.info("Removed %d DPG Media privacy gate records", removed)
         return 0
 
     if args.command in {"cluster", "recluster"}:

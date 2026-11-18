@@ -13,13 +13,18 @@ from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from observatory.archive import Archive, get_state
+from observatory.cleanup import purge_dpg_media_privacy_gates
 from observatory.clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
-from observatory.models import Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
+from observatory.models import ROME, Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
 from observatory.reports import archive_summary, chart_data, coverage_by_day, event_day
 from observatory.sources import GNews, Sampling
 from observatory.web import create_app
 
 DAY = date(2025, 11, 18)
+PRIVACY_GATE_URL = (
+    "https://myprivacy.dpgmedia.be/consent?siteKey=fixture&"
+    "callbackUrl=https%3A%2F%2Fwww.hln.be%2Fprivacy-gate%2Faccept-tcf2"
+)
 
 
 def payload(uid, title, *, outlet="one", published_at=None, url=None):
@@ -38,6 +43,7 @@ class TestEmbedder:
         "Harbor trial": [0.89, 0.45, 0, 0],
         "Harbor opening": [0.89, 0, 0.45, 0],
         "Research grant": [0, 0, 0, 1],
+        "DPG Media Privacy Gate": [0.89, 0.45, 0, 0],
     }
 
     def __init__(self):
@@ -52,6 +58,22 @@ class TestEmbedder:
 
 
 class SourceTests(unittest.TestCase):
+    def test_dpg_privacy_gate_is_excluded_but_hln_article_is_kept(self):
+        gate = payload("gate", "DPG Media Privacy Gate", url=PRIVACY_GATE_URL)
+        article = payload("article", "Harbor trial", url="https://www.hln.be/nieuws/harbor-trial~abc/")
+        for item in (gate, article):
+            item["source"] = {"name": "HLN", "url": "https://www.hln.be"}
+        source = GNews("fixture-key", Sampling(categories=("general",)))
+        with patch("observatory.sources.urlopen", return_value=io.BytesIO(json.dumps({
+            "totalArticles": 2, "articles": [gate, article],
+        }).encode("utf-8"))):
+            result = source.collect(Window.for_day(DAY))
+        self.assertEqual([item.title for item in result.articles], ["Harbor trial"])
+        self.assertEqual(result.articles[0].domain, "hln.be")
+        self.assertEqual(result.status, "success")
+        self.assertEqual(result.scopes[0].skipped, 0)
+        self.assertEqual(result.scopes[0].filtered, 1)
+
     def test_gnews_auth_pagination_and_normalization(self):
         source = GNews("fixture-key", Sampling(categories=("general",), page_size=1, pages=2))
         window = Window.for_day(DAY)
@@ -126,6 +148,37 @@ class ArchiveTests(unittest.TestCase):
             articles, [scope or ScopeResult("test", received=len(items))],
         ))
 
+    def insert_legacy_gate(self, uid, *, language="en"):
+        item = payload(
+            uid, "DPG Media Privacy Gate",
+            url=f"{PRIVACY_GATE_URL}&legacy={uid}",
+        )
+        item["lang"] = language
+        item["source"] = {"name": "HLN", "url": "https://www.hln.be"}
+        article = Article.normalize(item, language)
+        with self.archive.transaction(write=True) as connection:
+            connection.execute(
+                "INSERT INTO publishers (name, domain) VALUES (?, ?) ON CONFLICT(domain) DO NOTHING",
+                (article.publisher, article.domain),
+            )
+            cursor = connection.execute(
+                """
+                INSERT INTO articles (
+                    canonical_url, url, publisher_id, title, description,
+                    language, published_at, publication_day
+                ) VALUES (?, ?, (SELECT id FROM publishers WHERE domain = ?), ?, ?, ?, ?, ?)
+                """,
+                (
+                    article.canonical_url, article.url, article.domain, article.title,
+                    article.description, article.language, utc_text(article.published_at),
+                    article.published_at.astimezone(ROME).date().isoformat(),
+                ),
+            )
+            connection.execute(
+                "INSERT INTO article_origins VALUES (?, ?, ?, ?)",
+                (cursor.lastrowid, "Legacy GNews", article.external_id, utc_text(utc_now())),
+            )
+
     def test_deduplication_and_two_clustering_levels(self):
         initial = [
             payload("1", "Harbor trial"),
@@ -149,6 +202,43 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(topic_ids["Harbor trial"], topic_ids["Harbor opening"])
             self.assertNotEqual(topic_ids["Harbor trial"], topic_ids["Research grant"])
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM article_origins").fetchone()[0], 5)
+
+    def test_archive_filter_keeps_legitimate_article_from_same_outlet(self):
+        gate = payload("gate", "DPG Media Privacy Gate", url=PRIVACY_GATE_URL)
+        article = payload("article", "Harbor trial", url="https://www.hln.be/nieuws/harbor-trial~abc/")
+        for item in (gate, article):
+            item["source"] = {"name": "HLN", "url": "https://www.hln.be"}
+        self.assertEqual(self.stage([gate, article])[1], 1)
+        with self.archive.transaction() as connection:
+            row = connection.execute("SELECT title, url FROM articles").fetchone()
+        self.assertEqual((row["title"], row["url"]), (article["title"], article["url"]))
+
+    def test_cleanup_removes_legacy_gates_and_repairs_groups(self):
+        legitimate = payload(
+            "article", "Harbor trial", url="https://www.hln.be/nieuws/harbor-trial~abc/",
+        )
+        legitimate["source"] = {"name": "HLN", "url": "https://www.hln.be"}
+        self.stage([legitimate])
+        # Il gate inglese entra nello stesso evento sintetico; quello olandese
+        # crea gruppi separati e verifica anche la rimozione dei gruppi orfani.
+        self.insert_legacy_gate("legacy-en", language="en")
+        self.insert_legacy_gate("legacy-nl", language="nl")
+        self.assertEqual(self.worker.process(), 3)
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 2)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 2)
+
+        self.assertEqual(purge_dpg_media_privacy_gates(self.archive), 2)
+        self.assertEqual(purge_dpg_media_privacy_gates(self.archive), 0)
+        with self.archive.transaction() as connection:
+            events, stats, _, _ = event_day(connection, self.worker.version, DAY, None, 1)
+            self.assertEqual((stats["articles"], stats["events"]), (1, 1))
+            self.assertEqual(events[0]["label"], "Harbor trial")
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM articles").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM memberships").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 1)
 
     def test_recovers_staged_and_late_articles(self):
         self.stage([payload("1", "Harbor trial")])

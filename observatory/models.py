@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 UTC = timezone.utc
 ROME = ZoneInfo("Europe/Rome")
 TRACKING_PARAMETERS = {"fbclid", "gclid", "dclid", "mc_cid", "mc_eid", "msclkid"}
+DPG_PRIVACY_HOSTS = {"myprivacy.dpgmedia.be", "myprivacy.dpgmedia.nl"}
 
 
 def utc_now() -> datetime:
@@ -67,6 +68,20 @@ def public_url(value: str) -> tuple[str, str]:
     ]
     canonical = urlunsplit((url.scheme, host, url.path or "/", urlencode(parameters), ""))
     return canonical, url.hostname.lower().rstrip(".").removeprefix("www.")
+
+
+def is_dpg_media_privacy_gate(title: str, url: str) -> bool:
+    """Riconosce la pagina tecnica di consenso senza filtrare le testate DPG."""
+    if clean_text(title).casefold() != "dpg media privacy gate":
+        return False
+    try:
+        parsed = urlsplit(url)
+    except (TypeError, ValueError):
+        return False
+    # Titolo, host e percorso devono coincidere: il solo dominio della testata
+    # eliminerebbe anche gli articoli legittimi dietro allo stesso privacy gate.
+    host = (parsed.hostname or "").lower().rstrip(".")
+    return host in DPG_PRIVACY_HOSTS and parsed.path.rstrip("/") == "/consent"
 
 
 @dataclass(frozen=True)
@@ -130,6 +145,7 @@ class ScopeResult:
     received: int = 0
     reported: int | None = None
     skipped: int = 0
+    filtered: int = 0
     limited: bool = False
     error: str | None = None
 

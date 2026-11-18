@@ -59,7 +59,7 @@
                         <td>{{ scope.requests|count }}</td>
                         <td>{{ scope.received|count }}</td>
                         <td>{{ scope.reported|count if scope.reported is not none else '—' }}</td>
-                        <td>{{ scope.error or ('Some reported results were unavailable' if scope.limited else '—') }}{% if scope.skipped %} · {{ scope.skipped }} unusable{% endif %}</td>
+                        <td>{{ scope.error or ('Some reported results were unavailable' if scope.limited else '—') }}{% if scope.skipped %} · {{ scope.skipped }} unusable{% endif %}{% if scope.filtered %} · {{ scope.filtered }} consent {{ 'page' if scope.filtered == 1 else 'pages' }} filtered{% endif %}</td>
                       </tr>
                     {% endfor %}</tbody>
                   </table></div>

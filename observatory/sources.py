@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from .models import Article, CollectionResult, ScopeResult, Window, utc_now
+from .models import Article, CollectionResult, ScopeResult, Window, is_dpg_media_privacy_gate, utc_now
 
 CATEGORIES = (
     "general", "world", "nation", "business", "technology",
@@ -176,6 +176,9 @@ class GNews:
                     article = Article.normalize(item, selection.language)
                     if not window.start <= article.published_at < window.end:
                         raise ValueError("Article outside requested window")
+                    if is_dpg_media_privacy_gate(article.title, article.url):
+                        stats.filtered += 1
+                        continue
                 except (KeyError, TypeError, ValueError):
                     stats.skipped += 1
                     continue
@@ -187,7 +190,7 @@ class GNews:
                 plan_limited
                 or (stats.reported is not None and stats.received < stats.reported)
                 or (stats.reported is None and len(items) == selection.page_size)
-                or len(seen_urls) + stats.skipped < stats.received
+                or len(seen_urls) + stats.skipped + stats.filtered < stats.received
             )
             # Il numero dichiarato può superare i risultati effettivamente visibili.
             # Il parametro page avanza sempre del max richiesto, anche su una pagina corta.

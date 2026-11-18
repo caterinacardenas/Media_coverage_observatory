@@ -5,7 +5,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from .models import ROME, CollectionResult, stable_json, utc_now, utc_text
+from .models import ROME, CollectionResult, is_dpg_media_privacy_gate, stable_json, utc_now, utc_text
 
 
 class Archive:
@@ -68,6 +68,8 @@ class Archive:
 
     @staticmethod
     def _insert_article(connection, dataset, article, acquired_at):
+        if is_dpg_media_privacy_gate(article.title, article.url):
+            return 0
         # Un ID del fornitore è valido solo per quella sorgente. L'URL normalizzato
         # riconosce invece la stessa pubblicazione quando proviene da un altro dataset.
         if article.external_id and connection.execute(
