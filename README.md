@@ -2,6 +2,12 @@
 
 Progetto del corso Web and Data Science del Politecnico di Milano. Il sito mostra quanti articoli e quante testate del corpus osservato hanno coperto un evento o un topic. L'interfaccia è in inglese e le date del sito seguono `Europe/Rome`. [Definizione del prodotto](PRODUCT_DEFINITION.md)
 
+## Da fare
+
+- [ ] **Qualità del clustering.** Verificare i raggruppamenti di eventi e topic su nuovi campioni annotati. Confrontare Snowflake con un modello alternativo e valutare un cambio se riduce gli errori. [Valutazione del pilot](quality/README.md)
+- [ ] **Articoli in italiano su GNews.** Rilevare giorno per giorno quali articoli e testate restituisce GNews con `lang=it`, quanti articoli unici si ottengono e dove il campionamento limita i risultati.
+- [ ] **Feed RSS.** Verificare se i feed delle testate possono alimentare l'osservatorio, controllando disponibilità, frequenza di aggiornamento e metadati forniti.
+
 ## Avvio locale con dati di prova
 
 Servono Python 3.10 o successivo e un ambiente virtuale. La demo genera un archivio SQLite con articoli inventati, un giorno con zero articoli e un giorno senza acquisizioni. Puoi usarla senza GNews e Ollama.
