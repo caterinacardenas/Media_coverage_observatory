@@ -1,0 +1,108 @@
+-- Tutte le date con orario sono UTC. publication_day è il giorno civile a Roma.
+CREATE TABLE IF NOT EXISTS archive_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS publishers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    domain TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS articles (
+    id INTEGER PRIMARY KEY,
+    canonical_url TEXT NOT NULL UNIQUE,
+    url TEXT NOT NULL,
+    publisher_id INTEGER NOT NULL REFERENCES publishers(id),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    language TEXT NOT NULL,
+    published_at TEXT NOT NULL,
+    publication_day TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS articles_by_day ON articles(publication_day, publisher_id);
+CREATE INDEX IF NOT EXISTS articles_in_order ON articles(published_at, id);
+CREATE INDEX IF NOT EXISTS articles_by_publisher ON articles(publisher_id);
+
+-- Lo stesso articolo può comparire in più sorgenti, anche senza un ID remoto.
+CREATE TABLE IF NOT EXISTS article_origins (
+    article_id INTEGER NOT NULL REFERENCES articles(id),
+    dataset TEXT NOT NULL,
+    external_id TEXT,
+    acquired_at TEXT NOT NULL,
+    PRIMARY KEY (article_id, dataset),
+    UNIQUE (dataset, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS acquisition_runs (
+    id INTEGER PRIMARY KEY,
+    dataset TEXT NOT NULL,
+    method TEXT NOT NULL,
+    window_start TEXT NOT NULL,
+    window_end TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    processed_at TEXT,
+    status TEXT NOT NULL CHECK (status IN ('success', 'partial', 'failed')),
+    scopes TEXT NOT NULL,
+    received INTEGER NOT NULL,
+    inserted INTEGER NOT NULL,
+    limited INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS runs_by_window ON acquisition_runs(window_end, window_start);
+CREATE INDEX IF NOT EXISTS runs_pending ON acquisition_runs(id) WHERE processed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS clustering_versions (
+    id TEXT PRIMARY KEY,
+    parameters TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    processed_through INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS embedding_models (
+    id TEXT PRIMARY KEY,
+    dimensions INTEGER NOT NULL CHECK (dimensions > 0)
+);
+CREATE TABLE IF NOT EXISTS embeddings (
+    article_id INTEGER NOT NULL REFERENCES articles(id),
+    model TEXT NOT NULL REFERENCES embedding_models(id),
+    vector BLOB NOT NULL,
+    PRIMARY KEY (article_id, model)
+);
+
+-- I gruppi rimangono consultabili dopo un ricalcolo. La dashboard usa la versione attiva.
+CREATE TABLE IF NOT EXISTS topics (
+    id INTEGER PRIMARY KEY,
+    version TEXT NOT NULL REFERENCES clustering_versions(id),
+    language TEXT NOT NULL,
+    label TEXT NOT NULL,
+    first_at TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    anchor BLOB NOT NULL,
+    vector_sum BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS topics_recent ON topics(version, language, last_at, first_at);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY,
+    version TEXT NOT NULL REFERENCES clustering_versions(id),
+    topic_id INTEGER NOT NULL REFERENCES topics(id),
+    topic_score REAL NOT NULL,
+    language TEXT NOT NULL,
+    label TEXT NOT NULL,
+    first_at TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    anchor BLOB NOT NULL,
+    vector_sum BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_recent ON events(version, language, last_at, first_at);
+CREATE INDEX IF NOT EXISTS events_by_topic ON events(topic_id);
+
+CREATE TABLE IF NOT EXISTS memberships (
+    article_id INTEGER NOT NULL REFERENCES articles(id),
+    version TEXT NOT NULL REFERENCES clustering_versions(id),
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    score REAL NOT NULL,
+    PRIMARY KEY (article_id, version)
+);
+CREATE INDEX IF NOT EXISTS memberships_by_event ON memberships(event_id, article_id);

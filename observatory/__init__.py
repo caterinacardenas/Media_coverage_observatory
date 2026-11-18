@@ -1,0 +1,1 @@
+"""Media Coverage Observatory."""

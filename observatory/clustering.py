@@ -1,0 +1,368 @@
+"""Assegnazione incrementale di articoli a eventi e di eventi a topic."""
+
+import hashlib
+import json
+import os
+from dataclasses import asdict, dataclass
+from datetime import date, timedelta
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+import numpy as np
+
+from .archive import Archive, get_state, set_default, set_state
+from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
+
+BATCH_SIZE = 64
+ALGORITHM_REVISION = "centroid-and-anchor-1"
+
+
+class EmbeddingError(RuntimeError):
+    pass
+
+
+class Ollama:
+    def __init__(self):
+        self.url = os.getenv("OBS_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+        self.model = os.getenv("OBS_EMBEDDING_MODEL", "snowflake-arctic-embed:33m").strip()
+        revision = os.getenv("OBS_EMBEDDING_REVISION", "").strip()
+        self.cache_key = stable_json(["ollama", self.model, revision])
+
+    def embed(self, texts: list[str]):
+        payload = json.dumps({"model": self.model, "input": texts, "truncate": True}).encode("utf-8")
+        request = Request(f"{self.url}/api/embed", data=payload, headers={"Content-Type": "application/json"})
+        try:
+            with urlopen(request, timeout=90) as response:
+                vectors = json.load(response)["embeddings"]
+        except HTTPError as error:
+            error.close()
+            raise EmbeddingError(f"Ollama returned HTTP {error.code} for model {self.model}") from None
+        except (URLError, OSError, KeyError, TypeError, ValueError):
+            raise EmbeddingError("Ollama is unavailable or returned an invalid embedding response") from None
+        return vectors
+
+
+@dataclass(frozen=True)
+class ClusteringSettings:
+    event_threshold: float = 0.84
+    topic_threshold: float = 0.72
+    event_gap_hours: int = 96
+    event_span_days: int = 14
+    topic_gap_days: int = 28
+
+    def __post_init__(self):
+        if not 0 < self.topic_threshold <= self.event_threshold <= 1:
+            raise ValueError("Clustering thresholds must satisfy 0 < topic <= event <= 1")
+        if not 1 <= self.event_gap_hours <= self.event_span_days * 24 <= 24 * 365:
+            raise ValueError("Event gap and span must be positive, increasing and at most 365 days")
+        if not 1 <= self.topic_gap_days <= 365:
+            raise ValueError("Topic gap must be between 1 and 365 days")
+
+    @classmethod
+    def from_env(cls):
+        defaults = cls()
+        return cls(
+            event_threshold=float(os.getenv("OBS_EVENT_THRESHOLD", defaults.event_threshold)),
+            topic_threshold=float(os.getenv("OBS_TOPIC_THRESHOLD", defaults.topic_threshold)),
+            event_gap_hours=int(os.getenv("OBS_EVENT_GAP_HOURS", defaults.event_gap_hours)),
+            event_span_days=int(os.getenv("OBS_EVENT_SPAN_DAYS", defaults.event_span_days)),
+            topic_gap_days=int(os.getenv("OBS_TOPIC_GAP_DAYS", defaults.topic_gap_days)),
+        )
+
+
+def vector_bytes(vector):
+    return np.asarray(vector, dtype="<f4").tobytes()
+
+
+def read_vector(value):
+    return np.frombuffer(value, dtype="<f4")
+
+
+def normalized(vector):
+    # In questo spazio il prodotto scalare fra vettori unitari è la similarità coseno.
+    length = np.linalg.norm(vector)
+    if vector.ndim != 1 or not np.isfinite(length) or length <= 0:
+        raise EmbeddingError("Embedding must be a non-zero, finite vector")
+    return vector / length
+
+
+@dataclass
+class Cluster:
+    id: int
+    first_at: str
+    last_at: str
+    anchor: np.ndarray
+    vector_sum: np.ndarray
+    centroid: np.ndarray
+    topic_id: int | None = None
+
+    @classmethod
+    def from_row(cls, row, *, is_event=False):
+        vector_sum = read_vector(row["vector_sum"])
+        return cls(
+            row["id"], row["first_at"], row["last_at"], read_vector(row["anchor"]),
+            vector_sum, normalized(vector_sum),
+            row["topic_id"] if is_event else None,
+        )
+
+    def add(self, vector_delta, at):
+        self.vector_sum = self.vector_sum + vector_delta
+        self.centroid = normalized(self.vector_sum)
+        self.first_at = min(self.first_at, at)
+        self.last_at = max(self.last_at, at)
+
+
+def _best_match(candidates, vector, lower, upper, threshold, span_limits=None):
+    eligible = [
+        cluster for cluster in candidates
+        if cluster.last_at >= lower and cluster.first_at <= upper
+        and (
+            span_limits is None
+            or (cluster.first_at >= span_limits[0] and cluster.last_at <= span_limits[1])
+        )
+    ]
+    if not eligible:
+        return None, 1.0
+
+    # Richiediamo vicinanza anche al primo membro. La sola media può cambiare
+    # gradualmente e finire per unire due avvenimenti diversi.
+    centroid_scores = np.einsum("ij,j->i", np.stack([cluster.centroid for cluster in eligible]), vector)
+    best, best_score = None, threshold
+    for index in np.flatnonzero(centroid_scores >= threshold):
+        candidate = eligible[index]
+        score = min(1.0, float(centroid_scores[index]), float(np.dot(candidate.anchor, vector)))
+        if score >= threshold and (best is None or score > best_score):
+            best, best_score = candidate, score
+    return (best, best_score) if best else (None, 1.0)
+
+
+class Candidates:
+    def __init__(self, connection, worker, day, language):
+        self.connection = connection
+        self.worker = worker
+        self.language = language
+        window = Window.for_day(date.fromisoformat(day))
+        self.events = self._load("events", window, worker.event_gap)
+        self.topics = self._load("topics", window, worker.topic_gap)
+
+    def _load(self, table, window, gap):
+        # Un indice su versione, lingua e ultima attività limita i candidati ai
+        # gruppi vicini al giorno elaborato. Non confrontiamo tutti gli articoli.
+        rows = self.connection.execute(
+            f"""
+            SELECT * FROM {table}
+            WHERE version = ? AND language = ? AND last_at >= ? AND first_at <= ?
+            ORDER BY id
+            """,
+            (
+                self.worker.version, self.language,
+                utc_text(window.start - gap), utc_text(window.end + gap),
+            ),
+        )
+        return {row["id"]: Cluster.from_row(row, is_event=table == "events") for row in rows}
+
+    def assign(self, article, vector):
+        at = article["published_at"]
+        when = parse_timestamp(at)
+        settings = self.worker.settings
+        event, score = _best_match(
+            self.events.values(), vector,
+            utc_text(when - self.worker.event_gap), utc_text(when + self.worker.event_gap),
+            settings.event_threshold,
+            (utc_text(when - self.worker.event_span), utc_text(when + self.worker.event_span)),
+        )
+        if event is None:
+            topic, topic_score = _best_match(
+                self.topics.values(), vector,
+                utc_text(when - self.worker.topic_gap), utc_text(when + self.worker.topic_gap),
+                settings.topic_threshold,
+            )
+            if topic is None:
+                topic = self._create("topics", article, vector)
+                self.topics[topic.id] = topic
+            else:
+                topic.add(vector, at)
+                self._save("topics", topic)
+            event = self._create("events", article, vector, topic.id, topic_score)
+            self.events[event.id] = event
+        else:
+            topic = self.topics.get(event.topic_id)
+            if topic is None:
+                row = self.connection.execute("SELECT * FROM topics WHERE id = ?", (event.topic_id,)).fetchone()
+                topic = Cluster.from_row(row)
+                self.topics[topic.id] = topic
+            old_centroid = event.centroid
+            event.add(vector, at)
+            # Ogni evento pesa uno nel topic. Dieci articoli sullo stesso fatto
+            # aggiornano il vettore di quell'evento, con un solo voto nel topic.
+            topic.add(event.centroid - old_centroid, at)
+            self._save("events", event)
+            self._save("topics", topic)
+
+        self.connection.execute(
+            "INSERT INTO memberships (article_id, version, event_id, score) VALUES (?, ?, ?, ?)",
+            (article["id"], self.worker.version, event.id, score),
+        )
+
+    def _create(self, table, article, vector, topic_id=None, topic_score=None):
+        at = article["published_at"]
+        blob = vector_bytes(vector)
+        columns = "version, language, label, first_at, last_at, anchor, vector_sum"
+        values = (self.worker.version, self.language, article["title"], at, at, blob, blob)
+        if table == "events":
+            columns += ", topic_id, topic_score"
+            values += (topic_id, topic_score)
+        placeholders = ", ".join("?" for _ in values)
+        cursor = self.connection.execute(f"INSERT INTO {table} ({columns}) VALUES ({placeholders})", values)
+        return Cluster(cursor.lastrowid, at, at, vector, vector, vector, topic_id)
+
+    def _save(self, table, cluster):
+        self.connection.execute(
+            f"UPDATE {table} SET first_at = ?, last_at = ?, vector_sum = ? WHERE id = ?",
+            (cluster.first_at, cluster.last_at, vector_bytes(cluster.vector_sum), cluster.id),
+        )
+
+
+class ClusterWorker:
+    def __init__(self, archive: Archive, settings: ClusteringSettings, embedder):
+        self.archive = archive
+        self.settings = settings
+        self.embedder = embedder
+        self.event_gap = timedelta(hours=settings.event_gap_hours)
+        self.event_span = timedelta(days=settings.event_span_days)
+        self.topic_gap = timedelta(days=settings.topic_gap_days)
+        self.model = embedder.cache_key
+        self.parameters = stable_json({
+            "algorithm": ALGORITHM_REVISION, "model": json.loads(self.model), **asdict(settings),
+        })
+        self.version = hashlib.sha256(self.parameters.encode("utf-8")).hexdigest()[:20]
+
+    def verify_active(self):
+        with self.archive.transaction() as connection:
+            self._check_version(connection)
+
+    def _check_version(self, connection, previous=None):
+        active = get_state(connection, "active_clustering")
+        if active not in {None, previous, self.version}:
+            raise ValueError("Clustering settings changed. Run recluster to build and activate the new version.")
+        return active
+
+    def process(self, *, rebuild=False):
+        with self.archive.transaction(write=True) as connection:
+            previous = get_state(connection, "active_clustering") if rebuild else self._check_version(connection)
+            connection.execute(
+                """
+                INSERT INTO clustering_versions (id, parameters, created_at)
+                VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING
+                """,
+                (self.version, self.parameters, utc_text(utc_now())),
+            )
+            if not rebuild:
+                set_default(connection, "active_clustering", self.version)
+
+        assigned = 0
+        while True:
+            with self.archive.transaction() as connection:
+                batch = self._pending(connection)
+            if batch:
+                vectors = self._vectors(batch)
+                with self.archive.transaction(write=True) as connection:
+                    self._check_version(connection, previous)
+                    assigned += self._assign_batch(connection, batch, vectors)
+                continue
+
+            with self.archive.transaction(write=True) as connection:
+                self._check_version(connection, previous)
+                if self._pending(connection, limit=1):
+                    continue  # Nel frattempo può essere finita un'altra acquisizione.
+                set_state(connection, "active_clustering", self.version)
+                connection.execute(
+                    """
+                    UPDATE clustering_versions
+                    SET processed_through = COALESCE((SELECT MAX(id) FROM articles), 0)
+                    WHERE id = ?
+                    """,
+                    (self.version,),
+                )
+                connection.execute(
+                    "UPDATE acquisition_runs SET processed_at = ? WHERE processed_at IS NULL",
+                    (utc_text(utc_now()),),
+                )
+                return assigned
+
+    def _pending(self, connection, limit=BATCH_SIZE):
+        # Gli ID crescono anche quando arriva un articolo pubblicato in passato.
+        # Il limite salvato evita di rileggere l'archivio a ogni ciclo orario.
+        checkpoint = connection.execute(
+            "SELECT processed_through FROM clustering_versions WHERE id = ?", (self.version,)
+        ).fetchone()[0]
+        return connection.execute(
+            """
+            SELECT a.*, emb.vector
+            FROM articles a
+            LEFT JOIN embeddings emb ON emb.article_id = a.id AND emb.model = ?
+            LEFT JOIN memberships m ON m.article_id = a.id AND m.version = ?
+            WHERE a.id > ? AND m.article_id IS NULL ORDER BY a.published_at, a.id LIMIT ?
+            """,
+            (self.model, self.version, checkpoint, limit),
+        ).fetchall()
+
+    def _vectors(self, batch):
+        missing = [row for row in batch if row["vector"] is None]
+        if not missing:
+            return {}
+        # Ollama gira fuori dalla transazione di scrittura. Se è irraggiungibile,
+        # gli articoli già acquisiti rimangono pronti per il tentativo successivo.
+        texts = ["\n".join(filter(None, (row["title"], row["description"]))) for row in missing]
+        values = self.embedder.embed(texts)
+        if not isinstance(values, (list, np.ndarray)) or len(values) != len(missing):
+            raise EmbeddingError("Embedding batch size does not match the articles")
+        try:
+            return {
+                row["id"]: normalized(np.asarray(value, dtype=np.float32))
+                for row, value in zip(missing, values)
+            }
+        except (ValueError, TypeError, OverflowError):
+            raise EmbeddingError("Model returned an invalid embedding vector") from None
+
+    def _assign_batch(self, connection, batch, vectors):
+        model = connection.execute(
+            "SELECT dimensions FROM embedding_models WHERE id = ?", (self.model,)
+        ).fetchone()
+        dimensions = model["dimensions"] if model else len(next(iter(vectors.values())))
+        if any(len(vector) != dimensions for vector in vectors.values()):
+            raise EmbeddingError("Embedding dimension changed. Set OBS_EMBEDDING_REVISION and recluster.")
+        if model is None:
+            connection.execute("INSERT INTO embedding_models VALUES (?, ?)", (self.model, dimensions))
+
+        pool, previous_key = None, None
+        assigned = 0
+        for row in batch:
+            article_id = row["id"]
+            if connection.execute(
+                "SELECT 1 FROM memberships WHERE article_id = ? AND version = ?", (article_id, self.version)
+            ).fetchone():
+                continue  # Un altro processo può aver completato il lavoro durante l'embedding.
+            vector = self._save_vector(connection, row, vectors)
+            key = (row["publication_day"], row["language"])
+            if key != previous_key:
+                pool = Candidates(connection, self, *key)
+                previous_key = key
+            pool.assign(row, vector)
+            assigned += 1
+        return assigned
+
+    def _save_vector(self, connection, row, vectors):
+        if row["vector"] is not None:
+            return read_vector(row["vector"])
+        vector = vectors[row["id"]]
+        inserted = connection.execute(
+            "INSERT INTO embeddings VALUES (?, ?, ?) ON CONFLICT(article_id, model) DO NOTHING",
+            (row["id"], self.model, vector_bytes(vector)),
+        ).rowcount
+        if inserted:
+            return vector
+        cached = connection.execute(
+            "SELECT vector FROM embeddings WHERE article_id = ? AND model = ?", (row["id"], self.model)
+        ).fetchone()
+        return read_vector(cached["vector"])

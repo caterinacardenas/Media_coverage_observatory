@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "components.html" import outlet_picker, date_input, chart_view, outlet_breakdown, pager %}
+{% block title %}{{ group.label }} · Media Coverage Observatory{% endblock %}
+{% block main %}
+  <div class="detail-head">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="{{ url_for('home', **params) }}">Overview</a><span aria-hidden="true">/</span><span>Event</span>
+    </nav>
+    <h1>{{ group.label }}</h1>
+    <p>In topic <a href="{{ url_for('topic', topic_id=related_topic.id, **params) }}">{{ related_topic.label }}</a></p>
+    {% if group.version != summary.version %}<p>Archived clustering version</p>{% endif %}
+  </div>
+
+  <form class="filters compact" method="get" action="{{ url_for('event', event_id=group.id) }}" aria-label="Filter event">
+    <input type="hidden" name="start" value="{{ filters.start }}">
+    <input type="hidden" name="end" value="{{ filters.end }}">
+    {{ date_input('day', 'Event day', filters.day, filters.today) }}
+    {{ outlet_picker(outlets, filters.outlet) }}
+    <button type="submit">Apply filters</button>
+  </form>
+
+  <div class="dashboard-grid">
+    <div class="stack">
+      <section class="panel">
+        <header class="panel-head">
+          <div><h2>Event coverage</h2><p>Daily article count</p></div>
+        </header>
+        {{ chart_view(chart, 'event-chart', params, 'Daily article count for this event.') }}
+      </section>
+      <section class="panel">
+        <header class="panel-head">
+          <div><h2>Articles</h2><p>Articles from {{ filters.day|day_label }} appear first</p></div>
+          <span class="metric-label">{{ info.total|count }} total</span>
+        </header>
+        {% if info.articles %}
+          <ul class="article-list">
+            {% for article in info.articles %}
+              <li>
+                <p>{{ article.publisher }} <span aria-hidden="true">·</span> <time datetime="{{ article.published_at }}">{{ article.published_at|local_time }}</time></p>
+                {% if summary.mode == 'demo' %}
+                  <strong>{{ article.title }}</strong>
+                {% else %}
+                  <a href="{{ article.url }}" target="_blank" rel="noopener noreferrer">{{ article.title }} <span aria-hidden="true">↗</span></a>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+          {{ pager(info.page, info.page_count, url_for('event', event_id=group.id, article_page=info.page-1, **params), url_for('event', event_id=group.id, article_page=info.page+1, **params), 'Article pages') }}
+        {% else %}
+          <p class="empty">There are no articles from the selected outlet for this event.</p>
+        {% endif %}
+      </section>
+    </div>
+    <div class="stack">
+      <section class="panel facts">
+        <h2>At a glance</h2>
+        <dl>
+          <div><dt>First article</dt><dd>{{ first|day_label('year') }}</dd></div>
+          <div><dt>Latest article</dt><dd>{{ last|day_label('year') }}</dd></div>
+          <div><dt>Articles on {{ filters.day|day_label }}</dt><dd>{{ day_count|count if day_count is not none else '—' }}</dd></div>
+          <div><dt>News outlets</dt><dd>{{ info.publishers|length|count }}</dd></div>
+        </dl>
+      </section>
+      <section class="panel facts">
+        <h2>Outlets covering this event</h2>
+        {{ outlet_breakdown(info.publishers, info.total) }}
+      </section>
+    </div>
+  </div>
+{% endblock %}

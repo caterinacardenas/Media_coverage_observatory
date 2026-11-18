@@ -1,0 +1,96 @@
+{% macro outlet_picker(outlets, selected) %}
+  <label class="field outlet-field">
+    <span>News outlet</span>
+    <select name="outlet">
+      <option value="">All outlets</option>
+      {% for outlet in outlets %}
+        <option value="{{ outlet.id }}" {% if outlet.id == selected %}selected{% endif %}>{{ outlet.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+{% endmacro %}
+
+{% macro date_input(name, label, value, today) %}
+  <label class="field">
+    <span>{{ label }}</span>
+    <input required type="date" name="{{ name }}" value="{{ value }}" max="{{ today }}">
+  </label>
+{% endmacro %}
+
+{% macro period_label(start, end) %}
+  {% if start == end %}{{ start|day_label('year') }}{% else %}{{ start|day_label('year' if start.year != end.year else 'short') }} – {{ end|day_label('year') }}{% endif %}
+{% endmacro %}
+
+{% macro pager(page, page_count, previous, next, label) %}
+  {% if page_count > 1 %}
+    <nav class="pagination" aria-label="{{ label }}">
+      {% if page > 1 %}<a href="{{ previous }}">Previous</a>{% else %}<span>Previous</span>{% endif %}
+      <span>{{ page }} / {{ page_count }}</span>
+      {% if page < page_count %}<a href="{{ next }}">Next</a>{% else %}<span>Next</span>{% endif %}
+    </nav>
+  {% endif %}
+{% endmacro %}
+
+{% macro status_badge(day) %}
+  <span class="availability {{ day.status }}">
+    {% if day.status == 'covered' %}Observed{% elif day.status == 'partial' %}Partial day{% else %}No data{% endif %}
+  </span>
+{% endmacro %}
+
+{% macro chart_view(chart, chart_id, params, chart_description, link_topics=false) %}
+  {% if chart.series %}
+    <div class="chart" data-chart aria-describedby="{{ chart_id }}-description">
+      <div class="canvas-wrap">
+        <canvas tabindex="0" aria-label="{{ chart_description }} Use arrow keys to move by day."></canvas>
+        <div class="chart-tooltip" aria-live="polite" hidden></div>
+      </div>
+      {% if link_topics %}
+        <ul class="chart-legend">
+          {% for series in chart.series %}
+            <li><span class="swatch series-{{ loop.index0 }}" aria-hidden="true"></span>
+              <a href="{{ url_for('topic', topic_id=series.id, **params) }}" title="{{ series.label }}">{{ series.label }}</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      <p class="chart-note" id="{{ chart_id }}-description">Gaps show unavailable data. Hollow markers show a partial day.</p>
+      <details class="chart-data" open>
+        <summary>View daily counts</summary>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Day</th>{% for series in chart.series %}<th scope="col">{{ series.label }}</th>{% endfor %}</tr></thead>
+            <tbody>
+              {% for day in chart.days %}
+                {% set index = loop.index0 %}
+                <tr>
+                  <th scope="row">{{ day.day|day_label('year') }} {{ status_badge(day) }}</th>
+                  {% for series in chart.series %}
+                    <td class="numeric">{{ series.points[index] if series.points[index] is not none else '—' }}</td>
+                  {% endfor %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <script type="application/json">{{ chart|tojson }}</script>
+    </div>
+  {% else %}
+    <p class="empty">No article counts are available for this period.</p>
+  {% endif %}
+{% endmacro %}
+
+{% macro outlet_breakdown(publishers, total) %}
+  {% if publishers %}
+    <ul class="outlet-list">
+      {% for outlet in publishers %}
+        <li>
+          <div><span>{{ outlet.name }}</span><strong>{{ outlet.articles|count }}</strong></div>
+          <meter aria-label="{{ outlet.name }} share of articles" min="0" max="{{ total }}" value="{{ outlet.articles }}">{{ outlet.articles }} of {{ total }}</meter>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No outlets match the selection.</p>
+  {% endif %}
+{% endmacro %}
