@@ -312,11 +312,14 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM articles").fetchone()[0], 1)
         self.embedder.available = True
         self.assertEqual(self.worker.process(), 1)
+        self.stage([payload("2", "Research grant")])
         previous_day = Window.for_day(DAY - timedelta(days=1))
-        self.stage([payload("2", "Harbor trial", published_at=previous_day.start)], window=previous_day)
-        self.assertEqual(self.worker.process(), 1)
+        self.stage([payload("3", "Harbor trial", published_at=previous_day.start)], window=previous_day)
+        self.embedder.calls.clear()
+        self.assertEqual(self.worker.process(), 2)
+        self.assertEqual(self.embedder.calls, ["Harbor trial", "Research grant"])
         with self.archive.transaction() as connection:
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 2)
             self.assertIsNotNone(archive_summary(connection)["last_success"])
 
     def test_rebuild_caches_embeddings_and_keeps_old_links(self):

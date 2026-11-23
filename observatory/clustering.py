@@ -15,6 +15,7 @@ from .archive import Archive, get_state, set_default, set_state
 from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
 
 BATCH_SIZE = 64
+MAX_INCREMENTAL_ID_SPAN = 4096
 ALGORITHM_REVISION = "centroid-anchor-and-title-2"
 
 # Parole frequenti nei titoli che non identificano una vicenda. Il filtro non
@@ -351,14 +352,21 @@ class ClusterWorker:
 
     def _pending(self, connection, limit=BATCH_SIZE):
         # Gli ID crescono anche quando arriva un articolo pubblicato in passato.
-        # Il limite salvato evita di rileggere l'archivio a ogni ciclo orario.
-        checkpoint = connection.execute(
-            "SELECT processed_through FROM clustering_versions WHERE id = ?", (self.version,)
-        ).fetchone()[0]
-        return connection.execute(
+        checkpoint, latest_id = connection.execute(
             """
+            SELECT processed_through, COALESCE((SELECT MAX(id) FROM articles), 0)
+            FROM clustering_versions WHERE id = ?
+            """,
+            (self.version,),
+        ).fetchone()
+        # Con una coda piccola la chiave primaria permette di saltare lo storico
+        # e ordinare per data di pubblicazione solo gli articoli da elaborare.
+        incremental = checkpoint > 0 and latest_id - checkpoint <= MAX_INCREMENTAL_ID_SPAN
+        index_hint = "NOT INDEXED" if incremental else ""
+        return connection.execute(
+            f"""
             SELECT a.*, emb.vector
-            FROM articles a
+            FROM articles a {index_hint}
             LEFT JOIN embeddings emb ON emb.article_id = a.id AND emb.model = ?
             LEFT JOIN memberships m ON m.article_id = a.id AND m.version = ?
             WHERE a.id > ? AND m.article_id IS NULL ORDER BY a.published_at, a.id LIMIT ?
