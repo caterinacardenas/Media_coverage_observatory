@@ -18,3 +18,7 @@
 - Non inserire mai nel repository API key, token, password, file `.env`, database, dataset privati o dati runtime.
 - Percorsi, credenziali e configurazioni specifiche del server devono essere forniti tramite variabili d'ambiente, non hardcoded nel codice.
 - Il server viene avviato e interrogato manualmente dall'utente.
+
+## Riferimento manuale per il benchmark degli embedding
+
+- Per riprendere l'annotazione manuale dello snapshot, segui [quality/MANUAL_CLUSTERING.md](quality/MANUAL_CLUSTERING.md).

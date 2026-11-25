@@ -4,7 +4,7 @@ Progetto del corso Web and Data Science del Politecnico di Milano. Il sito mostr
 
 ## Da fare
 
-- [ ] **Qualità del clustering.** Verificare i raggruppamenti di eventi e topic su nuovi campioni annotati. Confrontare Snowflake con un modello alternativo e valutare un cambio se riduce gli errori. [Valutazione del pilot](quality/README.md)
+- [ ] **Qualità del clustering.** Confrontare Snowflake con modelli alternativi usando il riferimento annotato e valutare un cambio se riduce gli errori. [Riferimento manuale](quality/MANUAL_CLUSTERING.md)
 - [ ] **Articoli in italiano su GNews.** Rilevare giorno per giorno quali articoli e testate restituisce GNews con `lang=it`, quanti articoli unici si ottengono e dove il campionamento limita i risultati.
 - [ ] **Feed RSS.** Verificare se i feed delle testate possono alimentare l'osservatorio, controllando disponibilità, frequenza di aggiornamento e metadati forniti.
 
@@ -73,7 +73,7 @@ Per ripetere il confronto senza creare un archivio, esegui `python -m observator
 | `GNEWS_PAGE_SIZE`, `GNEWS_PAGES` | `25` e `2`. |
 | `OBS_DB_PATH` | `var/observatory.sqlite3`, oppure `var/demo.sqlite3` per il comando `demo`. |
 | `OBS_OLLAMA_URL`, `OBS_EMBEDDING_MODEL` | `http://127.0.0.1:11434` e `snowflake-arctic-embed:33m`. |
-| `OBS_EVENT_THRESHOLD`, `OBS_TOPIC_THRESHOLD` | Soglie selezionate sul corpus annotato: `0.835` e `0.76`. |
+| `OBS_EVENT_THRESHOLD`, `OBS_TOPIC_THRESHOLD` | Soglie iniziali: `0.835` e `0.76`. |
 | `OBS_EVENT_GAP_HOURS`, `OBS_EVENT_SPAN_DAYS`, `OBS_TOPIC_GAP_DAYS` | Distanza massima dall'attività del gruppo e durata massima per gli eventi. Valori iniziali `96`, `14`, `28`. |
 | `OBS_EVENT_MIN_SHARED_TERMS`, `OBS_TOPIC_MIN_SHARED_TERMS` | Termini informativi del titolo richiesti sotto la soglia di override; valore iniziale `1` per entrambi i livelli. |
 | `OBS_EVENT_SEMANTIC_OVERRIDE`, `OBS_TOPIC_SEMANTIC_OVERRIDE` | Similarità (`0.90`) oltre la quale sono ammesse parafrasi senza termini condivisi. |
@@ -88,4 +88,4 @@ Tieni la chiave nell'ambiente del processo che acquisisce gli articoli. SQLite c
 - `clustering.py` usa titolo e descrizione per creare gli embedding in batch. Confronta l'articolo con il centro del gruppo e con il suo primo membro, fra candidati recenti nella stessa lingua. Per le similarità sotto `0.90` richiede anche un termine informativo condiviso nel titolo; oltre tale valore lascia passare parafrasi senza lessico comune. La stessa regola collega gli eventi ai topic. I titoli dei primi articoli forniscono le etichette iniziali.
 - `reports.py` calcola i conteggi e distingue i giorni osservati da quelli parziali o mancanti. `web.py`, `templates/` e `static/` rendono le pagine e i grafici.
 
-Esegui i test con `python -m unittest discover -s tests -v` dall'ambiente virtuale. Per calibrare il modello sul pilot, prendi coppie di articoli sullo stesso fatto e coppie su fatti diversi ma con parole simili. Ripeti con gli eventi per i topic. Confronta gli accorpamenti errati e le separazioni errate prima e dopo aver cambiato le soglie. Il comando `recluster` ricostruisce i gruppi con i parametri correnti, riutilizza i vettori compatibili e lascia consultabili gli ID delle versioni precedenti. Usa gli stessi parametri quando riavvii il worker.
+Esegui i test con `python -m unittest discover -s tests -v` dall'ambiente virtuale. Per confrontare i modelli di embedding, segui il [riferimento manuale](quality/MANUAL_CLUSTERING.md). Il comando `recluster` ricostruisce i gruppi con i parametri correnti, riutilizza i vettori compatibili e lascia consultabili gli ID delle versioni precedenti. Usa gli stessi parametri quando riavvii il worker.
