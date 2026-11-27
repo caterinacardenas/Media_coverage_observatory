@@ -1,0 +1,14 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+
+numpy==2.5.5
+python-igraph==1.0.0
+leidenalg==0.12.0  # GPL-3.0
+sentence-transformers==6.3.0
+torch==2.12.1+cpu
+scikit-learn==1.9.1
+matplotlib==3.11.2
+
+# English title analysis for the labeling experiment.
+spacy==3.8.18
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="intro">
+    <h1>Valutazione delle etichette</h1>
+    <p>Leggi gli articoli di ciascun gruppo e giudica le etichette proposte. Puoi riprendere dai gruppi ancora da valutare.</p>
+    <div class="progress-row">
+      <label for="progress">{{ completed }} di {{ assignments|length }} gruppi valutati</label>
+      <progress id="progress" value="{{ completed }}" max="{{ assignments|length }}"></progress>
+    </div>
+    {% if first_pending %}
+      <a class="button" href="{{ url_for('review', token=token, position=first_pending) }}">
+        {{ 'Riprendi la valutazione' if completed else 'Inizia la valutazione' }}
+      </a>
+    {% else %}
+      <p class="notice">Tutti i gruppi sono stati valutati.</p>
+    {% endif %}
+  </div>
+
+  <section class="overview" aria-labelledby="groups-heading">
+    <h2 id="groups-heading">Gruppi</h2>
+    <ul class="group-list">
+      {% for item in assignments %}
+        <li>
+          <a href="{{ url_for('review', token=token, position=item.position) }}">
+            <span>{{ 'Topic' if item.kind == 'topic' else 'Evento' }} {{ item.position }}</span>
+            <small class="{{ 'done' if item.done else 'pending' }}">{{ 'Valutato' if item.done else 'Da valutare' }}</small>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

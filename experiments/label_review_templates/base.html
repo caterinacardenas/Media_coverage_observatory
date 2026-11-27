@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Valutazione etichette{% endblock %} · Media Coverage Observatory</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='review.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-content">
+      <span class="site-name">Media Coverage Observatory</span>
+      {% if token %}<a href="{{ url_for('overview', token=token) }}">Riepilogo</a>{% endif %}
+    </div>
+  </header>
+  <main class="shell">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

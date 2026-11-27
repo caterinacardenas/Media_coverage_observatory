@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Gruppo {{ position }}{% endblock %}
+
+{% macro answers(identifier, field, prompt, options) %}
+  <fieldset>
+    <legend>{{ prompt }}</legend>
+    <div class="answers">
+      {% for key, label in options %}
+        <label>
+          <input type="radio" name="{{ identifier }}-{{ field }}" value="{{ key }}"
+            {% if values.get(identifier, {}).get(field) == key %}checked{% endif %} required>
+          <span>{{ label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+{% endmacro %}
+
+{% block content %}
+  <div class="group-header">
+    <div>
+      <h1>{{ 'Topic' if kind == 'topic' else 'Evento' }} {{ position }} di {{ total }}</h1>
+      <p>{{ articles|length }} {{ 'articolo' if articles|length == 1 else 'articoli' }}{% if kind == 'topic' %} · {{ event_count }} eventi{% endif %}</p>
+    </div>
+    <nav class="group-navigation" aria-label="Navigazione tra i gruppi">
+      {% if position > 1 %}
+        <a href="{{ url_for('review', token=token, position=position - 1) }}">Precedente</a>
+      {% endif %}
+      {% if position < total %}
+        <a href="{{ url_for('review', token=token, position=position + 1) }}">Successivo</a>
+      {% endif %}
+    </nav>
+  </div>
+
+  <nav class="jump-links" aria-label="Navigazione nel gruppo">
+    <a href="#articles-heading">Articoli</a>
+    <a href="#review-heading">Etichette da valutare</a>
+  </nav>
+
+  <div class="review-layout">
+    <section class="articles" aria-labelledby="articles-heading">
+      <h2 id="articles-heading">Articoli</h2>
+      <ol class="article-list">
+        {% for article in articles %}
+          <li>
+            <h3>
+              {% if article.url %}
+                <a href="{{ article.url }}" target="_blank" rel="noopener noreferrer">{{ article.title }}</a>
+              {% else %}
+                {{ article.title }}
+              {% endif %}
+            </h3>
+            <p class="article-meta">
+              {{ article.publisher }} · {{ article.published }}
+              {% if article.events %} · {{ 'Evento' if article.events|length == 1 else 'Eventi' }} {{ article.events|join(', ') }}{% endif %}
+            </p>
+            {% if article.description %}
+              <p class="article-description">{{ article.description }}</p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <section aria-labelledby="review-heading">
+      <h2 id="review-heading">Etichette da valutare</h2>
+      {% if error %}<p class="notice error" role="alert">Rispondi a tutte le domande prima di salvare.</p>{% endif %}
+      {% if saved %}<p class="notice" role="status">Valutazione salvata. Puoi rivedere le risposte.</p>{% endif %}
+      <form method="post" action="{{ url_for('review', token=token, position=position) }}">
+        {% for choice in choices %}
+          <section class="choice" aria-labelledby="choice-{{ loop.index }}">
+            <h3 id="choice-{{ loop.index }}">Etichetta {{ 'ABC'[loop.index0] }}</h3>
+            <p class="choice-title">{{ choice.title }}</p>
+            {% if choice.tags %}<p class="choice-tags">{{ choice.tags|join(' · ') }}</p>{% endif %}
+
+            {{ answers(choice.id, 'representative', 'L’etichetta rappresenta il gruppo?', [('yes', 'Sì'), ('partly', 'In parte'), ('no', 'No')]) }}
+            {{ answers(choice.id, 'generic', 'È troppo generica?', [('1', 'Sì'), ('0', 'No')]) }}
+            {% if choice.tags %}
+              {{ answers(choice.id, 'tags_useful', 'I tag aggiungono informazione utile rispetto al titolo?', [('1', 'Sì'), ('0', 'No')]) }}
+            {% endif %}
+          </section>
+        {% endfor %}
+        <button class="button" type="submit">Salva valutazione</button>
+      </form>
+    </section>
+  </div>
+{% endblock %}

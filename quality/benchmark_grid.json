@@ -1,0 +1,13 @@
+{
+  "seed": 42,
+  "event_threshold": [0.72, 0.80, 0.835, 0.88],
+  "topic_threshold": [0.65, 0.76, 0.80],
+  "event_paraphrase": [0.90, 0.95],
+  "topic_paraphrase": [0.88, 0.92],
+  "shared_title_terms": [0, 1],
+  "cross_encoder_threshold": [0.50, 0.75],
+  "cpm_resolution": [0.25, 0.45],
+  "k": [5, 10, 20],
+  "event_movable_hours": [6, 12, 24],
+  "topic_movable_hours": [12, 24, 48]
+}
