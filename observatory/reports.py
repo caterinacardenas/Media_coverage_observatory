@@ -3,11 +3,34 @@
 import json
 from datetime import date, timedelta
 
-from .archive import get_state
+from .archive import get_state, has_group_labels
 from .models import ROME, day_start, days_between, parse_timestamp, utc_text
 
 EVENTS_PER_PAGE = 10
 ARTICLES_PER_PAGE = 30
+
+
+def _label_expression(connection, alias):
+    if has_group_labels(connection):
+        return (
+            f"CASE WHEN {alias}.label_article_id IS NOT NULL "
+            f"THEN COALESCE({alias}.label_title, {alias}.label) ELSE {alias}.label END"
+        )
+    return f"{alias}.label"
+
+
+def group_display(connection, row):
+    group = dict(row)
+    group["tags"] = json.loads(group["label_tags"]) if "label_tags" in group else []
+    group["source_url"] = None
+    if group.get("label_article_id") is not None and group.get("label_title"):
+        group["label"] = group["label_title"]
+        source = connection.execute(
+            "SELECT url FROM articles WHERE id = ?", (group["label_article_id"],),
+        ).fetchone()
+        if source is not None:
+            group["source_url"] = source["url"]
+    return group
 
 
 def archive_summary(connection):
@@ -71,9 +94,10 @@ def event_day(connection, version, day, outlet, page):
     ).fetchone()
     page_count = max(1, (statistics["events"] + EVENTS_PER_PAGE - 1) // EVENTS_PER_PAGE)
     page = min(page, page_count)
+    label = _label_expression(connection, "e")
     events = connection.execute(
-        """
-        SELECT e.id, e.label, COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets
+        f"""
+        SELECT e.id, {label} AS label, COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets
         FROM articles a JOIN memberships m ON m.article_id = a.id JOIN events e ON e.id = m.event_id
         WHERE m.version = :version AND a.publication_day = :day
           AND (:outlet IS NULL OR a.publisher_id = :outlet)
@@ -86,9 +110,10 @@ def event_day(connection, version, day, outlet, page):
 
 
 def ranked_topics(connection, version, start, end, outlet):
+    label = _label_expression(connection, "t")
     return connection.execute(
-        """
-        SELECT t.id, t.label, COUNT(*) AS articles, COUNT(DISTINCT e.id) AS events,
+        f"""
+        SELECT t.id, {label} AS label, COUNT(*) AS articles, COUNT(DISTINCT e.id) AS events,
                COUNT(DISTINCT a.publisher_id) AS outlets
         FROM articles a
         JOIN memberships m ON m.article_id = a.id JOIN events e ON e.id = m.event_id
@@ -220,9 +245,10 @@ def event_detail(connection, event, day, outlet, page):
 
 def topic_detail(connection, topic, start, end, outlet):
     parameters = dict(_period(start, end, outlet), topic=topic["id"])
+    label = _label_expression(connection, "e")
     events = connection.execute(
-        """
-        SELECT e.id, e.label, COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets,
+        f"""
+        SELECT e.id, {label} AS label, COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets,
                MAX(a.publication_day) AS latest_day
         FROM events e JOIN memberships m ON m.event_id = e.id JOIN articles a ON a.id = m.article_id
         WHERE e.topic_id = :topic AND a.publication_day BETWEEN :start AND :end
@@ -250,7 +276,7 @@ def topic_detail(connection, topic, start, end, outlet):
         placeholders = ", ".join(f":day{index}" for index in range(len(top_days)))
         rows = connection.execute(
             f"""
-            SELECT a.publication_day, e.id, e.label, COUNT(*) AS articles
+            SELECT a.publication_day, e.id, {label} AS label, COUNT(*) AS articles
             FROM events e JOIN memberships m ON m.event_id = e.id JOIN articles a ON a.id = m.article_id
             WHERE e.topic_id = :topic AND a.publication_day IN ({placeholders})
               AND (:outlet IS NULL OR a.publisher_id = :outlet)

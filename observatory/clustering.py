@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from .archive import Archive, get_state, set_default, set_state
+from .archive import Archive, get_state, label_runtime_ready, set_default, set_state
 from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
 
 BATCH_SIZE = 64
@@ -263,6 +263,7 @@ class Candidates:
             "INSERT INTO memberships (article_id, version, event_id, score) VALUES (?, ?, ?, ?)",
             (article["id"], self.worker.version, event.id, score),
         )
+        return event.id, topic.id
 
     def _create(self, table, article, vector, topic_id=None, topic_score=None):
         at = article["published_at"]
@@ -284,10 +285,11 @@ class Candidates:
 
 
 class ClusterWorker:
-    def __init__(self, archive: Archive, settings: ClusteringSettings, embedder):
+    def __init__(self, archive: Archive, settings: ClusteringSettings, embedder, *, labels=None):
         self.archive = archive
         self.settings = settings
         self.embedder = embedder
+        self.labels = labels
         self.event_gap = timedelta(hours=settings.event_gap_hours)
         self.event_span = timedelta(days=settings.event_span_days)
         self.topic_gap = timedelta(days=settings.topic_gap_days)
@@ -348,7 +350,10 @@ class ClusterWorker:
                     "UPDATE acquisition_runs SET processed_at = ? WHERE processed_at IS NULL",
                     (utc_text(utc_now()),),
                 )
-                return assigned
+                break
+        if self.labels is not None:
+            self.labels.process(self.version)
+        return assigned
 
     def _pending(self, connection, limit=BATCH_SIZE):
         # Gli ID crescono anche quando arriva un articolo pubblicato in passato.
@@ -404,6 +409,7 @@ class ClusterWorker:
 
         pool, previous_key = None, None
         assigned = 0
+        queue_labels = label_runtime_ready(connection)
         for row in batch:
             article_id = row["id"]
             if connection.execute(
@@ -415,7 +421,16 @@ class ClusterWorker:
             if key != previous_key:
                 pool = Candidates(connection, self, *key)
                 previous_key = key
-            pool.assign(row, vector)
+            event, topic = pool.assign(row, vector)
+            if queue_labels:
+                for table, group in (("pending_event_labels", event), ("pending_topic_labels", topic)):
+                    connection.execute(
+                        f"""
+                        INSERT INTO {table} VALUES (?, ?)
+                        ON CONFLICT(group_id) DO UPDATE SET last_article_id = excluded.last_article_id
+                        """,
+                        (group, article_id),
+                    )
             assigned += 1
         return assigned
 

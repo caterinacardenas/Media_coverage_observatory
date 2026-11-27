@@ -7,7 +7,8 @@
       <a href="{{ url_for('home', **params) }}">Overview</a><span aria-hidden="true">/</span><span>Topic</span>
     </nav>
     <h1>{{ group.label }}</h1>
-    <p>Coverage across related events</p>
+    {% if group.tags %}<p class="label-tags">{{ group.tags|join(' · ') }}</p>{% endif %}
+    {% if group.source_url %}<p class="label-source"><a href="{{ group.source_url }}">Representative article</a></p>{% endif %}
     {% if group.version != summary.version %}<p>Archived clustering version</p>{% endif %}
   </div>
 

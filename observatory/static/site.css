@@ -53,6 +53,8 @@ small { font-size: 0.78rem; }
 .page-head { display: flex; justify-content: space-between; align-items: end; gap: 1.25rem; margin: 34px 0 25px; }
 .demo-notice + .page-head, .demo-notice + .detail-head { margin-top: 18px; }
 .page-head p, .detail-head p { margin-top: 0.65rem; font-size: 0.97rem; color: var(--muted); line-height: 1.5; }
+.detail-head .label-tags { color: var(--accent-hover); font-size: 0.9rem; font-weight: 650; }
+.detail-head .label-source { font-size: 0.86rem; }
 .update { align-self: end; display: grid; gap: 0.24rem; color: var(--muted); font-size: 0.79rem; }
 .update-title { display: flex; align-items: center; gap: 0.42rem; white-space: nowrap; }
 .update strong { color: var(--ink); font-weight: 650; font-size: 0.93rem; }

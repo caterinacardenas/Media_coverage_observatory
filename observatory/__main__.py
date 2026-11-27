@@ -11,7 +11,7 @@ from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 
-from .archive import Archive, get_state, set_default
+from .archive import Archive, get_state, label_runtime_ready, set_default
 from .cleanup import purge_dpg_media_privacy_gates
 from .clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from .demo import DemoEmbedder, build_demo
@@ -30,6 +30,7 @@ def parse_args():
     commands.add_parser("cluster", help="Process articles already in the archive")
     commands.add_parser("recluster", help="Build and activate a version with current clustering settings")
     commands.add_parser("cleanup", help="Remove known technical consent pages from the archive")
+    commands.add_parser("migrate-labels", help="Apply the label migrations to an explicitly selected archive")
 
     ingest = commands.add_parser("ingest", help="Run a single update or a historical import")
     ingest.add_argument("--start", type=date.fromisoformat, help="First local day of historical import")
@@ -64,9 +65,29 @@ def archive_for(args):
 def cluster_worker(archive):
     with archive.transaction() as connection:
         demo = get_state(connection, "mode") == "demo"
+    settings = ClusteringSettings() if demo else ClusteringSettings.from_env()
+    embedder = DemoEmbedder() if demo else Ollama()
+    enabled = os.getenv("OBS_LABELS_ENABLED", "0")
+    if enabled == "0":
+        return ClusterWorker(archive, settings, embedder)
+    if enabled != "1":
+        raise ValueError("Set OBS_LABELS_ENABLED to 0 or 1")
+
+    from .label_worker import GroupLabeler
+
+    try:
+        import spacy
+
+        nlp = spacy.load("en_core_web_sm", exclude=["parser"])
+    except (ImportError, OSError) as error:
+        raise ValueError("Labeling requires spaCy and en_core_web_sm from requirements-experiments.txt") from error
     if demo:
-        return ClusterWorker(archive, ClusteringSettings(), DemoEmbedder())
-    return ClusterWorker(archive, ClusteringSettings.from_env(), Ollama())
+        archive.migrate_group_labels()
+    else:
+        with archive.transaction() as connection:
+            if not label_runtime_ready(connection):
+                raise ValueError("Apply the label migrations before enabling labels for this archive")
+    return ClusterWorker(archive, settings, embedder, labels=GroupLabeler(archive, embedder, nlp))
 
 
 def gnews_key(*, ask=False):
@@ -152,7 +173,12 @@ def run(args):
     if args.command == "probe":
         return probe(args)
 
+    if args.command == "migrate-labels" and (args.database is None or not args.database.is_file()):
+        raise ValueError("Specify the existing archive with --database before migrate-labels")
     archive = archive_for(args)
+    if args.command == "migrate-labels":
+        archive.migrate_group_labels()
+        return 0
     if args.command == "serve":
         from waitress import serve
 

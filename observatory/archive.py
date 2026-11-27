@@ -7,6 +7,8 @@ from pathlib import Path
 
 from .models import ROME, CollectionResult, is_dpg_media_privacy_gate, stable_json, utc_now, utc_text
 
+LABEL_SCHEMA_KEY = "group_label_schema"
+
 
 class Archive:
     def __init__(self, path: Path):
@@ -25,6 +27,22 @@ class Archive:
             # WAL permette alla dashboard di continuare a leggere durante un import.
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+
+    def migrate_group_labels(self):
+        migrations = Path(__file__).with_name("migrations")
+        with self._connection() as connection, connection:
+            for name, ready in (
+                ("0001_group_labels.sql", has_group_labels),
+                ("0002_label_runtime.sql", label_runtime_ready),
+            ):
+                if ready(connection):
+                    continue
+                try:
+                    connection.executescript((migrations / name).read_text(encoding="utf-8"))
+                except sqlite3.OperationalError:
+                    connection.rollback()
+                    if not ready(connection):
+                        raise
 
     @contextmanager
     def transaction(self, *, write=False):
@@ -109,6 +127,17 @@ class Archive:
 def get_state(connection, key: str) -> str | None:
     row = connection.execute("SELECT value FROM archive_state WHERE key = ?", (key,)).fetchone()
     return row["value"] if row else None
+
+
+def has_group_labels(connection):
+    return all(
+        "label_title" in {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+        for table in ("events", "topics")
+    )
+
+
+def label_runtime_ready(connection):
+    return get_state(connection, LABEL_SCHEMA_KEY) == "2"
 
 
 def set_default(connection, key: str, value: str):

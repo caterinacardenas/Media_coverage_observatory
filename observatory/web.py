@@ -136,7 +136,9 @@ def create_app(archive):
             group = connection.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
             if group is None:
                 abort(404)
-            related_topic = connection.execute("SELECT * FROM topics WHERE id = ?", (group["topic_id"],)).fetchone()
+            group = reports.group_display(connection, group)
+            topic_row = connection.execute("SELECT * FROM topics WHERE id = ?", (group["topic_id"],)).fetchone()
+            related_topic = reports.group_display(connection, topic_row)
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
             filters = selection(summary, outlets, last)
@@ -162,6 +164,7 @@ def create_app(archive):
             group = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
             if group is None:
                 abort(404)
+            group = reports.group_display(connection, group)
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
             filters = selection(summary, outlets, last, first)

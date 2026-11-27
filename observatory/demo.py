@@ -61,17 +61,27 @@ TOPIC_DIMENSIONS = 8
 class DemoEmbedder:
     cache_key = stable_json(["synthetic", "demo-v1"])
 
+    @staticmethod
+    def story_vector(index):
+        vector = [0.0] * (TOPIC_DIMENSIONS + len(STORIES))
+        # Due fatti dello stesso tema condividono una componente semantica.
+        vector[STORIES[index][0]] = 0.89
+        vector[TOPIC_DIMENSIONS + index] = 0.45
+        return vector
+
     def embed(self, texts):
         index_by_description = {story[2]: index for index, story in enumerate(STORIES)}
         vectors = []
         for text in texts:
-            index = index_by_description[text.split("\n", 1)[1]]
-            vector = [0.0] * (TOPIC_DIMENSIONS + len(STORIES))
-            # Due fatti dello stesso tema condividono una componente semantica
-            # ma hanno componenti distinte, così possiamo provare entrambi i livelli.
-            vector[STORIES[index][0]] = 0.89
-            vector[TOPIC_DIMENSIONS + index] = 0.45
-            vectors.append(vector)
+            _, separator, description = text.partition("\n")
+            if separator:
+                vectors.append(self.story_vector(index_by_description[description]))
+                continue
+            # I tag della demo usano lo stesso spazio sintetico dei suoi articoli.
+            matching = [self.story_vector(index) for index, story in enumerate(STORIES)
+                        if text.casefold() in story[1].casefold()]
+            vectors.append([sum(axis) for axis in zip(*matching)] if matching else
+                           [1.0] * (TOPIC_DIMENSIONS + len(STORIES)))
         return vectors
 
 
