@@ -73,19 +73,26 @@ Per ripetere il confronto senza creare un archivio, esegui `python -m observator
 | `GNEWS_PAGE_SIZE`, `GNEWS_PAGES` | `25` e `2`. |
 | `OBS_DB_PATH` | `var/observatory.sqlite3`, oppure `var/demo.sqlite3` per il comando `demo`. |
 | `OBS_OLLAMA_URL`, `OBS_EMBEDDING_MODEL` | `http://127.0.0.1:11434` e `snowflake-arctic-embed:33m`. |
-| `OBS_EVENT_THRESHOLD`, `OBS_TOPIC_THRESHOLD` | Soglie iniziali: `0.835` e `0.76`. |
+| `OBS_EVENT_THRESHOLD`, `OBS_TOPIC_THRESHOLD` | Soglie predefinite `0.835` e `0.80`. |
 | `OBS_EVENT_GAP_HOURS`, `OBS_EVENT_SPAN_DAYS`, `OBS_TOPIC_GAP_DAYS` | Distanza massima dall'attività del gruppo e durata massima per gli eventi. Valori iniziali `96`, `14`, `28`. |
-| `OBS_EVENT_MIN_SHARED_TERMS`, `OBS_TOPIC_MIN_SHARED_TERMS` | Termini informativi del titolo richiesti sotto la soglia di override; valore iniziale `1` per entrambi i livelli. |
+| `OBS_EVENT_MIN_SHARED_TERMS`, `OBS_TOPIC_MIN_SHARED_TERMS` | Termini informativi del titolo richiesti sotto la soglia di override. Valori predefiniti `1` per gli eventi e `0` per i topic. |
 | `OBS_EVENT_SEMANTIC_OVERRIDE`, `OBS_TOPIC_SEMANTIC_OVERRIDE` | Similarità (`0.90`) oltre la quale sono ammesse parafrasi senza termini condivisi. |
 | `OBS_EMBEDDING_REVISION` | Imposta un nuovo valore se il modello cambia mantenendo lo stesso nome. |
 | `OBS_HOST`, `OBS_PORT` | `127.0.0.1` e `8000`. |
 
 Tieni la chiave nell'ambiente del processo che acquisisce gli articoli. SQLite conserva i metadati necessari, inclusi titolo, descrizione disponibile e link alla fonte. La dashboard pubblica i titoli e i link. Prima di pubblicare il sito, conferma con GNews l'uso pubblico e le condizioni di conservazione del corpus e verifica HTTPS e backup sull'host scelto. [Termini GNews](https://gnews.io/legal/terms-of-service)
 
+## Assegnazione degli eventi ai topic
+
+- **Benchmark A**, ora nel worker. Quando nasce un evento, il suo primo articolo viene confrontato con il centroide del topic e con il centroide aggiornato dell'evento che ha aperto il topic. Entrambi i punteggi devono raggiungere la soglia predefinita di `0.80` e, con le impostazioni standard, bastano gli embedding. Ogni evento pesa allo stesso modo nel centroide del topic.
+- **Live**, regola precedente. Confrontava il primo articolo del nuovo evento con il centroide del topic e con l'articolo che lo aveva aperto. La soglia era `0.76`, con un termine informativo condiviso sotto `0.90`.
+
+Il worker usa gli articoli già elaborati. Il confronto sperimentale di Benchmark A usava i centroidi calcolati alla fine del replay. Negli archivi esistenti il passaggio si applica ai nuovi eventi, mantenendo le assegnazioni precedenti quando il modello e i parametri degli eventi coincidono.
+
 ## Orientarsi nel codice e verificare i risultati
 
 - `sources.py` traduce le risposte di GNews negli articoli definiti in `models.py`. `archive.py` e `schema.sql` salvano articoli, provenienza, finestre ed esiti.
-- `clustering.py` usa titolo e descrizione per creare gli embedding in batch. Confronta l'articolo con il centro del gruppo e con il suo primo membro, fra candidati recenti nella stessa lingua. Per le similarità sotto `0.90` richiede anche un termine informativo condiviso nel titolo; oltre tale valore lascia passare parafrasi senza lessico comune. La stessa regola collega gli eventi ai topic. I titoli dei primi articoli forniscono le etichette iniziali.
+- `clustering.py` usa titolo e descrizione per creare gli embedding in batch. Per assegnare un articolo a un evento confronta il centroide dell'evento e il suo primo articolo, fra candidati recenti nella stessa lingua. Sotto `0.90` richiede anche un termine informativo condiviso. I titoli dei primi articoli forniscono le etichette iniziali.
 - `reports.py` calcola i conteggi e distingue i giorni osservati da quelli parziali o mancanti. `web.py`, `templates/` e `static/` rendono le pagine e i grafici.
 
 Esegui i test con `python -m unittest discover -s tests -v` dall'ambiente virtuale. Per confrontare i modelli di embedding, segui il [riferimento manuale](quality/MANUAL_CLUSTERING.md). Il comando `recluster` ricostruisce i gruppi con i parametri correnti, riutilizza i vettori compatibili e lascia consultabili gli ID delle versioni precedenti. Usa gli stessi parametri quando riavvii il worker.

@@ -16,7 +16,16 @@ from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
 
 BATCH_SIZE = 64
 MAX_INCREMENTAL_ID_SPAN = 4096
-ALGORITHM_REVISION = "centroid-anchor-and-title-2"
+ALGORITHM_REVISION = "topic-first-event-centroid-3"
+LEGACY_ALGORITHM_REVISION = "centroid-anchor-and-title-2"
+VERSION_MISMATCH = "Clustering settings changed. Run recluster to build and activate the new version."
+TOPICS_WITH_OPENING_EVENT = """
+    SELECT candidate.*, opening.id AS opening_event_id, opening.vector_sum AS opening_vector_sum
+    FROM topics candidate
+    JOIN events opening ON opening.id = (
+        SELECT id FROM events WHERE topic_id = candidate.id ORDER BY id LIMIT 1
+    )
+"""
 
 # Parole frequenti nei titoli che non identificano una vicenda. Il filtro non
 # cerca di capire la lingua: elimina solo segnali deboli che nel pilot hanno
@@ -60,18 +69,18 @@ class Ollama:
 @dataclass(frozen=True)
 class ClusteringSettings:
     event_threshold: float = 0.835
-    topic_threshold: float = 0.76
+    topic_threshold: float = 0.80
     event_gap_hours: int = 96
     event_span_days: int = 14
     topic_gap_days: int = 28
     event_min_shared_terms: int = 1
-    topic_min_shared_terms: int = 1
+    topic_min_shared_terms: int = 0
     event_semantic_override: float = 0.90
     topic_semantic_override: float = 0.90
 
     def __post_init__(self):
-        if not 0 < self.topic_threshold <= self.event_threshold <= 1:
-            raise ValueError("Clustering thresholds must satisfy 0 < topic <= event <= 1")
+        if not all(0 < threshold <= 1 for threshold in (self.event_threshold, self.topic_threshold)):
+            raise ValueError("Clustering thresholds must be greater than zero and at most one")
         if not 0 <= self.event_min_shared_terms <= 10 or not 0 <= self.topic_min_shared_terms <= 10:
             raise ValueError("Shared title term requirements must be between 0 and 10")
         if not self.event_threshold <= self.event_semantic_override <= 1:
@@ -133,6 +142,7 @@ class Cluster:
     vector_sum: np.ndarray
     centroid: np.ndarray
     topic_id: int | None = None
+    opening_event_id: int | None = None
 
     @classmethod
     def from_row(cls, row, *, is_event=False):
@@ -142,6 +152,13 @@ class Cluster:
             vector_sum, normalized(vector_sum),
             row["topic_id"] if is_event else None,
         )
+
+    @classmethod
+    def from_topic_row(cls, row):
+        topic = cls.from_row(row)
+        topic.opening_event_id = row["opening_event_id"]
+        topic.anchor = normalized(read_vector(row["opening_vector_sum"]))
+        return topic
 
     def add(self, vector_delta, at):
         self.vector_sum = self.vector_sum + vector_delta
@@ -198,24 +215,30 @@ class Candidates:
         self.worker = worker
         self.language = language
         window = Window.for_day(date.fromisoformat(day))
-        self.events = self._load("events", window, worker.event_gap)
-        self.topics = self._load("topics", window, worker.topic_gap)
+        self.events = {
+            row["id"]: Cluster.from_row(row, is_event=True)
+            for row in self._recent("SELECT candidate.* FROM events candidate", window, worker.event_gap)
+        }
+        self.topics = {
+            row["id"]: Cluster.from_topic_row(row)
+            for row in self._recent(TOPICS_WITH_OPENING_EVENT, window, worker.topic_gap)
+        }
 
-    def _load(self, table, window, gap):
+    def _recent(self, select, window, gap):
         # Un indice su versione, lingua e ultima attività limita i candidati ai
         # gruppi vicini al giorno elaborato. Non confrontiamo tutti gli articoli.
-        rows = self.connection.execute(
+        return self.connection.execute(
             f"""
-            SELECT * FROM {table}
-            WHERE version = ? AND language = ? AND last_at >= ? AND first_at <= ?
-            ORDER BY id
+            {select}
+            WHERE candidate.version = ? AND candidate.language = ?
+              AND candidate.last_at >= ? AND candidate.first_at <= ?
+            ORDER BY candidate.id
             """,
             (
                 self.worker.version, self.language,
                 utc_text(window.start - gap), utc_text(window.end + gap),
             ),
         )
-        return {row["id"]: Cluster.from_row(row, is_event=table == "events") for row in rows}
 
     def assign(self, article, vector):
         at = article["published_at"]
@@ -244,18 +267,24 @@ class Candidates:
                 topic.add(vector, at)
                 self._save("topics", topic)
             event = self._create("events", article, vector, topic.id, topic_score)
+            if topic.opening_event_id is None:
+                topic.opening_event_id = event.id
             self.events[event.id] = event
         else:
             topic = self.topics.get(event.topic_id)
             if topic is None:
-                row = self.connection.execute("SELECT * FROM topics WHERE id = ?", (event.topic_id,)).fetchone()
-                topic = Cluster.from_row(row)
+                row = self.connection.execute(
+                    f"{TOPICS_WITH_OPENING_EVENT} WHERE candidate.id = ?", (event.topic_id,)
+                ).fetchone()
+                topic = Cluster.from_topic_row(row)
                 self.topics[topic.id] = topic
             old_centroid = event.centroid
             event.add(vector, at)
             # Ogni evento pesa uno nel topic. Dieci articoli sullo stesso fatto
             # aggiornano il vettore di quell'evento, con un solo voto nel topic.
             topic.add(event.centroid - old_centroid, at)
+            if event.id == topic.opening_event_id:
+                topic.anchor = event.centroid
             self._save("events", event)
             self._save("topics", topic)
 
@@ -297,21 +326,60 @@ class ClusterWorker:
         self.parameters = stable_json({
             "algorithm": ALGORITHM_REVISION, "model": json.loads(self.model), **asdict(settings),
         })
-        self.version = hashlib.sha256(self.parameters.encode("utf-8")).hexdigest()[:20]
+        self.configured_version = hashlib.sha256(self.parameters.encode("utf-8")).hexdigest()[:20]
+        self.version = self.configured_version
 
     def verify_active(self):
         with self.archive.transaction() as connection:
-            self._check_version(connection)
+            self._resume_version(connection)
+
+    def _resume_version(self, connection, *, record_cutover=False):
+        self.version = self.configured_version
+        active = get_state(connection, "active_clustering")
+        if active in {None, self.version}:
+            return active
+
+        # Per il cambio della sola regola topic, continuiamo a usare gli ID
+        # correnti e registriamo da quale evento valgono i nuovi parametri.
+        key = f"topic_rule_cutover:{active}"
+        cutover = get_state(connection, key)
+        current = json.loads(self.parameters)
+        if cutover is not None:
+            if json.loads(cutover)["parameters"] != current:
+                raise ValueError(VERSION_MISMATCH)
+        else:
+            row = connection.execute(
+                "SELECT parameters FROM clustering_versions WHERE id = ?", (active,)
+            ).fetchone()
+            previous = json.loads(row["parameters"]) if row else {}
+            event_keys = ("model", *(key for key in current if key.startswith("event_")))
+            if previous.get("algorithm") != LEGACY_ALGORITHM_REVISION or any(
+                previous.get(key) != current[key] for key in event_keys
+            ):
+                raise ValueError(VERSION_MISMATCH)
+            if record_cutover:
+                last_event = connection.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+                set_state(connection, key, stable_json({
+                    "after_event_id": last_event,
+                    "activated_at": utc_text(utc_now()),
+                    "parameters": current,
+                }))
+        self.version = active
+        return active
 
     def _check_version(self, connection, previous=None):
         active = get_state(connection, "active_clustering")
         if active not in {None, previous, self.version}:
-            raise ValueError("Clustering settings changed. Run recluster to build and activate the new version.")
+            raise ValueError(VERSION_MISMATCH)
         return active
 
     def process(self, *, rebuild=False):
         with self.archive.transaction(write=True) as connection:
-            previous = get_state(connection, "active_clustering") if rebuild else self._check_version(connection)
+            if rebuild:
+                self.version = self.configured_version
+                previous = get_state(connection, "active_clustering")
+            else:
+                previous = self._resume_version(connection, record_cutover=True)
             connection.execute(
                 """
                 INSERT INTO clustering_versions (id, parameters, created_at)

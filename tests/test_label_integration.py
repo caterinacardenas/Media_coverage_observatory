@@ -7,7 +7,7 @@ from pathlib import Path
 
 from observatory.archive import Archive, label_runtime_ready
 from observatory.clustering import ClusteringSettings, ClusterWorker, EmbeddingError
-from observatory.demo import DemoEmbedder, STORIES, build_demo
+from observatory.demo import DEMO_TOPIC_THRESHOLD, DemoEmbedder, STORIES, build_demo
 from observatory.label_worker import GroupLabeler
 from observatory.models import CollectionResult, ROME, Window, utc_now
 from observatory.web import create_app
@@ -44,7 +44,7 @@ class LabelIntegrationTests(unittest.TestCase):
         for result in self.results:
             self.archive.stage(result)
         self.embedder = TemporaryTermFailure()
-        self.settings = ClusteringSettings()
+        self.settings = ClusteringSettings(topic_threshold=DEMO_TOPIC_THRESHOLD)
         self.labeler = GroupLabeler(self.archive, self.embedder, self.nlp, clock=lambda: self.now)
         self.worker = ClusterWorker(self.archive, self.settings, self.embedder, labels=self.labeler)
 

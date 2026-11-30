@@ -42,16 +42,19 @@ def payload(uid, title, *, outlet="one", published_at=None, url=None):
 class TestEmbedder:
     cache_key = '["fixture","vectors-v1"]'
     vectors = {
-        "Harbor trial": [0.89, 0.45, 0, 0],
-        "Harbor opening": [0.89, 0, 0.45, 0],
+        "Harbor trial": [0.91, 0.45, 0, 0],
+        "Harbor opening": [0.91, 0, 0.45, 0],
         "Research grant": [0, 0, 0, 1],
-        "DPG Media Privacy Gate": [0.89, 0.45, 0, 0],
+        "DPG Media Privacy Gate": [0.91, 0.45, 0, 0],
         "Australia HPV vaccination record low": [1, 0, 0, 0],
         "Ireland cervical cancer elimination target": [0.86, 0.51, 0, 0],
         "Voyager reaches one light-day milestone": [0, 1, 0, 0],
         "Voyager crosses one light-day from Earth": [0, 0.835, 0.55, 0],
         "IGAD treaty ratification": [0, 0, 1, 0],
         "Olympic sailing review": [0, 0.66, 0.75, 0],
+        "Harbor plans updated": [0.857, 0.515, 0, 0],
+        "Quayside service approved": [0.669, 0.743, 0, 0],
+        "Harbor board votes": [1, 0, 0, 0],
     }
 
     def __init__(self):
@@ -252,7 +255,7 @@ class ArchiveTests(unittest.TestCase):
             memberships["Voyager crosses one light-day from Earth"],
         )
 
-    def test_topic_title_guard_blocks_unrelated_broad_similarity(self):
+    def test_topic_similarity_threshold_splits_distant_events(self):
         self.stage([
             payload("igad", "IGAD treaty ratification"),
             payload("sailing", "Olympic sailing review", outlet="two"),
@@ -264,6 +267,44 @@ class ArchiveTests(unittest.TestCase):
                 (self.worker.version,),
             ).fetchall()
         self.assertEqual(len({row["topic_id"] for row in rows}), 2)
+
+    def test_topic_matches_updated_opening_event_without_shared_title_terms(self):
+        self.stage([
+            payload("opening", "Harbor board votes"),
+            payload("update", "Harbor plans updated"),
+        ])
+        self.assertEqual(self.worker.process(), 2)
+        self.stage([payload("development", "Quayside service approved")])
+        self.assertEqual(self.worker.process(), 1)
+        with self.archive.transaction() as connection:
+            events = connection.execute("SELECT topic_id, topic_score FROM events ORDER BY id").fetchall()
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0]["topic_id"], events[1]["topic_id"])
+        self.assertGreaterEqual(events[1]["topic_score"], 0.80)
+        self.assertLess(events[1]["topic_score"], 0.90)
+
+    def test_topic_rule_upgrade_keeps_existing_assignments_and_ids(self):
+        legacy_settings = replace(self.settings, topic_threshold=0.76, topic_min_shared_terms=1)
+        with patch("observatory.clustering.ALGORITHM_REVISION", "centroid-anchor-and-title-2"):
+            legacy = ClusterWorker(self.archive, legacy_settings, self.embedder)
+        self.stage([payload("opening", "Harbor trial")])
+        self.assertEqual(legacy.process(), 1)
+        with self.archive.transaction() as connection:
+            original = tuple(connection.execute("SELECT id, topic_id FROM events").fetchone())
+
+        self.worker.verify_active()
+        self.stage([payload("development", "Harbor opening")])
+        self.assertEqual(self.worker.process(), 1)
+        self.assertEqual(ClusterWorker(self.archive, self.settings, self.embedder).process(), 0)
+        with self.archive.transaction() as connection:
+            events = [tuple(row) for row in connection.execute("SELECT id, topic_id FROM events ORDER BY id")]
+            self.assertEqual(get_state(connection, "active_clustering"), legacy.version)
+            change = json.loads(get_state(connection, f"topic_rule_cutover:{legacy.version}"))
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0], original)
+        self.assertEqual(events[1][1], original[1])
+        self.assertEqual(change["after_event_id"], original[0])
+        self.assertEqual(change["parameters"]["topic_threshold"], 0.80)
 
     def test_archive_filter_keeps_legitimate_article_from_same_outlet(self):
         gate = payload("gate", "DPG Media Privacy Gate", url=PRIVACY_GATE_URL)

@@ -56,6 +56,8 @@ STORIES = (
      (0, 0, 0, 0, 1, 1, 1)),
 )
 TOPIC_DIMENSIONS = 8
+# I vettori sintetici danno circa 0,796 fra sviluppi della stessa storia.
+DEMO_TOPIC_THRESHOLD = 0.79
 
 
 class DemoEmbedder:

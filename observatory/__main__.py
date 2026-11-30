@@ -14,7 +14,7 @@ from pathlib import Path
 from .archive import Archive, get_state, label_runtime_ready, set_default
 from .cleanup import purge_dpg_media_privacy_gates
 from .clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
-from .demo import DemoEmbedder, build_demo
+from .demo import DEMO_TOPIC_THRESHOLD, DemoEmbedder, build_demo
 from .models import ROME, Window, days_between, utc_now, utc_text
 from .sources import GNews, Sampling, bounded_int
 
@@ -65,7 +65,7 @@ def archive_for(args):
 def cluster_worker(archive):
     with archive.transaction() as connection:
         demo = get_state(connection, "mode") == "demo"
-    settings = ClusteringSettings() if demo else ClusteringSettings.from_env()
+    settings = ClusteringSettings(topic_threshold=DEMO_TOPIC_THRESHOLD) if demo else ClusteringSettings.from_env()
     embedder = DemoEmbedder() if demo else Ollama()
     enabled = os.getenv("OBS_LABELS_ENABLED", "0")
     if enabled == "0":
