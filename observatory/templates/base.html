@@ -7,8 +7,11 @@
   <title>{% block title %}Media Coverage Observatory{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
   <script defer src="{{ url_for('static', filename='chart.js') }}"></script>
+  {% if request.endpoint == 'home' %}
+    <script defer src="{{ url_for('static', filename='dashboard-pagination.js') }}"></script>
+  {% endif %}
 </head>
-<body>
+<body class="view-{{ request.endpoint or 'unknown' }}">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="masthead">
     <div class="frame masthead-inner">

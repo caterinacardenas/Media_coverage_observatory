@@ -25,7 +25,7 @@
   {% if page_count > 1 %}
     <nav class="pagination" aria-label="{{ label }}">
       {% if page > 1 %}<a href="{{ previous }}">Previous</a>{% else %}<span>Previous</span>{% endif %}
-      <span>{{ page }} / {{ page_count }}</span>
+      <span>Page {{ page }} of {{ page_count }}</span>
       {% if page < page_count %}<a href="{{ next }}">Next</a>{% else %}<span>Next</span>{% endif %}
     </nav>
   {% endif %}
@@ -35,6 +35,10 @@
   <span class="availability {{ day.status }}">
     {% if day.status == 'covered' %}Observed{% elif day.status == 'partial' %}Partial day{% else %}No data{% endif %}
   </span>
+{% endmacro %}
+
+{% macro topic_tags(tags) %}
+  {% if tags %}<span class="topic-tags">{{ tags|join(' · ') }}</span>{% endif %}
 {% endmacro %}
 
 {% macro chart_view(chart, chart_id, params, chart_description, link_topics=false) %}
@@ -48,7 +52,10 @@
         <ul class="chart-legend">
           {% for series in chart.series %}
             <li><span class="swatch series-{{ loop.index0 }}" aria-hidden="true"></span>
-              <a href="{{ url_for('topic', topic_id=series.id, **params) }}" title="{{ series.label }}">{{ series.label }}</a>
+              <a href="{{ url_for('topic', topic_id=series.id, **params) }}">
+                <span>{{ series.label }}</span>
+                {{ topic_tags(series.tags) }}
+              </a>
             </li>
           {% endfor %}
         </ul>
@@ -58,7 +65,11 @@
         <summary>View daily counts</summary>
         <div class="table-wrap">
           <table>
-            <thead><tr><th scope="col">Day</th>{% for series in chart.series %}<th scope="col">{{ series.label }}</th>{% endfor %}</tr></thead>
+            <thead>
+              <tr><th scope="col">Day</th>
+                {% for series in chart.series %}<th scope="col">{{ series.label }}{{ topic_tags(series.tags) }}</th>{% endfor %}
+              </tr>
+            </thead>
             <tbody>
               {% for day in chart.days %}
                 {% set index = loop.index0 %}

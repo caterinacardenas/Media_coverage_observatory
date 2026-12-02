@@ -422,6 +422,54 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(client.get("/?start=invalid").status_code, 400)
         self.assertEqual(client.get("/events/9999").status_code, 404)
 
+    def test_article_images_survive_schema_upgrade_and_deduplication(self):
+        first = payload("1", "Harbor trial")
+        second = payload("2", "Harbor opening")
+        self.assertEqual(self.stage([first, second])[1], 2)
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("ALTER TABLE articles DROP COLUMN image_url")
+        self.archive.initialize()
+        self.archive.initialize()
+
+        first["image"] = "https://photos.example/harbor.jpg?signature=fixture"
+        second["image"] = "https://photos.example/opening.jpg"
+        self.assertEqual(self.stage([first])[1], 0)
+        self.assertEqual(self.stage([second], source="Second dataset")[1], 0)
+        with self.archive.transaction() as connection:
+            urls = [row["image_url"] for row in connection.execute("SELECT image_url FROM articles ORDER BY id")]
+        self.assertEqual(urls, [first["image"], second["image"]])
+        for invalid in ("http://photos.example/insecure.jpg", "https://broken[", ["https://photos.example/"]):
+            with self.subTest(image=invalid):
+                self.assertIsNone(Article.normalize(dict(first, image=invalid), "en").image_url)
+
+    def test_dashboard_topic_tags_images_and_fragments(self):
+        self.stage([
+            dict(payload("1", "Harbor trial"), image="https://photos.example/trial.jpg"),
+            dict(payload("2", "Harbor opening"), image="https://photos.example/opening.jpg"),
+        ])
+        self.worker.process()
+        self.archive.migrate_group_labels()
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("""
+                UPDATE topics SET label_article_id = 1, label_title = 'Representative harbor title',
+                                  label_tags = '["Harbor", "opening"]'
+            """)
+        client = create_app(self.archive).test_client()
+        query = f"/?day={DAY}&start={DAY}&end={DAY}"
+        home = client.get(query).get_data(as_text=True)
+        self.assertLess(home.index("Topic trends"), home.index('data-dashboard-panel="topics"'))
+        self.assertIn("https://photos.example/trial.jpg", home)
+        self.assertNotIn("https://photos.example/opening.jpg", home)
+        self.assertEqual(home.count("Harbor · opening"), 3)
+        events = client.get(query + "&fragment=events").get_data(as_text=True)
+        self.assertIn('data-dashboard-panel="events"', events)
+        self.assertNotIn('data-dashboard-panel="topics"', events)
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("UPDATE articles SET image_url = NULL WHERE id = 1")
+        topics = client.get(query + "&topics=all&fragment=topics").get_data(as_text=True)
+        self.assertNotIn('data-dashboard-panel="events"', topics)
+        self.assertIn("https://photos.example/opening.jpg", topics)
+
 
 if __name__ == "__main__":
     unittest.main()

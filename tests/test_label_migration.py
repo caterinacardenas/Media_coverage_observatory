@@ -14,7 +14,9 @@ class LabelMigrationTests(unittest.TestCase):
         self.db.executescript((OBSERVATORY / "schema.sql").read_text(encoding="utf-8"))
         self.db.executescript("""
             INSERT INTO publishers VALUES (1, 'Sample News', 'sample.test');
-            INSERT INTO articles VALUES (
+            INSERT INTO articles (
+                id, canonical_url, url, publisher_id, title, description, language, published_at, publication_day
+            ) VALUES (
                 1, 'https://sample.test/1', 'https://sample.test/1', 1,
                 'A synthetic title for the first article', '', 'en', '2026-11-04', '2026-11-04'
             );

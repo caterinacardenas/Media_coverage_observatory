@@ -1,0 +1,55 @@
+{% from "components.html" import pager, topic_tags %}
+<section id="ranked-topics" class="panel topics-panel" aria-labelledby="topics-heading" data-dashboard-panel="topics">
+  <header class="panel-head topics-header">
+    <div>
+      <h2 id="topics-heading" tabindex="-1">Topics</h2>
+      <p>
+        {% if all_topics and topics %}
+          {{ (topic_offset + 1)|count }}–{{ (topic_offset + topics|length)|count }} of {{ topic_total|count }} topics
+        {% else %}
+          {{ topics|length|count }} of {{ topic_total|count }} topics
+        {% endif %}
+        · Ranked by article count
+      </p>
+    </div>
+    <nav class="topic-options" aria-label="Choose how many topics to show">
+      <a href="{{ topic_options.top }}" {% if not all_topics %}aria-current="true"{% endif %}>Top 10</a>
+      <a href="{{ topic_options.all }}" {% if all_topics %}aria-current="true"{% endif %}>All topics</a>
+    </nav>
+  </header>
+  {% if topics %}
+    <div class="table-wrap">
+      <table class="ranking">
+        <thead>
+          <tr><th scope="col">Topic</th><th scope="col" class="numeric">Events</th><th scope="col" class="numeric">Outlets</th><th scope="col" class="numeric">Articles</th></tr>
+        </thead>
+        <tbody>
+          {% for topic in topics %}
+            <tr>
+              <th scope="row">
+                <a class="ranking-item" href="{{ url_for('topic', topic_id=topic.id, **params) }}">
+                  {% if topic.image_url %}
+                    <img class="topic-photo" src="{{ topic.image_url }}" alt=""
+                         loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                  {% endif %}
+                  <span class="topic-copy">
+                    <span class="ranking-title">{{ topic.label }}</span>
+                    {{ topic_tags(topic.tags) }}
+                  </span>
+                </a>
+              </th>
+              <td class="numeric">{{ topic.events|count }}</td>
+              <td class="numeric">{{ topic.outlets|count }}</td>
+              <td class="numeric quantity">{{ topic.articles|count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if all_topics %}
+      {{ pager(topic_page, topic_page_count, topic_options.previous, topic_options.next, 'Topic pages') }}
+    {% endif %}
+  {% else %}
+    <p class="empty">No topics match this period and outlet selection.</p>
+  {% endif %}
+</section>

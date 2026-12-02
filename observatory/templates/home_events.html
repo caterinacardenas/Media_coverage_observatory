@@ -1,0 +1,32 @@
+{% from "components.html" import pager, status_badge %}
+<section id="daily-events" class="panel events-panel" aria-labelledby="events-heading" data-dashboard-panel="events">
+  <header class="panel-head">
+    <div>
+      <h2 id="events-heading" tabindex="-1">Daily events</h2>
+      <p>{{ filters.day|day_label('full') }}</p>
+    </div>
+    {{ status_badge(day_coverage) }}
+  </header>
+  <dl class="metrics">
+    <div><dt>Articles</dt><dd>{{ stats.articles|count if day_coverage.status == 'covered' or stats.articles else '—' }}</dd></div>
+    <div><dt>Outlets</dt><dd>{{ stats.outlets|count if day_coverage.status == 'covered' or stats.articles else '—' }}</dd></div>
+    <div><dt>Events</dt><dd>{{ stats.events|count if day_coverage.status == 'covered' or stats.articles else '—' }}</dd></div>
+  </dl>
+  {% if events %}
+    <ul class="event-list">
+      {% for event in events %}
+        <li>
+          <a href="{{ url_for('event', event_id=event.id, **params) }}">
+            <span><strong>{{ event.label }}</strong><small>{{ event.outlets|count }} {{ 'outlet' if event.outlets == 1 else 'outlets' }}</small></span>
+            <span class="event-count"><b>{{ event.articles|count }}</b><small>{{ 'article' if event.articles == 1 else 'articles' }}</small></span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+    {{ pager(page, page_count, event_options.previous, event_options.next, 'Daily events pages') }}
+  {% elif day_coverage.status == 'missing' %}
+    <p class="empty">No acquisition data is available for this day.</p>
+  {% else %}
+    <p class="empty">No events match this day and outlet selection.</p>
+  {% endif %}
+</section>

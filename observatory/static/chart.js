@@ -179,6 +179,12 @@ class CoverageChart {
       if (value === null) return;
       const row = document.createElement("p");
       row.textContent = series.label + " · " + value.toLocaleString("en");
+      if (series.tags?.length) {
+        const tags = document.createElement("small");
+        tags.className = "tooltip-tags";
+        tags.textContent = series.tags.join(" · ");
+        row.append(tags);
+      }
       this.tooltip.append(row);
     });
     this.tooltip.hidden = false;

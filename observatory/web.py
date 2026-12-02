@@ -2,7 +2,7 @@
 
 from datetime import date, timedelta
 
-from flask import Flask, abort, render_template, request
+from flask import Flask, abort, render_template, request, url_for
 
 from . import reports
 from .models import ROME, parse_timestamp, utc_now
@@ -93,7 +93,7 @@ def create_app(archive):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
-            "img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "img-src 'self' data: https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )
         return response
 
@@ -110,24 +110,70 @@ def create_app(archive):
 
     @app.get("/")
     def home():
+        fragment = request.args.get("fragment")
+        if fragment not in {None, "topics", "events"}:
+            abort(400)
+        all_topics = request.args.get("topics") == "all"
+        topic_page = positive_arg("topic_page", 1) if all_topics else 1
+        event_page = positive_arg("event_page", 1)
+        context = {}
         with archive.transaction() as connection:
             summary = reports.archive_summary(connection)
             version = summary["version"]
             outlets = reports.outlet_list(connection, version)
             filters = selection(summary, outlets)
             day, start, end, outlet = (filters[key] for key in ("day", "start", "end", "outlet"))
-            events, stats, page, page_count = reports.event_day(
-                connection, version, day, outlet, positive_arg("event_page", 1)
-            )
-            topics = reports.ranked_topics(connection, version, start, end, outlet)
-            days = reports.coverage_by_day(connection, start, end)
-            day_coverage = reports.coverage_by_day(connection, day, day)[0]
-            timeline = reports.topic_timeline(connection, topics[:5], start, end, outlet)
-        return render_template(
-            "home.html", summary=summary, outlets=outlets, filters=filters, params=url_filters(filters),
-            events=events, stats=stats, page=page, page_count=page_count, topics=topics,
-            chart=reports.chart_data(days, timeline), day_coverage=day_coverage,
-        )
+            if fragment != "topics":
+                events, stats, event_page, event_page_count = reports.event_day(
+                    connection, version, day, outlet, event_page,
+                )
+                context.update(
+                    events=events, stats=stats, page=event_page, page_count=event_page_count,
+                    day_coverage=reports.coverage_by_day(connection, day, day)[0],
+                )
+            if fragment != "events":
+                leading_topics = reports.ranked_topics(connection, version, start, end, outlet)
+                topic_total = leading_topics[0]["topic_total"] if leading_topics else 0
+                topic_page_count = max(1, (topic_total + reports.TOPICS_PER_PAGE - 1) // reports.TOPICS_PER_PAGE)
+                topic_page = min(topic_page, topic_page_count)
+                topics = leading_topics if topic_page == 1 else reports.ranked_topics(
+                    connection, version, start, end, outlet, page=topic_page,
+                )
+                context.update(
+                    topics=topics, topic_total=topic_total, topic_page=topic_page, topic_page_count=topic_page_count,
+                    topic_offset=(topic_page - 1) * reports.TOPICS_PER_PAGE,
+                )
+            if fragment is None:
+                days = reports.coverage_by_day(connection, start, end)
+                timeline = reports.topic_timeline(connection, leading_topics[:5], start, end, outlet)
+                context["chart"] = reports.chart_data(days, timeline)
+
+        params = url_filters(filters)
+        if all_topics:
+            params["topics"] = "all"
+            if topic_page > 1:
+                params["topic_page"] = topic_page
+        if event_page > 1:
+            params["event_page"] = event_page
+        if fragment != "events":
+            params_for_topics = {key: value for key, value in params.items() if key not in {"topics", "topic_page"}}
+            context["topic_options"] = {
+                "top": url_for("home", **params_for_topics, _anchor="ranked-topics"),
+                "all": url_for("home", **params_for_topics, topics="all", _anchor="ranked-topics"),
+                "previous": url_for("home", **params_for_topics, topics="all", topic_page=topic_page - 1,
+                                    _anchor="ranked-topics"),
+                "next": url_for("home", **params_for_topics, topics="all", topic_page=topic_page + 1,
+                                _anchor="ranked-topics"),
+            }
+        if fragment != "topics":
+            params_for_events = {key: value for key, value in params.items() if key != "event_page"}
+            context["event_options"] = {
+                "previous": url_for("home", **params_for_events, event_page=event_page - 1, _anchor="daily-events"),
+                "next": url_for("home", **params_for_events, event_page=event_page + 1, _anchor="daily-events"),
+            }
+        template = f"home_{fragment}.html" if fragment else "home.html"
+        return render_template(template, summary=summary, outlets=outlets, filters=filters,
+                               params=params, all_topics=all_topics, **context)
 
     @app.get("/events/<int:event_id>")
     def event(event_id):

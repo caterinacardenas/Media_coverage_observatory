@@ -23,10 +23,14 @@ class Archive:
 
     def initialize(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connection() as connection:
+        with self._connection() as connection, connection:
             # WAL permette alla dashboard di continuare a leggere durante un import.
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+            if not has_article_images(connection):
+                connection.execute("BEGIN IMMEDIATE")
+                if not has_article_images(connection):
+                    connection.execute("ALTER TABLE articles ADD COLUMN image_url TEXT")
 
     def migrate_group_labels(self):
         migrations = Path(__file__).with_name("migrations")
@@ -90,11 +94,18 @@ class Archive:
             return 0
         # Un ID del fornitore è valido solo per quella sorgente. L'URL normalizzato
         # riconosce invece la stessa pubblicazione quando proviene da un altro dataset.
-        if article.external_id and connection.execute(
-            "SELECT 1 FROM article_origins WHERE dataset = ? AND external_id = ?",
-            (dataset, article.external_id),
-        ).fetchone():
-            return 0
+        if article.external_id:
+            origin = connection.execute(
+                "SELECT article_id FROM article_origins WHERE dataset = ? AND external_id = ?",
+                (dataset, article.external_id),
+            ).fetchone()
+            if origin:
+                if article.image_url:
+                    connection.execute(
+                        "UPDATE articles SET image_url = ? WHERE id = ? AND image_url IS NULL",
+                        (article.image_url, origin["article_id"]),
+                    )
+                return 0
 
         connection.execute(
             "INSERT INTO publishers (name, domain) VALUES (?, ?) ON CONFLICT(domain) DO NOTHING",
@@ -103,15 +114,21 @@ class Archive:
         inserted = connection.execute(
             """
             INSERT INTO articles (
-                canonical_url, url, publisher_id, title, description, language, published_at, publication_day
-            ) VALUES (?, ?, (SELECT id FROM publishers WHERE domain = ?), ?, ?, ?, ?, ?)
+                canonical_url, url, publisher_id, title, description, language, published_at, publication_day, image_url
+            ) VALUES (?, ?, (SELECT id FROM publishers WHERE domain = ?), ?, ?, ?, ?, ?, ?)
             ON CONFLICT(canonical_url) DO NOTHING
             """,
             (
                 article.canonical_url, article.url, article.domain, article.title, article.description,
                 article.language, utc_text(article.published_at), article.published_at.astimezone(ROME).date().isoformat(),
+                article.image_url,
             ),
         ).rowcount
+        if not inserted and article.image_url:
+            connection.execute(
+                "UPDATE articles SET image_url = ? WHERE canonical_url = ? AND image_url IS NULL",
+                (article.image_url, article.canonical_url),
+            )
         connection.execute(
             """
             INSERT INTO article_origins (article_id, dataset, external_id, acquired_at)
@@ -134,6 +151,10 @@ def has_group_labels(connection):
         "label_title" in {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
         for table in ("events", "topics")
     )
+
+
+def has_article_images(connection):
+    return any(row["name"] == "image_url" for row in connection.execute("PRAGMA table_info(articles)"))
 
 
 def label_runtime_ready(connection):

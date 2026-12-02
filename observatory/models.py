@@ -109,6 +109,7 @@ class Article:
     domain: str
     language: str
     published_at: datetime
+    image_url: str | None = None
 
     @classmethod
     def normalize(cls, item: dict, language: str):
@@ -125,6 +126,15 @@ class Article:
                 _, domain = public_url(source["url"])
             except ValueError:
                 pass  # Il dominio dell'articolo è un ripiego per il metadato della testata.
+        image = item.get("image")
+        image_url = None
+        if isinstance(image, str) and image.lower().startswith("https://"):
+            try:
+                public_url(image)
+            except ValueError:
+                pass
+            else:
+                image_url = image
         return cls(
             external_id=clean_text(item.get("id")) or None,
             url=url,
@@ -135,6 +145,7 @@ class Article:
             domain=domain,
             language=(clean_text(item.get("lang")) or language or "und").lower(),
             published_at=parse_timestamp(item["publishedAt"]),
+            image_url=image_url,
         )
 
 

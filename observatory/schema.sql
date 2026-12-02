@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS articles (
     description TEXT NOT NULL,
     language TEXT NOT NULL,
     published_at TEXT NOT NULL,
-    publication_day TEXT NOT NULL
+    publication_day TEXT NOT NULL,
+    image_url TEXT
 );
 CREATE INDEX IF NOT EXISTS articles_by_day ON articles(publication_day, publisher_id);
 CREATE INDEX IF NOT EXISTS articles_in_order ON articles(published_at, id);

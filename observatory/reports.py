@@ -3,11 +3,12 @@
 import json
 from datetime import date, timedelta
 
-from .archive import get_state, has_group_labels
+from .archive import get_state, has_article_images, has_group_labels
 from .models import ROME, day_start, days_between, parse_timestamp, utc_text
 
 EVENTS_PER_PAGE = 10
 ARTICLES_PER_PAGE = 30
+TOPICS_PER_PAGE = 10
 
 
 def _label_expression(connection, alias):
@@ -109,21 +110,44 @@ def event_day(connection, version, day, outlet, page):
     return events, statistics, page, page_count
 
 
-def ranked_topics(connection, version, start, end, outlet):
+def ranked_topics(connection, version, start, end, outlet, *, page=1):
     label = _label_expression(connection, "t")
-    return connection.execute(
+    labeled = has_group_labels(connection)
+    tags = "t.label_tags" if labeled else "'[]'"
+    representative = "t.label_article_id" if labeled else "NULL"
+    image = "NULL"
+    if has_article_images(connection):
+        image = """
+        COALESCE(
+            (SELECT image_url FROM articles WHERE id = ranked.representative_id),
+            (
+                SELECT a.image_url
+                FROM events e JOIN memberships m ON m.event_id = e.id
+                JOIN articles a ON a.id = m.article_id
+                WHERE e.topic_id = ranked.id AND m.version = :version AND a.image_url IS NOT NULL
+                ORDER BY a.published_at DESC, a.id DESC LIMIT 1
+            )
+        )
+        """
+    rows = connection.execute(
         f"""
-        SELECT t.id, {label} AS label, COUNT(*) AS articles, COUNT(DISTINCT e.id) AS events,
-               COUNT(DISTINCT a.publisher_id) AS outlets
-        FROM articles a
-        JOIN memberships m ON m.article_id = a.id JOIN events e ON e.id = m.event_id
-        JOIN topics t ON t.id = e.topic_id
-        WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
-          AND (:outlet IS NULL OR a.publisher_id = :outlet)
-        GROUP BY t.id ORDER BY articles DESC, t.id LIMIT 20
+        WITH ranked AS (
+            SELECT t.id, {label} AS label, {tags} AS label_tags, {representative} AS representative_id,
+                   COUNT(*) OVER () AS topic_total,
+                   COUNT(*) AS articles, COUNT(DISTINCT e.id) AS events,
+                   COUNT(DISTINCT a.publisher_id) AS outlets
+            FROM articles a
+            JOIN memberships m ON m.article_id = a.id JOIN events e ON e.id = m.event_id
+            JOIN topics t ON t.id = e.topic_id
+            WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
+              AND (:outlet IS NULL OR a.publisher_id = :outlet)
+            GROUP BY t.id ORDER BY articles DESC, t.id LIMIT :limit OFFSET :offset
+        )
+        SELECT ranked.*, {image} AS image_url FROM ranked ORDER BY articles DESC, id
         """,
-        dict(_period(start, end, outlet), version=version),
+        dict(_period(start, end, outlet), version=version, limit=TOPICS_PER_PAGE, offset=(page - 1) * TOPICS_PER_PAGE),
     ).fetchall()
+    return [dict(row, tags=json.loads(row["label_tags"])) for row in rows]
 
 
 def topic_timeline(connection, ranked, start, end, outlet):
@@ -145,7 +169,7 @@ def topic_timeline(connection, ranked, start, end, outlet):
     for row in rows:
         totals[row["topic_id"]][row["publication_day"]] = row["articles"]
     return [
-        {"label": topic["label"], "id": topic["id"], "totals": totals[topic["id"]]}
+        {"label": topic["label"], "id": topic["id"], "tags": topic.get("tags", []), "totals": totals[topic["id"]]}
         for topic in ranked
     ]
 
@@ -194,7 +218,7 @@ def chart_data(days, series):
             totals[day["day"]] if day["day"] in totals else 0 if day["status"] == "covered" else None
             for day in days
         ]
-        dataset.append({"label": item["label"], "id": item["id"], "points": points})
+        dataset.append({"label": item["label"], "id": item["id"], "tags": item.get("tags", []), "points": points})
     return {"days": days, "series": dataset}
 
 
