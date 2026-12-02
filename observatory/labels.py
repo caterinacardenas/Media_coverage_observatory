@@ -14,6 +14,7 @@ GENERIC_LABELS = Path(__file__).with_name("generic_labels.txt")
 TITLE_PREFIX = re.compile(r"^(?:live|watch|opinion|analysis|video|update)\s*:\s*", re.IGNORECASE)
 OUTLET_SEPARATOR = re.compile(r"\s*[|｜]\s*|\s+[-–—]\s+")
 WORD = re.compile(r"[^\W_]+(?:[’'-][^\W_]+)*")
+POSSESSIVE_SUFFIX = re.compile(r"\s*['’]s?$")
 ENTITY_TYPES = {"PERSON", "ORG", "GPE", "LOC", "FAC", "EVENT"}
 IGNORED_ENTITIES = {"DATE", "TIME", "MONEY", "PERCENT", "QUANTITY", "CARDINAL", "ORDINAL"}
 TAG_POS = {"NOUN", "PROPN", "ADJ"}
@@ -150,8 +151,25 @@ class TopicTerms:
     coverage: dict[str, float]
 
 
+def _possessive_aliases(keys):
+    return {
+        key: base for key in keys
+        if (base := POSSESSIVE_SUFFIX.sub("", key)) != key and base in keys
+    }
+
+
+def deduplicate_possessive_tags(tags):
+    """Keep the original spelling and order of names after removing possessive duplicates."""
+    aliases = _possessive_aliases({tag.casefold() for tag in tags})
+    return [tag for tag in tags if tag.casefold() not in aliases]
+
+
 def topic_terms(documents, events):
     blocked = set().union(*(document.entity_components for document in documents.values()))
+    aliases = _possessive_aliases({
+        term.key for document in documents.values() for term in document.terms
+        if term.proper and term.key not in blocked
+    })
     counts = Counter()
     proper_names = defaultdict(Counter)
     article_terms = {}
@@ -159,9 +177,10 @@ def topic_terms(documents, events):
         keys = set()
         for term in document.terms:
             if term.key not in blocked:
-                counts[term.key] += 1
-                keys.add(term.key)
-                if term.proper:
+                key = aliases.get(term.key, term.key)
+                counts[key] += 1
+                keys.add(key)
+                if term.proper and term.key == key:
                     proper_names[term.key][term.text] += 1
         article_terms[identifier] = keys
     event_counts = Counter()

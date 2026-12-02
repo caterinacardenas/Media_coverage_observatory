@@ -17,7 +17,7 @@ from .labels import (
 from .models import parse_timestamp, stable_json, utc_now, utc_text
 
 METHOD = "central-title-ctfidf-mmr"
-ALGORITHM_REVISION = 1
+ALGORITHM_REVISION = 2
 TITLE_MARGIN = 0.03
 TAG_MARGIN = 0.15
 TAG_THRESHOLD = 0.20

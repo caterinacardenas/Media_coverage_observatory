@@ -4,6 +4,7 @@ import json
 from datetime import date, timedelta
 
 from .archive import get_state, has_article_images, has_group_labels
+from .labels import deduplicate_possessive_tags
 from .models import ROME, day_start, days_between, parse_timestamp, utc_text
 
 EVENTS_PER_PAGE = 10
@@ -22,7 +23,7 @@ def _label_expression(connection, alias):
 
 def group_display(connection, row):
     group = dict(row)
-    group["tags"] = json.loads(group["label_tags"]) if "label_tags" in group else []
+    group["tags"] = deduplicate_possessive_tags(json.loads(group.get("label_tags", "[]")))
     group["source_url"] = None
     if group.get("label_article_id") is not None and group.get("label_title"):
         group["label"] = group["label_title"]
@@ -147,7 +148,7 @@ def ranked_topics(connection, version, start, end, outlet, *, page=1):
         """,
         dict(_period(start, end, outlet), version=version, limit=TOPICS_PER_PAGE, offset=(page - 1) * TOPICS_PER_PAGE),
     ).fetchall()
-    return [dict(row, tags=json.loads(row["label_tags"])) for row in rows]
+    return [dict(row, tags=deduplicate_possessive_tags(json.loads(row["label_tags"]))) for row in rows]
 
 
 def topic_timeline(connection, ranked, start, end, outlet):

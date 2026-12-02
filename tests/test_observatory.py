@@ -470,6 +470,26 @@ class ArchiveTests(unittest.TestCase):
         self.assertNotIn('data-dashboard-panel="events"', topics)
         self.assertIn("https://photos.example/opening.jpg", topics)
 
+    def test_dashboard_filters_possessive_duplicates_from_stored_tags(self):
+        self.stage([payload("1", "Harbor trial")])
+        self.worker.process()
+        self.archive.migrate_group_labels()
+        tags = ["Huw Edwards", "Huw Edwards'", "Mauricio Pochettino’s", "Mauricio Pochettino"]
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("UPDATE topics SET label_tags = ?", (json.dumps(tags),))
+            event = connection.execute("SELECT id, topic_id FROM events").fetchone()
+        client = create_app(self.archive).test_client()
+        query = f"?day={DAY}&start={DAY}&end={DAY}"
+        home = client.get("/" + query).get_data(as_text=True)
+        chart = re.search(r'<script type="application/json">(.*?)</script>', home).group(1)
+        self.assertEqual(json.loads(chart)["series"][0]["tags"], [tags[0], tags[3]])
+        for path in ("/", f"/topics/{event['topic_id']}", f"/events/{event['id']}"):
+            with self.subTest(path=path):
+                page = client.get(path + query).get_data(as_text=True)
+                self.assertIn("Huw Edwards · Mauricio Pochettino", page)
+                self.assertNotIn("Huw Edwards&#39;", page)
+                self.assertNotIn("Mauricio Pochettino’s", page)
+
 
 if __name__ == "__main__":
     unittest.main()

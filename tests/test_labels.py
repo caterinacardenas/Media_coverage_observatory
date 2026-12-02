@@ -8,7 +8,8 @@ import numpy as np
 
 from observatory.labels import (
     Headline, ScoredTag, Term, TitleTerms, TopicTerms, choose_tags, choose_title, class_tf_idf,
-    clean_title, extract_terms, load_generic_labels, select_tags, title_options, topic_terms,
+    clean_title, deduplicate_possessive_tags, extract_terms, load_generic_labels, select_tags,
+    title_options, topic_terms,
 )
 
 
@@ -122,6 +123,30 @@ class TagTests(unittest.TestCase):
         self.assertAlmostEqual(result["apple"], 0.2 * log(3))
         self.assertAlmostEqual(result["orange"], 0.1 * log(9))
         self.assertEqual(class_tf_idf(TopicTerms(0, Counter(), {}, {}), {}, 8), {})
+
+    def test_possessive_names_share_frequency_and_event_coverage(self):
+        names = ["Huw Edwards'", "Huw Edwards", "Mauricio Pochettino’s", "Mauricio Pochettino", "McDonald’s"]
+        documents = {
+            index: TitleTerms(6, (Term(name.casefold(), name, True),), frozenset())
+            for index, name in enumerate(names)
+        }
+        result = topic_terms(documents, {"a": {0, 3}, "b": {1, 2, 4}})
+        self.assertEqual(result.counts, {"huw edwards": 2, "mauricio pochettino": 2, "mcdonald’s": 1})
+        self.assertEqual(result.coverage, {"huw edwards": 1, "mauricio pochettino": 1, "mcdonald’s": 0.5})
+        self.assertEqual(result.names, {
+            "huw edwards": "Huw Edwards",
+            "mauricio pochettino": "Mauricio Pochettino",
+            "mcdonald’s": "McDonald’s",
+        })
+
+    def test_saved_tags_keep_names_without_possessive_duplicates(self):
+        self.assertEqual(
+            deduplicate_possessive_tags([
+                "Huw Edwards", "HUW EDWARDS’", "BBC", "Mauricio Pochettino's", "Mauricio Pochettino",
+                "McDonald's", "D’Angelo",
+            ]),
+            ["Huw Edwards", "BBC", "Mauricio Pochettino", "McDonald's", "D’Angelo"],
+        )
 
     @staticmethod
     def tag(key, score, vector=(1, 0)):
