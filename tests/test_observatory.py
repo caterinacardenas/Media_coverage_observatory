@@ -27,6 +27,10 @@ PRIVACY_GATE_URL = (
     "https://myprivacy.dpgmedia.be/consent?siteKey=fixture&"
     "callbackUrl=https%3A%2F%2Fwww.hln.be%2Fprivacy-gate%2Faccept-tcf2"
 )
+DETAILED_DESCRIPTION = (
+    "The port authority announced the start of a trial that will move overnight freight "
+    "to the eastern docks while crews repair the main terminal."
+)
 
 
 def payload(uid, title, *, outlet="one", published_at=None, url=None):
@@ -123,6 +127,17 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(parameters["to"], [(window.end - timedelta(milliseconds=1)).isoformat(timespec="milliseconds")])
             self.assertEqual(request.get_header("X-api-key"), "fixture-key")
             self.assertNotIn("fixture-key", request.full_url)
+
+    def test_gnews_keeps_alternate_ids_for_the_same_normalized_url(self):
+        first = payload("first", "Harbor trial")
+        alternate = dict(first, id="second", url=first["url"] + "?utm_source=fixture")
+        source = GNews("fixture-key", Sampling(categories=("general",)))
+        with patch("observatory.sources.urlopen", return_value=io.BytesIO(json.dumps({
+            "totalArticles": 3, "articles": [first, alternate, first],
+        }).encode("utf-8"))):
+            result = source.collect(Window.for_day(DAY))
+        self.assertEqual([article.external_id for article in result.articles], ["first", "second"])
+        self.assertEqual(result.scopes[0].received, 3)
 
     def test_quota_failure_stops_other_scopes(self):
         source = GNews("fixture-key", Sampling(categories=("general", "world")))
@@ -227,6 +242,73 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(topic_ids["Harbor trial"], topic_ids["Harbor opening"])
             self.assertNotEqual(topic_ids["Harbor trial"], topic_ids["Research grant"])
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM article_origins").fetchone()[0], 5)
+
+    def test_metadata_match_remembers_url_and_external_id_across_runs(self):
+        title = "Port authority opens freight trial"
+        self.embedder.vectors = {f"{title}\n{DETAILED_DESCRIPTION}": [1, 0, 0, 0]}
+        first = dict(payload("first", title), description=DETAILED_DESCRIPTION)
+        alternate = dict(
+            first, id="regional", url="https://one.example/region/article",
+            title=first["title"].upper(), description=DETAILED_DESCRIPTION.replace(" ", "  "),
+            image="https://one.example/photo.jpg",
+        )
+        self.assertEqual(self.stage([first])[1], 1)
+
+        # Simula l'apertura di un archivio con articoli e provenienze già salvati.
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("DROP TABLE article_url_aliases")
+            connection.execute("DROP TABLE article_external_id_aliases")
+            connection.execute("DROP INDEX articles_by_publisher_time")
+        self.archive.initialize()
+        self.archive.initialize()
+
+        self.assertEqual(self.stage([alternate])[1], 0)
+        updated = dict(
+            alternate, title="Updated headline", description="Updated description",
+            publishedAt=utc_text(Window.for_day(DAY).start + timedelta(hours=11)),
+        )
+        self.assertEqual(self.stage([dict(updated, id="reindexed")])[1], 0)
+        self.assertEqual(self.stage([dict(updated, url="https://one.example/another-edition")])[1], 0)
+        self.assertEqual(self.worker.process(), 1)
+        with self.archive.transaction() as connection:
+            articles = connection.execute("SELECT url, title, image_url FROM articles").fetchall()
+            self.assertEqual([tuple(row) for row in articles], [(first["url"], first["title"], alternate["image"])])
+            self.assertEqual(connection.execute("SELECT external_id FROM article_origins").fetchone()[0], "first")
+            aliases = connection.execute(
+                "SELECT external_id FROM article_external_id_aliases ORDER BY external_id"
+            ).fetchall()
+            self.assertEqual([row["external_id"] for row in aliases], ["regional", "reindexed"])
+
+    def test_metadata_matching_requires_same_outlet_language_time_and_substantial_text(self):
+        title = "Port authority opens freight trial"
+        first = dict(payload("first", title), description=DETAILED_DESCRIPTION)
+        other_outlet = dict(payload("second", title, outlet="two"), description=DETAILED_DESCRIPTION)
+        other_language = dict(payload("third", title), lang="it", description=DETAILED_DESCRIPTION)
+        later = Window.for_day(DAY).start + timedelta(hours=10, seconds=1)
+        other_time = dict(payload("fourth", title, published_at=later), description=DETAILED_DESCRIPTION)
+        other_description = dict(payload("fifth", title), description=DETAILED_DESCRIPTION + " The trial runs through May.")
+        short = dict(payload("sixth", title), description="Weekly briefing")
+        other_short = dict(payload("seventh", title), description="Weekly briefing")
+        self.assertEqual(
+            self.stage([first, other_outlet, other_language, other_time, other_description, short, other_short])[1],
+            7,
+        )
+
+    def test_conflicting_known_identifiers_keep_existing_url_owner(self):
+        first = payload("first", "Harbor trial")
+        second = payload("second", "Harbor opening")
+        self.assertEqual(self.stage([first, second])[1], 2)
+        self.assertEqual(self.stage([dict(first, url=second["url"])])[1], 0)
+        self.assertEqual(self.stage([dict(second, id="new", image="https://one.example/second.jpg")])[1], 0)
+        self.assertEqual(self.stage([payload("new", "Research grant")], source="Other dataset")[1], 1)
+        with self.archive.transaction() as connection:
+            owner = connection.execute(
+                """
+                SELECT a.title, a.image_url FROM article_external_id_aliases alias
+                JOIN articles a ON a.id = alias.article_id WHERE alias.external_id = 'new'
+                """
+            ).fetchone()
+            self.assertEqual(tuple(owner), (second["title"], "https://one.example/second.jpg"))
 
     def test_title_guard_splits_distinct_facts_and_keeps_paraphrases(self):
         self.stage([

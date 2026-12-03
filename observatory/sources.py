@@ -157,6 +157,7 @@ class GNews:
             parameters["category"] = stats.scope
 
         seen_urls = set()
+        seen_identifiers = set()
         plan_limited = False
         for page in range(1, selection.pages + 1):
             stats.requests += 1
@@ -182,9 +183,12 @@ class GNews:
                 except (KeyError, TypeError, ValueError):
                     stats.skipped += 1
                     continue
-                if article.canonical_url not in seen_urls:
+                # L'archivio deve ricevere anche gli ID alternativi dello stesso URL.
+                identifiers = (article.canonical_url, article.external_id)
+                if identifiers not in seen_identifiers:
                     result.articles.append(article)
-                    seen_urls.add(article.canonical_url)
+                    seen_identifiers.add(identifiers)
+                seen_urls.add(article.canonical_url)
 
             stats.limited = (
                 plan_limited

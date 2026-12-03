@@ -1,6 +1,7 @@
 """Persistenza condivisa dal worker e dalle viste."""
 
 import sqlite3
+import unicodedata
 from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -92,53 +93,112 @@ class Archive:
     def _insert_article(connection, dataset, article, acquired_at):
         if is_dpg_media_privacy_gate(article.title, article.url):
             return 0
-        # Un ID del fornitore è valido solo per quella sorgente. L'URL normalizzato
-        # riconosce invece la stessa pubblicazione quando proviene da un altro dataset.
+        origin = None
         if article.external_id:
             origin = connection.execute(
-                "SELECT article_id FROM article_origins WHERE dataset = ? AND external_id = ?",
-                (dataset, article.external_id),
+                """
+                SELECT article_id FROM article_origins WHERE dataset = :dataset AND external_id = :external_id
+                UNION ALL
+                SELECT article_id FROM article_external_id_aliases
+                WHERE dataset = :dataset AND external_id = :external_id
+                LIMIT 1
+                """,
+                {"dataset": dataset, "external_id": article.external_id},
             ).fetchone()
-            if origin:
-                if article.image_url:
-                    connection.execute(
-                        "UPDATE articles SET image_url = ? WHERE id = ? AND image_url IS NULL",
-                        (article.image_url, origin["article_id"]),
-                    )
-                return 0
-
-        connection.execute(
-            "INSERT INTO publishers (name, domain) VALUES (?, ?) ON CONFLICT(domain) DO NOTHING",
-            (article.publisher, article.domain),
-        )
-        inserted = connection.execute(
+        url_owner = connection.execute(
             """
-            INSERT INTO articles (
-                canonical_url, url, publisher_id, title, description, language, published_at, publication_day, image_url
-            ) VALUES (?, ?, (SELECT id FROM publishers WHERE domain = ?), ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(canonical_url) DO NOTHING
+            SELECT id AS article_id FROM articles WHERE canonical_url = :url
+            UNION ALL
+            SELECT article_id FROM article_url_aliases WHERE canonical_url = :url
+            LIMIT 1
             """,
-            (
-                article.canonical_url, article.url, article.domain, article.title, article.description,
-                article.language, utc_text(article.published_at), article.published_at.astimezone(ROME).date().isoformat(),
-                article.image_url,
-            ),
-        ).rowcount
-        if not inserted and article.image_url:
+            {"url": article.canonical_url},
+        ).fetchone()
+        published_at = utc_text(article.published_at)
+        known = origin or url_owner
+        article_id = known["article_id"] if known else _match_article_metadata(connection, article, published_at)
+        inserted = article_id is None
+        if inserted:
             connection.execute(
-                "UPDATE articles SET image_url = ? WHERE canonical_url = ? AND image_url IS NULL",
-                (article.image_url, article.canonical_url),
+                "INSERT INTO publishers (name, domain) VALUES (?, ?) ON CONFLICT(domain) DO NOTHING",
+                (article.publisher, article.domain),
             )
-        connection.execute(
-            """
-            INSERT INTO article_origins (article_id, dataset, external_id, acquired_at)
-            VALUES ((SELECT id FROM articles WHERE canonical_url = ?), ?, ?, ?)
-            ON CONFLICT(article_id, dataset) DO UPDATE SET
-                external_id = COALESCE(article_origins.external_id, excluded.external_id)
-            """,
-            (article.canonical_url, dataset, article.external_id, acquired_at),
-        )
-        return inserted
+            article_id = connection.execute(
+                """
+                INSERT INTO articles (
+                    canonical_url, url, publisher_id, title, description, language, published_at, publication_day, image_url
+                ) VALUES (?, ?, (SELECT id FROM publishers WHERE domain = ?), ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    article.canonical_url, article.url, article.domain, article.title, article.description,
+                    article.language, published_at, article.published_at.astimezone(ROME).date().isoformat(),
+                    article.image_url,
+                ),
+            ).lastrowid
+        else:
+            # Un URL già associato a una riga rimane legato a quella riga.
+            if url_owner is None:
+                connection.execute(
+                    "INSERT INTO article_url_aliases (canonical_url, article_id) VALUES (?, ?)",
+                    (article.canonical_url, article_id),
+                )
+            if article.image_url:
+                connection.execute(
+                    "UPDATE articles SET image_url = ? WHERE id = ? AND image_url IS NULL",
+                    (article.image_url, article_id),
+                )
+
+        if origin is None:
+            connection.execute(
+                """
+                INSERT INTO article_origins (article_id, dataset, external_id, acquired_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(article_id, dataset) DO UPDATE SET external_id = excluded.external_id
+                WHERE article_origins.external_id IS NULL AND excluded.external_id IS NOT NULL
+                """,
+                (article_id, dataset, article.external_id, acquired_at),
+            )
+            if article.external_id:
+                connection.execute(
+                    """
+                    INSERT INTO article_external_id_aliases (dataset, external_id, article_id)
+                    SELECT :dataset, :external_id, :article_id
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM article_origins WHERE dataset = :dataset AND external_id = :external_id
+                    )
+                    """,
+                    {"dataset": dataset, "external_id": article.external_id, "article_id": article_id},
+                )
+        return int(inserted)
+
+
+def _normalized_metadata(text):
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
+def _match_article_metadata(connection, article, published_at):
+    title = _normalized_metadata(article.title)
+    description = _normalized_metadata(article.description)
+    if len(title) < 20 or len(description) < 100 or len(description.split()) < 12 or description == title:
+        return None
+
+    # Data e lingua identiche limitano le fusioni tra edizioni e aggiornamenti.
+    candidates = connection.execute(
+        """
+        SELECT a.id, a.title, a.description
+        FROM publishers p JOIN articles a ON a.publisher_id = p.id
+        WHERE p.domain = ? AND a.published_at = ? AND a.language = ?
+        ORDER BY a.id
+        """,
+        (article.domain, published_at, article.language),
+    )
+    for candidate in candidates:
+        if (
+            _normalized_metadata(candidate["title"]) == title
+            and _normalized_metadata(candidate["description"]) == description
+        ):
+            return candidate["id"]
+    return None
 
 
 def get_state(connection, key: str) -> str | None:

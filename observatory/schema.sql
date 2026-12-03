@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS articles (
 CREATE INDEX IF NOT EXISTS articles_by_day ON articles(publication_day, publisher_id);
 CREATE INDEX IF NOT EXISTS articles_in_order ON articles(published_at, id);
 CREATE INDEX IF NOT EXISTS articles_by_publisher ON articles(publisher_id);
+CREATE INDEX IF NOT EXISTS articles_by_publisher_time ON articles(publisher_id, published_at, language);
 
 -- Lo stesso articolo può comparire in più sorgenti, anche senza un ID remoto.
 CREATE TABLE IF NOT EXISTS article_origins (
@@ -35,6 +36,21 @@ CREATE TABLE IF NOT EXISTS article_origins (
     PRIMARY KEY (article_id, dataset),
     UNIQUE (dataset, external_id)
 );
+
+-- Gli alias preservano gli identificatori alternativi senza creare una nuova copia.
+CREATE TABLE IF NOT EXISTS article_url_aliases (
+    canonical_url TEXT NOT NULL PRIMARY KEY,
+    article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS article_url_aliases_by_article ON article_url_aliases(article_id);
+
+CREATE TABLE IF NOT EXISTS article_external_id_aliases (
+    dataset TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+    PRIMARY KEY (dataset, external_id)
+);
+CREATE INDEX IF NOT EXISTS article_external_id_aliases_by_article ON article_external_id_aliases(article_id);
 
 CREATE TABLE IF NOT EXISTS acquisition_runs (
     id INTEGER PRIMARY KEY,
