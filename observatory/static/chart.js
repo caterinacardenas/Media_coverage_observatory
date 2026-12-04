@@ -25,9 +25,12 @@ class CoverageChart {
     this.bars = this.data.kind === "bar";
     const style = getComputedStyle(root);
     this.colors = this.data.series.map((_, index) => style.getPropertyValue("--series-" + index).trim());
-    this.maximum = this.data.series.reduce((maximum, series) => {
-      return series.points.reduce((seriesMaximum, value) => Math.max(seriesMaximum, value || 0), maximum);
-    }, 0);
+    this.maximum = 0;
+    for (let index = 0; index < this.data.days.length; index++) {
+      const values = this.data.series.map((series) => series.points[index] ?? 0);
+      const height = this.bars ? values.reduce((total, value) => total + value, 0) : Math.max(...values);
+      this.maximum = Math.max(this.maximum, height);
+    }
     this.selected = null;
   }
 
@@ -86,10 +89,8 @@ class CoverageChart {
       context.strokeStyle = "#9c9abc";
       this.line(this.x(this.selected), this.top, this.x(this.selected), this.bottom);
     }
-    this.data.series.forEach((series, index) => {
-      if (this.bars) this.drawBars(series, this.colors[index]);
-      else this.drawSeries(series, this.colors[index]);
-    });
+    if (this.bars) this.drawBars();
+    else this.data.series.forEach((series, index) => this.drawSeries(series, this.colors[index]));
   }
 
   line(fromX, fromY, toX, toY) {
@@ -165,16 +166,26 @@ class CoverageChart {
     });
   }
 
-  drawBars(series, color) {
+  drawBars() {
     const context = this.context;
     const width = Math.min(64, this.plotWidth / this.data.days.length * 0.66);
-    context.fillStyle = color;
-    series.points.forEach((value, index) => {
-      if (value === null) return;
-      const partial = this.data.days[index].status !== "covered";
-      context.globalAlpha = partial ? 0.55 : 1;
-      const height = Math.max(1, this.bottom - this.y(value));
-      context.fillRect(this.x(index) - width / 2, this.bottom - height, width, height);
+    this.data.days.forEach((day, dayIndex) => {
+      const x = this.x(dayIndex) - width / 2;
+      context.globalAlpha = day.status === "covered" ? 1 : 0.55;
+      let total = 0;
+      this.data.series.forEach((series, seriesIndex) => {
+        const value = series.points[dayIndex];
+        if (value === null || value === 0) return;
+        const bottom = this.y(total);
+        total += value;
+        const top = this.y(total);
+        context.fillStyle = this.colors[seriesIndex];
+        context.fillRect(x, top, width, bottom - top);
+      });
+      if (total === 0 && day.status === "covered") {
+        context.fillStyle = this.colors[0];
+        context.fillRect(x, this.bottom - 1, width, 1);
+      }
     });
     context.globalAlpha = 1;
   }

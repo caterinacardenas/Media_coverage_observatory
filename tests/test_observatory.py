@@ -592,7 +592,7 @@ class ArchiveTests(unittest.TestCase):
             ).fetchall()
         self.assertEqual([tuple(row) for row in rows], [("general", first["url"]), ("world", first["url"])])
 
-    def test_category_dashboard_filters_saved_articles_and_counts_distinct_events(self):
+    def test_category_dashboard_filters_saved_articles_and_stacks_leading_events(self):
         previous = DAY - timedelta(days=1)
         old_window = Window.for_day(previous)
         self.stage([payload("old", "Research grant", published_at=old_window.start)], window=old_window)
@@ -601,7 +601,7 @@ class ArchiveTests(unittest.TestCase):
         self.stage([harbor])
         category_articles = [
             [harbor, payload("2", "Harbor trial", outlet="two"), payload("3", "Research grant")],
-            [harbor, payload("4", "Harbor trial", outlet="three")],
+            [harbor, payload("4", "Harbor trial", outlet="three"), payload("5", "Harbor opening")],
             [],
         ]
         source = GNews("fixture-key", Sampling(categories=("general", "science", "technology")))
@@ -610,15 +610,15 @@ class ArchiveTests(unittest.TestCase):
             for items in category_articles
         ]):
             batch = source.collect(Window.for_day(DAY))
-        self.assertEqual(self.archive.stage(batch)[1], 3)
+        self.assertEqual(self.archive.stage(batch)[1], 4)
         self.assertEqual(self.archive.stage(batch)[1], 0)
-        self.assertEqual(self.worker.process(), 5)
+        self.assertEqual(self.worker.process(), 6)
         with self.archive.transaction() as connection:
             row = connection.execute("""
                 SELECT m.event_id, e.topic_id FROM memberships m JOIN events e ON e.id = m.event_id
                 JOIN articles a ON a.id = m.article_id WHERE a.canonical_url = 'https://one.example/1'
             """).fetchone()
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM article_categories").fetchone()[0], 5)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM article_categories").fetchone()[0], 6)
 
         client = create_app(Archive(self.archive.path, read_only=True), category_view=True).test_client()
         query = f"?day={DAY}&start={previous}&end={DAY}"
@@ -630,25 +630,41 @@ class ArchiveTests(unittest.TestCase):
         science = client.get("/" + query + "&category=science").get_data(as_text=True)
         self.assertIn("Event trends", science)
         self.assertEqual(chart(science)["kind"], "bar")
-        self.assertEqual(chart(science)["series"][0]["points"], [None, 1])
+        self.assertEqual(
+            [(series["label"], series["points"]) for series in chart(science)["series"]],
+            [("Harbor trial", [None, 2]), ("Harbor opening", [None, 1])],
+        )
         self.assertIn("Harbor trial", science)
         self.assertNotIn("Research grant", science)
         self.assertEqual(science.count('class="ranking-item"'), 1)
         self.assertIn('name="category" value="science"', science)
-        self.assertEqual(chart(client.get("/" + query).get_data(as_text=True))["series"][0]["points"], [1, 2])
+        self.assertEqual(
+            [series["points"] for series in chart(client.get("/" + query).get_data(as_text=True))["series"]],
+            [[0, 3], [1, 1], [0, 1]],
+        )
         technology = client.get("/" + query + "&category=technology").get_data(as_text=True)
-        self.assertEqual(chart(technology)["series"][0]["points"], [None, 0])
+        self.assertIn("No events match this period and filter selection.", technology)
+        business = client.get("/" + query + "&category=business").get_data(as_text=True)
+        self.assertIn("No saved GNews category data is available for this period.", business)
         fragment = client.get("/" + query + "&category=science&fragment=events").get_data(as_text=True)
         self.assertIn("category=science", fragment)
         event = client.get(f"/events/{row['event_id']}" + query + "&category=science").get_data(as_text=True)
         self.assertIn("https://three.example/4", event)
         self.assertNotIn("https://two.example/2", event)
         topic = client.get(f"/topics/{row['topic_id']}" + query + "&category=science").get_data(as_text=True)
-        self.assertEqual(chart(topic)["series"][0]["points"], [None, 2])
+        self.assertEqual(chart(topic)["series"][0]["points"], [None, 3])
         self.assertEqual(client.get("/?category=bad").status_code, 400)
         legacy = create_app(self.archive).test_client().get("/" + query + "&category=science").get_data(as_text=True)
         self.assertIn("Topic trends", legacy)
         self.assertIn("Research grant", legacy)
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("""
+                INSERT INTO article_categories(category, article_id)
+                SELECT 'science', id FROM articles WHERE canonical_url = 'https://one.example/old'
+            """)
+        backfilled = chart(client.get("/" + query + "&category=science").get_data(as_text=True))
+        self.assertEqual(backfilled["days"][0], {"day": previous.isoformat(), "status": "partial", "limited": True})
+        self.assertIn([1, 0], [series["points"] for series in backfilled["series"]])
 
 
 if __name__ == "__main__":

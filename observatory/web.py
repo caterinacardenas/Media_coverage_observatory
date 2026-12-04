@@ -155,9 +155,9 @@ def create_app(archive, *, category_view=False):
             if fragment is None:
                 days = reports.coverage_by_day(connection, start, end, category=category)
                 if category_view:
-                    totals = reports.daily_event_totals(connection, version, start, end, outlet, category=category)
-                    available = totals or any(day["status"] != "missing" for day in days)
-                    series = [{"label": "Events", "id": None, "totals": totals}] if available else []
+                    series = reports.leading_event_timeline(
+                        connection, version, start, end, outlet, category=category,
+                    )
                     context["chart"] = reports.chart_data(days, series) | {"kind": "bar"}
                 else:
                     timeline = reports.topic_timeline(connection, leading_topics[:5], start, end, outlet)

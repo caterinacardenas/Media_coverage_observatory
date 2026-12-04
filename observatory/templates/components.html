@@ -41,18 +41,18 @@
   {% if tags %}<span class="topic-tags">{{ tags|join(' · ') }}</span>{% endif %}
 {% endmacro %}
 
-{% macro chart_view(chart, chart_id, params, chart_description, link_topics=false) %}
+{% macro chart_view(chart, chart_id, params, chart_description, link_to=none) %}
   {% if chart.series %}
     <div class="chart" data-chart aria-describedby="{{ chart_id }}-description">
       <div class="canvas-wrap">
         <canvas tabindex="0" aria-label="{{ chart_description }} Use arrow keys to move by day."></canvas>
         <div class="chart-tooltip" aria-live="polite" hidden></div>
       </div>
-      {% if link_topics %}
+      {% if link_to %}
         <ul class="chart-legend">
           {% for series in chart.series %}
             <li><span class="swatch series-{{ loop.index0 }}" aria-hidden="true"></span>
-              <a href="{{ url_for('topic', topic_id=series.id, **params) }}">
+              <a href="{{ url_for(link_to, **dict(params, **{(link_to ~ '_id'): series.id})) }}">
                 <span>{{ series.label }}</span>
                 {{ topic_tags(series.tags) }}
               </a>
@@ -88,8 +88,14 @@
       </details>
       <script type="application/json">{{ chart|tojson }}</script>
     </div>
+  {% elif chart.kind == 'bar' %}
+    {% if params.get('category') and not (chart.days|rejectattr('status', 'equalto', 'missing')|list) %}
+      <p class="empty">No saved GNews category data is available for this period.</p>
+    {% else %}
+      <p class="empty">No events match this period and filter selection.</p>
+    {% endif %}
   {% else %}
-    <p class="empty">No {{ 'event' if chart.kind == 'bar' else 'article' }} counts are available for this period.</p>
+    <p class="empty">No article counts are available for this period.</p>
   {% endif %}
 {% endmacro %}
 

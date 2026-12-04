@@ -193,19 +193,33 @@ def topic_timeline(connection, ranked, start, end, outlet, *, category=None):
     ]
 
 
-def daily_event_totals(connection, version, start, end, outlet, *, category=None):
+def leading_event_timeline(connection, version, start, end, outlet, *, category=None):
+    label = _label_expression(connection, "e")
     rows = connection.execute(
         f"""
-        SELECT a.publication_day, COUNT(DISTINCT m.event_id) AS events
-        FROM articles a JOIN memberships m ON m.article_id = a.id
-        WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
-          AND (:outlet IS NULL OR a.publisher_id = :outlet)
-          {_category_filter(connection, category)}
-        GROUP BY a.publication_day
+        WITH daily_counts AS (
+            SELECT m.event_id, a.publication_day, COUNT(*) AS articles
+            FROM articles a JOIN memberships m ON m.article_id = a.id
+            WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
+              AND (:outlet IS NULL OR a.publisher_id = :outlet)
+              {_category_filter(connection, category)}
+            GROUP BY m.event_id, a.publication_day
+        ), leading_events AS (
+            SELECT event_id, SUM(articles) AS total FROM daily_counts
+            GROUP BY event_id ORDER BY total DESC, event_id LIMIT 5
+        )
+        SELECT e.id, {label} AS label, d.publication_day, d.articles
+        FROM leading_events l JOIN daily_counts d ON d.event_id = l.event_id
+        JOIN events e ON e.id = l.event_id
+        ORDER BY l.total DESC, e.id, d.publication_day
         """,
         dict(_period(start, end, outlet, category), version=version),
     )
-    return {row["publication_day"]: row["events"] for row in rows}
+    series = {}
+    for row in rows:
+        event = series.setdefault(row["id"], {"label": row["label"], "id": row["id"], "totals": {}})
+        event["totals"][row["publication_day"]] = row["articles"]
+    return list(series.values())
 
 
 def _coverage_windows(connection, start, end, category):
@@ -254,6 +268,19 @@ def coverage_by_day(connection, start, end, *, category=None):
         ):
             days[day].append((first, last, run))
 
+    recorded_days = set()
+    if category and any(not observations for observations in days.values()):
+        # A historical category replay can confirm matches without observing the whole day.
+        recorded_days = {
+            row["publication_day"] for row in connection.execute(
+                f"""
+                SELECT DISTINCT a.publication_day FROM articles a
+                WHERE a.publication_day BETWEEN :start AND :end
+                  {_category_filter(connection, category)}
+                """,
+                _period(start, end, None, category),
+            )
+        }
     result = []
     for day, observations in days.items():
         cursor = day_start(day)
@@ -263,10 +290,11 @@ def coverage_by_day(connection, start, end, *, category=None):
             if run["status"] == "success" and run["processed_at"] and first <= cursor < last:
                 cursor = last
         covered = cursor >= day_start(day + timedelta(days=1))
+        backfilled = not observations and day.isoformat() in recorded_days
         result.append({
             "day": day.isoformat(),
-            "status": "covered" if covered else "partial" if observations else "missing",
-            "limited": any(run["limited"] for _, _, run in observations),
+            "status": "covered" if covered else "partial" if observations or backfilled else "missing",
+            "limited": backfilled or any(run["limited"] for _, _, run in observations),
         })
     return result
 
