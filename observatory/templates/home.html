@@ -4,8 +4,13 @@
   <section class="panel trend-hero" aria-labelledby="trend-heading">
     <header class="trend-header">
       <div>
-        <h1 id="trend-heading">Topic trends</h1>
-        <p>{{ period_label(filters.start, filters.end) }} · Articles per day for the top five topics</p>
+        {% if category_view %}
+          <h1 id="trend-heading">Event trends</h1>
+          <p>{{ period_label(filters.start, filters.end) }} · Distinct events per day</p>
+        {% else %}
+          <h1 id="trend-heading">Topic trends</h1>
+          <p>{{ period_label(filters.start, filters.end) }} · Articles per day for the top five topics</p>
+        {% endif %}
       </div>
       <div class="update" aria-label="Archive update">
         <span class="update-title"><span class="status-dot" aria-hidden="true"></span> Last successful update</span>
@@ -15,11 +20,16 @@
         {% endif %}
       </div>
     </header>
-    {{ chart_view(chart, 'topic-chart', params, 'Articles per day for the top five topics.', true) }}
+    {% if category_view %}
+      {{ chart_view(chart, 'event-trends-chart', params, 'Distinct events per day.') }}
+    {% else %}
+      {{ chart_view(chart, 'topic-chart', params, 'Articles per day for the top five topics.', true) }}
+    {% endif %}
   </section>
 
   <form class="filters" method="get" action="{{ url_for('home') }}" aria-label="Filter coverage">
     <input type="hidden" name="topics" value="all" {% if not all_topics %}disabled{% endif %}>
+    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
     {{ date_input('day', 'Event day', filters.day, filters.today) }}
     <fieldset class="period-fields">
       <legend>Topic period</legend>

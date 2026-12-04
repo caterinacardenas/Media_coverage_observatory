@@ -572,6 +572,84 @@ class ArchiveTests(unittest.TestCase):
                 self.assertNotIn("Huw Edwards&#39;", page)
                 self.assertNotIn("Mauricio Pochettino’s", page)
 
+    def test_category_ingest_keeps_both_categories_for_a_deduplicated_variant(self):
+        first = dict(payload("first", "Port authority opens freight trial"), description=DETAILED_DESCRIPTION)
+        variant = dict(first, id="regional", url="https://one.example/region/article")
+        source = GNews("fixture-key", Sampling(categories=("general", "world")))
+        with patch("observatory.sources.urlopen", side_effect=[
+            io.BytesIO(json.dumps({"articles": [article], "totalArticles": 1}).encode("utf-8"))
+            for article in (first, variant)
+        ]):
+            result = source.collect(Window.for_day(DAY))
+
+        self.assertEqual(self.archive.stage(result)[1], 1)
+        with self.archive.transaction() as connection:
+            rows = connection.execute(
+                """
+                SELECT c.category, a.canonical_url FROM article_categories c
+                JOIN articles a ON a.id = c.article_id ORDER BY c.category
+                """
+            ).fetchall()
+        self.assertEqual([tuple(row) for row in rows], [("general", first["url"]), ("world", first["url"])])
+
+    def test_category_dashboard_filters_saved_articles_and_counts_distinct_events(self):
+        previous = DAY - timedelta(days=1)
+        old_window = Window.for_day(previous)
+        self.stage([payload("old", "Research grant", published_at=old_window.start)], window=old_window)
+        harbor = payload("1", "Harbor trial")
+        # Harbor's first article already exists before the API returns it in two categories.
+        self.stage([harbor])
+        category_articles = [
+            [harbor, payload("2", "Harbor trial", outlet="two"), payload("3", "Research grant")],
+            [harbor, payload("4", "Harbor trial", outlet="three")],
+            [],
+        ]
+        source = GNews("fixture-key", Sampling(categories=("general", "science", "technology")))
+        with patch("observatory.sources.urlopen", side_effect=[
+            io.BytesIO(json.dumps({"articles": items, "totalArticles": len(items)}).encode())
+            for items in category_articles
+        ]):
+            batch = source.collect(Window.for_day(DAY))
+        self.assertEqual(self.archive.stage(batch)[1], 3)
+        self.assertEqual(self.archive.stage(batch)[1], 0)
+        self.assertEqual(self.worker.process(), 5)
+        with self.archive.transaction() as connection:
+            row = connection.execute("""
+                SELECT m.event_id, e.topic_id FROM memberships m JOIN events e ON e.id = m.event_id
+                JOIN articles a ON a.id = m.article_id WHERE a.canonical_url = 'https://one.example/1'
+            """).fetchone()
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM article_categories").fetchone()[0], 5)
+
+        client = create_app(Archive(self.archive.path, read_only=True), category_view=True).test_client()
+        query = f"?day={DAY}&start={previous}&end={DAY}"
+
+        def chart(html):
+            raw = re.search(r'<script type="application/json">(.*?)</script>', html).group(1)
+            return json.loads(raw)
+
+        science = client.get("/" + query + "&category=science").get_data(as_text=True)
+        self.assertIn("Event trends", science)
+        self.assertEqual(chart(science)["kind"], "bar")
+        self.assertEqual(chart(science)["series"][0]["points"], [None, 1])
+        self.assertIn("Harbor trial", science)
+        self.assertNotIn("Research grant", science)
+        self.assertEqual(science.count('class="ranking-item"'), 1)
+        self.assertIn('name="category" value="science"', science)
+        self.assertEqual(chart(client.get("/" + query).get_data(as_text=True))["series"][0]["points"], [1, 2])
+        technology = client.get("/" + query + "&category=technology").get_data(as_text=True)
+        self.assertEqual(chart(technology)["series"][0]["points"], [None, 0])
+        fragment = client.get("/" + query + "&category=science&fragment=events").get_data(as_text=True)
+        self.assertIn("category=science", fragment)
+        event = client.get(f"/events/{row['event_id']}" + query + "&category=science").get_data(as_text=True)
+        self.assertIn("https://three.example/4", event)
+        self.assertNotIn("https://two.example/2", event)
+        topic = client.get(f"/topics/{row['topic_id']}" + query + "&category=science").get_data(as_text=True)
+        self.assertEqual(chart(topic)["series"][0]["points"], [None, 2])
+        self.assertEqual(client.get("/?category=bad").status_code, 400)
+        legacy = create_app(self.archive).test_client().get("/" + query + "&category=science").get_data(as_text=True)
+        self.assertIn("Topic trends", legacy)
+        self.assertIn("Research grant", legacy)
+
 
 if __name__ == "__main__":
     unittest.main()

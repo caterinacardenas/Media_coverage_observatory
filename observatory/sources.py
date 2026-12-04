@@ -2,7 +2,7 @@
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -123,7 +123,7 @@ class GNews:
         result = CollectionResult(self.name, selection.method, window, utc_now())
         stopped = False
         for scope in selection.scopes:
-            stats = ScopeResult(scope)
+            stats = ScopeResult(scope, records_article_categories=not selection.query)
             result.scopes.append(stats)
             if stopped:
                 stats.error = "Skipped after an account, filter or quota error"
@@ -186,6 +186,8 @@ class GNews:
                 # L'archivio deve ricevere anche gli ID alternativi dello stesso URL.
                 identifiers = (article.canonical_url, article.external_id)
                 if identifiers not in seen_identifiers:
+                    if not selection.query:
+                        article = replace(article, category=stats.scope)
                     result.articles.append(article)
                     seen_identifiers.add(identifiers)
                 seen_urls.add(article.canonical_url)

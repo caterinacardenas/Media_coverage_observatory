@@ -12,12 +12,14 @@ LABEL_SCHEMA_KEY = "group_label_schema"
 
 
 class Archive:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, read_only=False):
         self.path = path
+        self.read_only = read_only
 
     @contextmanager
     def _connection(self):
-        with closing(sqlite3.connect(self.path, timeout=20)) as connection:
+        target = self.path.resolve().as_uri() + "?mode=ro" if self.read_only else self.path
+        with closing(sqlite3.connect(target, timeout=20, uri=self.read_only)) as connection:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
             yield connection
@@ -169,7 +171,16 @@ class Archive:
                     """,
                     {"dataset": dataset, "external_id": article.external_id, "article_id": article_id},
                 )
+        Archive._record_category(connection, article, article_id)
         return int(inserted)
+
+    @staticmethod
+    def _record_category(connection, article, article_id):
+        if article.category is not None:
+            connection.execute(
+                "INSERT INTO article_categories (category, article_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                (article.category, article_id),
+            )
 
 
 def _normalized_metadata(text):

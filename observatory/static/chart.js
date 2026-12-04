@@ -22,6 +22,7 @@ class CoverageChart {
     this.context = this.canvas.getContext("2d");
     this.tooltip = root.querySelector(".chart-tooltip");
     this.data = JSON.parse(root.querySelector("script").textContent);
+    this.bars = this.data.kind === "bar";
     const style = getComputedStyle(root);
     this.colors = this.data.series.map((_, index) => style.getPropertyValue("--series-" + index).trim());
     this.maximum = this.data.series.reduce((maximum, series) => {
@@ -38,7 +39,8 @@ class CoverageChart {
     this.canvas.addEventListener("pointermove", (event) => {
       const size = this.canvas.getBoundingClientRect();
       const fraction = (event.clientX - size.left - this.left) / this.plotWidth;
-      this.select(Math.round(fraction * (this.data.days.length - 1)));
+      const count = this.data.days.length;
+      this.select(this.bars ? Math.floor(fraction * count) : Math.round(fraction * (count - 1)));
     });
     this.canvas.addEventListener("pointerleave", () => this.select(null));
     this.canvas.addEventListener("blur", () => this.select(null));
@@ -67,6 +69,7 @@ class CoverageChart {
   }
 
   x(index) {
+    if (this.bars) return this.left + this.plotWidth * (index + 0.5) / this.data.days.length;
     const last = this.data.days.length - 1;
     return this.left + this.plotWidth * (last ? index / last : 0.5);
   }
@@ -83,7 +86,10 @@ class CoverageChart {
       context.strokeStyle = "#9c9abc";
       this.line(this.x(this.selected), this.top, this.x(this.selected), this.bottom);
     }
-    this.data.series.forEach((series, index) => this.drawSeries(series, this.colors[index]));
+    this.data.series.forEach((series, index) => {
+      if (this.bars) this.drawBars(series, this.colors[index]);
+      else this.drawSeries(series, this.colors[index]);
+    });
   }
 
   line(fromX, fromY, toX, toY) {
@@ -96,7 +102,7 @@ class CoverageChart {
   drawAxes() {
     const context = this.context;
     const days = this.data.days;
-    const interval = days.length === 1 ? this.plotWidth : this.plotWidth / (days.length - 1);
+    const interval = this.plotWidth / (this.bars ? days.length : Math.max(1, days.length - 1));
     context.fillStyle = "#f0eff7";
     days.forEach((day, index) => {
       if (day.status === "missing") {
@@ -157,6 +163,20 @@ class CoverageChart {
       context.fill();
       if (partial) context.stroke();
     });
+  }
+
+  drawBars(series, color) {
+    const context = this.context;
+    const width = Math.min(64, this.plotWidth / this.data.days.length * 0.66);
+    context.fillStyle = color;
+    series.points.forEach((value, index) => {
+      if (value === null) return;
+      const partial = this.data.days[index].status !== "covered";
+      context.globalAlpha = partial ? 0.55 : 1;
+      const height = Math.max(1, this.bottom - this.y(value));
+      context.fillRect(this.x(index) - width / 2, this.bottom - height, width, height);
+    });
+    context.globalAlpha = 1;
   }
 
   select(index) {

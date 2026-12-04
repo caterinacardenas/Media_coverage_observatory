@@ -25,6 +25,19 @@
       </nav>
     </div>
   </header>
+  {% if category_view %}
+    <nav class="category-nav" aria-label="GNews categories">
+      <div class="frame">
+        {% set category_filters = dict(day=params.get('day'), start=params.get('start'), end=params.get('end'),
+                                       outlet=params.get('outlet'), topics=params.get('topics')) %}
+        <a href="{{ url_for('home', **category_filters) }}" {% if not params.get('category') %}aria-current="true"{% endif %}>All categories</a>
+        {% for category in categories %}
+          <a href="{{ url_for('home', category=category, **category_filters) }}"
+             {% if params.get('category') == category %}aria-current="true"{% endif %}>{{ category|capitalize }}</a>
+        {% endfor %}
+      </div>
+    </nav>
+  {% endif %}
   <main class="frame" id="main">
     {% if summary.mode == 'demo' %}
       <div class="demo-notice"><span class="status-dot" aria-hidden="true"></span> Demo data <span>· Fictional articles and outlets</span></div>

@@ -7,6 +7,7 @@
     <p>See which articles the archive could observe, which windows were sampled, and where data is missing.</p>
   </div>
   <form class="filters compact" method="get" action="{{ url_for('coverage') }}" aria-label="Filter acquisition days">
+    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
     <input type="hidden" name="day" value="{{ filters.day }}">
     {% if filters.outlet %}<input type="hidden" name="outlet" value="{{ filters.outlet }}">{% endif %}
     <fieldset class="period-fields">

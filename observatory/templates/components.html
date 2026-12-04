@@ -60,7 +60,9 @@
           {% endfor %}
         </ul>
       {% endif %}
-      <p class="chart-note" id="{{ chart_id }}-description">Gaps show unavailable data. Hollow markers show a partial day.</p>
+      <p class="chart-note" id="{{ chart_id }}-description">
+        Gaps show unavailable data. {{ 'Lighter bars' if chart.kind == 'bar' else 'Hollow markers' }} show a partial day.
+      </p>
       <details class="chart-data" open>
         <summary>View daily counts</summary>
         <div class="table-wrap">
@@ -87,7 +89,7 @@
       <script type="application/json">{{ chart|tojson }}</script>
     </div>
   {% else %}
-    <p class="empty">No article counts are available for this period.</p>
+    <p class="empty">No {{ 'event' if chart.kind == 'bar' else 'article' }} counts are available for this period.</p>
   {% endif %}
 {% endmacro %}
 

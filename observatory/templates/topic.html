@@ -13,6 +13,7 @@
   </div>
 
   <form class="filters compact" method="get" action="{{ url_for('topic', topic_id=group.id) }}" aria-label="Filter topic">
+    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
     <input type="hidden" name="day" value="{{ filters.day }}">
     <fieldset class="period-fields">
       <legend>Topic period</legend>

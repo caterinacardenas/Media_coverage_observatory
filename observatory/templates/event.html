@@ -19,6 +19,7 @@
   </div>
 
   <form class="filters compact" method="get" action="{{ url_for('event', event_id=group.id) }}" aria-label="Filter event">
+    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
     <input type="hidden" name="start" value="{{ filters.start }}">
     <input type="hidden" name="end" value="{{ filters.end }}">
     {{ date_input('day', 'Event day', filters.day, filters.today) }}

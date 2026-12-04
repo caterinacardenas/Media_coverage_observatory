@@ -419,3 +419,24 @@ button { border-radius: 3px; }
 }
 [data-dashboard-panel][aria-busy="true"] nav { opacity: .6; }
 #daily-events { scroll-margin-top: 1rem; }
+
+.category-nav {
+  border-bottom: 1px solid var(--border);
+  background: var(--paper);
+}
+.category-nav .frame {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .4rem;
+  padding-block: .6rem;
+}
+.category-nav a {
+  padding: .38rem .66rem;
+  border-radius: 3px;
+  color: var(--accent-hover);
+  font-size: .85rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.category-nav a:hover { background: var(--soft); }
+.category-nav a[aria-current] { color: white; background: #174c56; }

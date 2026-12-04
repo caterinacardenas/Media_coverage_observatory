@@ -110,6 +110,7 @@ class Article:
     language: str
     published_at: datetime
     image_url: str | None = None
+    category: str | None = None
 
     @classmethod
     def normalize(cls, item: dict, language: str):
@@ -159,6 +160,7 @@ class ScopeResult:
     filtered: int = 0
     limited: bool = False
     error: str | None = None
+    records_article_categories: bool = False
 
 
 @dataclass

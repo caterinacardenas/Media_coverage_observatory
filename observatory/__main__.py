@@ -51,14 +51,17 @@ def parse_args():
     serve = commands.add_parser("serve", help="Serve the English dashboard")
     serve.add_argument("--host", default=os.getenv("OBS_HOST", "127.0.0.1"))
     serve.add_argument("--port", type=int, default=os.getenv("OBS_PORT", "8000"))
+    serve.add_argument("--categories", action="store_true", help="Serve the category dashboard in read-only mode")
     return parser.parse_args()
 
 
 def archive_for(args):
     configured = os.getenv("OBS_DB_PATH")
     default = "var/demo.sqlite3" if args.command == "demo" else "var/observatory.sqlite3"
-    archive = Archive(args.database or Path(configured or default))
-    archive.initialize()
+    category_view = args.command == "serve" and args.categories
+    archive = Archive(args.database or Path(configured or default), read_only=category_view)
+    if not category_view:
+        archive.initialize()
     return archive
 
 
@@ -185,7 +188,7 @@ def run(args):
         from .web import create_app
 
         port = bounded_int(args.port, "Port", 1, 65535)
-        serve(create_app(archive), host=args.host, port=port, threads=4)
+        serve(create_app(archive, category_view=args.categories), host=args.host, port=port, threads=4)
         return 0
 
     if args.command == "demo":

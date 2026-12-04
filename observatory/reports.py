@@ -78,19 +78,31 @@ def outlet_list(connection, version):
     ).fetchall()
 
 
-def _period(start, end, outlet):
-    return {"start": start.isoformat(), "end": end.isoformat(), "outlet": outlet}
+def _period(start, end, outlet, category=None):
+    return {"start": start.isoformat(), "end": end.isoformat(), "outlet": outlet, "category": category}
 
 
-def event_day(connection, version, day, outlet, page):
-    parameters = {"version": version, "day": day.isoformat(), "outlet": outlet}
+def _category_filter(connection, category):
+    if category is None:
+        return ""
+    if not connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'article_categories'"
+    ).fetchone():
+        return "AND 0"
+    return "AND a.id IN (SELECT article_id FROM article_categories WHERE category = :category)"
+
+
+def event_day(connection, version, day, outlet, page, *, category=None):
+    parameters = {"version": version, "day": day.isoformat(), "outlet": outlet, "category": category}
+    filtered_articles = _category_filter(connection, category)
     statistics = connection.execute(
-        """
+        f"""
         SELECT COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets,
                COUNT(DISTINCT m.event_id) AS events
         FROM articles a JOIN memberships m ON m.article_id = a.id
         WHERE m.version = :version AND a.publication_day = :day
           AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {filtered_articles}
         """,
         parameters,
     ).fetchone()
@@ -103,6 +115,7 @@ def event_day(connection, version, day, outlet, page):
         FROM articles a JOIN memberships m ON m.article_id = a.id JOIN events e ON e.id = m.event_id
         WHERE m.version = :version AND a.publication_day = :day
           AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {filtered_articles}
         GROUP BY e.id ORDER BY articles DESC, outlets DESC, e.id
         LIMIT :limit OFFSET :offset
         """,
@@ -111,21 +124,23 @@ def event_day(connection, version, day, outlet, page):
     return events, statistics, page, page_count
 
 
-def ranked_topics(connection, version, start, end, outlet, *, page=1):
+def ranked_topics(connection, version, start, end, outlet, *, page=1, category=None):
     label = _label_expression(connection, "t")
     labeled = has_group_labels(connection)
     tags = "t.label_tags" if labeled else "'[]'"
     representative = "t.label_article_id" if labeled else "NULL"
+    filtered_articles = _category_filter(connection, category)
     image = "NULL"
     if has_article_images(connection):
-        image = """
+        image = f"""
         COALESCE(
-            (SELECT image_url FROM articles WHERE id = ranked.representative_id),
+            (SELECT image_url FROM articles a WHERE a.id = ranked.representative_id {filtered_articles}),
             (
                 SELECT a.image_url
                 FROM events e JOIN memberships m ON m.event_id = e.id
                 JOIN articles a ON a.id = m.article_id
                 WHERE e.topic_id = ranked.id AND m.version = :version AND a.image_url IS NOT NULL
+                  {filtered_articles}
                 ORDER BY a.published_at DESC, a.id DESC LIMIT 1
             )
         )
@@ -142,29 +157,32 @@ def ranked_topics(connection, version, start, end, outlet, *, page=1):
             JOIN topics t ON t.id = e.topic_id
             WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
               AND (:outlet IS NULL OR a.publisher_id = :outlet)
+              {filtered_articles}
             GROUP BY t.id ORDER BY articles DESC, t.id LIMIT :limit OFFSET :offset
         )
         SELECT ranked.*, {image} AS image_url FROM ranked ORDER BY articles DESC, id
         """,
-        dict(_period(start, end, outlet), version=version, limit=TOPICS_PER_PAGE, offset=(page - 1) * TOPICS_PER_PAGE),
+        dict(_period(start, end, outlet, category), version=version, limit=TOPICS_PER_PAGE, offset=(page - 1) * TOPICS_PER_PAGE),
     ).fetchall()
     return [dict(row, tags=deduplicate_possessive_tags(json.loads(row["label_tags"]))) for row in rows]
 
 
-def topic_timeline(connection, ranked, start, end, outlet):
+def topic_timeline(connection, ranked, start, end, outlet, *, category=None):
     if not ranked:
         return []
-    placeholders = ", ".join("?" for _ in ranked)
+    topic_ids = {f"topic{index}": topic["id"] for index, topic in enumerate(ranked)}
+    placeholders = ", ".join(f":{name}" for name in topic_ids)
     rows = connection.execute(
         f"""
         SELECT e.topic_id, a.publication_day, COUNT(*) AS articles
         FROM events e JOIN memberships m ON m.event_id = e.id
         JOIN articles a ON a.id = m.article_id
-        WHERE e.topic_id IN ({placeholders}) AND a.publication_day BETWEEN ? AND ?
-          AND (? IS NULL OR a.publisher_id = ?)
+        WHERE e.topic_id IN ({placeholders}) AND a.publication_day BETWEEN :start AND :end
+          AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {_category_filter(connection, category)}
         GROUP BY e.topic_id, a.publication_day
         """,
-        (*(topic["id"] for topic in ranked), start.isoformat(), end.isoformat(), outlet, outlet),
+        _period(start, end, outlet, category) | topic_ids,
     )
     totals = {topic["id"]: {} for topic in ranked}
     for row in rows:
@@ -175,16 +193,58 @@ def topic_timeline(connection, ranked, start, end, outlet):
     ]
 
 
-def coverage_by_day(connection, start, end):
-    windows = connection.execute(
+def daily_event_totals(connection, version, start, end, outlet, *, category=None):
+    rows = connection.execute(
+        f"""
+        SELECT a.publication_day, COUNT(DISTINCT m.event_id) AS events
+        FROM articles a JOIN memberships m ON m.article_id = a.id
+        WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
+          AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {_category_filter(connection, category)}
+        GROUP BY a.publication_day
+        """,
+        dict(_period(start, end, outlet, category), version=version),
+    )
+    return {row["publication_day"]: row["events"] for row in rows}
+
+
+def _coverage_windows(connection, start, end, category):
+    parameters = {
+        "start": utc_text(day_start(start)),
+        "end": utc_text(day_start(end + timedelta(days=1))),
+        "category": category,
+    }
+    if category:
+        return connection.execute(
+            """
+            SELECT run.window_start, run.window_end, run.processed_at,
+                   CASE WHEN json_extract(scope.value, '$.error') IS NULL
+                             AND json_extract(scope.value, '$.skipped') = 0
+                        THEN 'success' ELSE 'partial' END AS status,
+                   json_extract(scope.value, '$.limited') AS limited
+            FROM acquisition_runs run JOIN json_each(run.scopes) scope
+            WHERE run.window_end > :start AND run.window_start < :end AND run.status != 'failed'
+              AND json_extract(scope.value, '$.records_article_categories') = 1
+              AND json_extract(scope.value, '$.scope') = :category
+              AND json_extract(scope.value, '$.requests') > 0
+              AND (json_extract(scope.value, '$.error') IS NULL OR json_extract(scope.value, '$.received') > 0)
+            ORDER BY run.window_start
+            """,
+            parameters,
+        )
+    return connection.execute(
         """
         SELECT window_start, window_end, status, processed_at, limited
         FROM acquisition_runs
-        WHERE window_end > ? AND window_start < ? AND status != 'failed'
+        WHERE window_end > :start AND window_start < :end AND status != 'failed'
         ORDER BY window_start
         """,
-        (utc_text(day_start(start)), utc_text(day_start(end + timedelta(days=1)))),
+        parameters,
     )
+
+
+def coverage_by_day(connection, start, end, *, category=None):
+    windows = _coverage_windows(connection, start, end, category)
     days = {day: [] for day in days_between(start, end)}
     for run in windows:
         first, last = parse_timestamp(run["window_start"]), parse_timestamp(run["window_end"])
@@ -223,23 +283,26 @@ def chart_data(days, series):
     return {"days": days, "series": dataset}
 
 
-def event_detail(connection, event, day, outlet, page):
-    parameters = {"event": event["id"], "day": day.isoformat(), "outlet": outlet}
+def event_detail(connection, event, day, outlet, page, *, category=None):
+    parameters = {"event": event["id"], "day": day.isoformat(), "outlet": outlet, "category": category}
+    filtered_articles = _category_filter(connection, category)
     timeline = connection.execute(
-        """
+        f"""
         SELECT a.publication_day, COUNT(*) AS articles
         FROM memberships m JOIN articles a ON a.id = m.article_id
         WHERE m.event_id = :event AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {filtered_articles}
         GROUP BY a.publication_day
         """,
         parameters,
     ).fetchall()
     publishers = connection.execute(
-        """
+        f"""
         SELECT p.id, p.name, p.domain, COUNT(*) AS articles
         FROM memberships m JOIN articles a ON a.id = m.article_id
         JOIN publishers p ON p.id = a.publisher_id
         WHERE m.event_id = :event AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {filtered_articles}
         GROUP BY p.id ORDER BY articles DESC, p.name
         """,
         parameters,
@@ -248,11 +311,12 @@ def event_detail(connection, event, day, outlet, page):
     page_count = max(1, (total + ARTICLES_PER_PAGE - 1) // ARTICLES_PER_PAGE)
     page = min(page, page_count)
     articles = connection.execute(
-        """
+        f"""
         SELECT a.title, a.url, a.published_at, p.name AS publisher
         FROM memberships m JOIN articles a ON a.id = m.article_id
         JOIN publishers p ON p.id = a.publisher_id
         WHERE m.event_id = :event AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {filtered_articles}
         ORDER BY (a.publication_day = :day) DESC, a.published_at DESC, a.id
         LIMIT :limit OFFSET :offset
         """,
@@ -268,8 +332,9 @@ def event_detail(connection, event, day, outlet, page):
     }
 
 
-def topic_detail(connection, topic, start, end, outlet):
-    parameters = dict(_period(start, end, outlet), topic=topic["id"])
+def topic_detail(connection, topic, start, end, outlet, *, category=None):
+    parameters = dict(_period(start, end, outlet, category), topic=topic["id"])
+    filtered_articles = _category_filter(connection, category)
     label = _label_expression(connection, "e")
     events = connection.execute(
         f"""
@@ -278,22 +343,24 @@ def topic_detail(connection, topic, start, end, outlet):
         FROM events e JOIN memberships m ON m.event_id = e.id JOIN articles a ON a.id = m.article_id
         WHERE e.topic_id = :topic AND a.publication_day BETWEEN :start AND :end
           AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {filtered_articles}
         GROUP BY e.id ORDER BY articles DESC, e.id
         """,
         parameters,
     ).fetchall()
     publishers = connection.execute(
-        """
+        f"""
         SELECT p.id, p.name, p.domain, COUNT(*) AS articles
         FROM events e JOIN memberships m ON m.event_id = e.id
         JOIN articles a ON a.id = m.article_id JOIN publishers p ON p.id = a.publisher_id
         WHERE e.topic_id = :topic AND a.publication_day BETWEEN :start AND :end
           AND (:outlet IS NULL OR a.publisher_id = :outlet)
+          {filtered_articles}
         GROUP BY p.id ORDER BY articles DESC, p.name
         """,
         parameters,
     ).fetchall()
-    series = topic_timeline(connection, [topic], start, end, outlet)
+    series = topic_timeline(connection, [topic], start, end, outlet, category=category)
     top_days = sorted(series[0]["totals"], key=lambda day: (-series[0]["totals"][day], day))[:3]
     peaks = []
     if top_days:
@@ -305,6 +372,7 @@ def topic_detail(connection, topic, start, end, outlet):
             FROM events e JOIN memberships m ON m.event_id = e.id JOIN articles a ON a.id = m.article_id
             WHERE e.topic_id = :topic AND a.publication_day IN ({placeholders})
               AND (:outlet IS NULL OR a.publisher_id = :outlet)
+              {filtered_articles}
             GROUP BY a.publication_day, e.id ORDER BY articles DESC, e.id
             """,
             parameters,

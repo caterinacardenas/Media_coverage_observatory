@@ -50,6 +50,6 @@
       {{ pager(topic_page, topic_page_count, topic_options.previous, topic_options.next, 'Topic pages') }}
     {% endif %}
   {% else %}
-    <p class="empty">No topics match this period and outlet selection.</p>
+    <p class="empty">No topics match the selected {{ 'category, ' if filters.category }}period and outlet.</p>
   {% endif %}
 </section>

@@ -25,8 +25,8 @@
     </ul>
     {{ pager(page, page_count, event_options.previous, event_options.next, 'Daily events pages') }}
   {% elif day_coverage.status == 'missing' %}
-    <p class="empty">No acquisition data is available for this day.</p>
+    <p class="empty">No acquisition data is available for {{ 'this category on ' if filters.category }}this day.</p>
   {% else %}
-    <p class="empty">No events match this day and outlet selection.</p>
+    <p class="empty">No events match the selected {{ 'category, ' if filters.category }}day and outlet.</p>
   {% endif %}
 </section>

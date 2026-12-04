@@ -6,6 +6,7 @@ from flask import Flask, abort, render_template, request, url_for
 
 from . import reports
 from .models import ROME, parse_timestamp, utc_now
+from .sources import CATEGORIES
 
 EARLIEST_DATE = date(1900, 1, 1)
 
@@ -55,7 +56,7 @@ def positive_arg(name, default=None):
     return integer
 
 
-def selection(summary, outlets, default_day=None, first=None):
+def selection(summary, outlets, default_day=None, first=None, *, category_view=False):
     today = utc_now().astimezone(ROME).date()
     anchor = default_day or today
     if default_day is None and summary["demo_day"]:
@@ -71,18 +72,25 @@ def selection(summary, outlets, default_day=None, first=None):
     outlet = positive_arg("outlet")
     if outlet is not None and all(row["id"] != outlet for row in outlets):
         raise FilterError("Choose an outlet from the archive.")
-    return {"day": day, "start": start, "end": end, "outlet": outlet, "today": today}
+    category = (request.args.get("category") or None) if category_view else None
+    if category is not None and category not in CATEGORIES:
+        raise FilterError("Choose a GNews category from the navigation.")
+    return {"day": day, "start": start, "end": end, "outlet": outlet, "today": today, "category": category}
 
 
 def url_filters(filters):
     result = {field: filters[field].isoformat() for field in ("day", "start", "end")}
     if filters["outlet"] is not None:
         result["outlet"] = filters["outlet"]
+    if filters["category"] is not None:
+        result["category"] = filters["category"]
     return result
 
 
-def create_app(archive):
+def create_app(archive, *, category_view=False):
     app = Flask(__name__)
+    app.jinja_env.globals["category_view"] = category_view
+    app.jinja_env.globals["categories"] = CATEGORIES
     app.jinja_env.filters["day_label"] = format_day
     app.jinja_env.filters["local_time"] = format_time
     app.jinja_env.filters["count"] = lambda value: f"{value:,}"
@@ -121,32 +129,39 @@ def create_app(archive):
             summary = reports.archive_summary(connection)
             version = summary["version"]
             outlets = reports.outlet_list(connection, version)
-            filters = selection(summary, outlets)
+            filters = selection(summary, outlets, category_view=category_view)
             day, start, end, outlet = (filters[key] for key in ("day", "start", "end", "outlet"))
+            category = filters["category"]
             if fragment != "topics":
                 events, stats, event_page, event_page_count = reports.event_day(
-                    connection, version, day, outlet, event_page,
+                    connection, version, day, outlet, event_page, category=category,
                 )
                 context.update(
                     events=events, stats=stats, page=event_page, page_count=event_page_count,
-                    day_coverage=reports.coverage_by_day(connection, day, day)[0],
+                    day_coverage=reports.coverage_by_day(connection, day, day, category=category)[0],
                 )
             if fragment != "events":
-                leading_topics = reports.ranked_topics(connection, version, start, end, outlet)
+                leading_topics = reports.ranked_topics(connection, version, start, end, outlet, category=category)
                 topic_total = leading_topics[0]["topic_total"] if leading_topics else 0
                 topic_page_count = max(1, (topic_total + reports.TOPICS_PER_PAGE - 1) // reports.TOPICS_PER_PAGE)
                 topic_page = min(topic_page, topic_page_count)
                 topics = leading_topics if topic_page == 1 else reports.ranked_topics(
-                    connection, version, start, end, outlet, page=topic_page,
+                    connection, version, start, end, outlet, page=topic_page, category=category,
                 )
                 context.update(
                     topics=topics, topic_total=topic_total, topic_page=topic_page, topic_page_count=topic_page_count,
                     topic_offset=(topic_page - 1) * reports.TOPICS_PER_PAGE,
                 )
             if fragment is None:
-                days = reports.coverage_by_day(connection, start, end)
-                timeline = reports.topic_timeline(connection, leading_topics[:5], start, end, outlet)
-                context["chart"] = reports.chart_data(days, timeline)
+                days = reports.coverage_by_day(connection, start, end, category=category)
+                if category_view:
+                    totals = reports.daily_event_totals(connection, version, start, end, outlet, category=category)
+                    available = totals or any(day["status"] != "missing" for day in days)
+                    series = [{"label": "Events", "id": None, "totals": totals}] if available else []
+                    context["chart"] = reports.chart_data(days, series) | {"kind": "bar"}
+                else:
+                    timeline = reports.topic_timeline(connection, leading_topics[:5], start, end, outlet)
+                    context["chart"] = reports.chart_data(days, timeline)
 
         params = url_filters(filters)
         if all_topics:
@@ -187,12 +202,16 @@ def create_app(archive):
             related_topic = reports.group_display(connection, topic_row)
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
-            filters = selection(summary, outlets, last)
+            filters = selection(summary, outlets, last, category_view=category_view)
+            category = filters["category"]
             info = reports.event_detail(
-                connection, group, filters["day"], filters["outlet"], positive_arg("article_page", 1)
+                connection, group, filters["day"], filters["outlet"], positive_arg("article_page", 1),
+                category=category,
             )
-            days = reports.coverage_by_day(connection, first, last)
-            selected_day = reports.coverage_by_day(connection, filters["day"], filters["day"])[0]
+            days = reports.coverage_by_day(connection, first, last, category=category)
+            selected_day = reports.coverage_by_day(
+                connection, filters["day"], filters["day"], category=category,
+            )[0]
         day_count = info["timeline"].get(filters["day"].isoformat())
         if day_count is None and selected_day["status"] == "covered":
             day_count = 0
@@ -213,10 +232,11 @@ def create_app(archive):
             group = reports.group_display(connection, group)
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
-            filters = selection(summary, outlets, last, first)
+            filters = selection(summary, outlets, last, first, category_view=category_view)
             start, end, outlet = (filters[key] for key in ("start", "end", "outlet"))
-            info = reports.topic_detail(connection, group, start, end, outlet)
-            days = reports.coverage_by_day(connection, start, end)
+            category = filters["category"]
+            info = reports.topic_detail(connection, group, start, end, outlet, category=category)
+            days = reports.coverage_by_day(connection, start, end, category=category)
         return render_template(
             "topic.html", summary=summary, group=group, outlets=outlets,
             filters=filters, params=url_filters(filters), info=info,
@@ -228,10 +248,12 @@ def create_app(archive):
         with archive.transaction() as connection:
             summary = reports.archive_summary(connection)
             outlets = reports.outlet_list(connection, summary["version"])
-            filters = selection(summary, outlets)
+            filters = selection(summary, outlets, category_view=category_view)
             methods = reports.collection_methods(connection)
             recent = reports.recent_runs(connection)
-            days = reports.coverage_by_day(connection, filters["start"], filters["end"])
+            days = reports.coverage_by_day(
+                connection, filters["start"], filters["end"], category=filters["category"],
+            )
         return render_template(
             "coverage.html", summary=summary, filters=filters, params=url_filters(filters),
             methods=methods, recent=recent, days=days,

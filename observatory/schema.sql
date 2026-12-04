@@ -27,6 +27,13 @@ CREATE INDEX IF NOT EXISTS articles_in_order ON articles(published_at, id);
 CREATE INDEX IF NOT EXISTS articles_by_publisher ON articles(publisher_id);
 CREATE INDEX IF NOT EXISTS articles_by_publisher_time ON articles(publisher_id, published_at, language);
 
+CREATE TABLE IF NOT EXISTS article_categories (
+    category TEXT NOT NULL,
+    article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+    PRIMARY KEY (category, article_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS article_categories_by_article ON article_categories(article_id);
+
 -- Lo stesso articolo può comparire in più sorgenti, anche senza un ID remoto.
 CREATE TABLE IF NOT EXISTS article_origins (
     article_id INTEGER NOT NULL REFERENCES articles(id),
