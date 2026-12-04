@@ -692,6 +692,38 @@ class ArchiveTests(unittest.TestCase):
             ).fetchall()
         self.assertEqual([tuple(row) for row in rows], [("general", first["url"]), ("world", first["url"])])
 
+    def test_topic_tags_can_replace_the_topic_title_without_changing_event_titles(self):
+        self.stage([payload("1", "Harbor trial")])
+        self.worker.process()
+        self.archive.migrate_group_labels()
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("""
+                UPDATE topics SET label_article_id = 1, label_title = 'Representative harbor title',
+                                  label_tags = '["Harbor", "opening"]'
+            """)
+            event = connection.execute("SELECT id, topic_id FROM events").fetchone()
+        client = create_app(self.archive, category_view=True, topic_tags_only=True).test_client()
+        query = f"day={DAY}&start={DAY}&end={DAY}"
+
+        for path in ("/", "/?topics=all&fragment=topics", f"/topics/{event['topic_id']}", f"/events/{event['id']}"):
+            separator = "&" if "?" in path else "?"
+            with self.subTest(path=path):
+                response = client.get(path + separator + query)
+                self.assertEqual(response.status_code, 200)
+                page = response.get_data(as_text=True)
+                self.assertIn("Harbor · opening", page)
+                self.assertNotIn("Representative harbor title", page)
+                if path.startswith("/topics/"):
+                    self.assertIn("<h1>Harbor · opening</h1>", page)
+                    self.assertNotIn("Representative article", page)
+                if path.startswith("/events/"):
+                    self.assertIn("<h1>Harbor trial</h1>", page)
+                    self.assertIn('href="https://one.example/1"', page)
+
+        original = create_app(self.archive).test_client()
+        page = original.get(f"/topics/{event['topic_id']}?{query}").get_data(as_text=True)
+        self.assertIn("Representative harbor title", page)
+
     def test_category_dashboard_filters_saved_articles_and_stacks_leading_events(self):
         previous = DAY - timedelta(days=1)
         old_window = Window.for_day(previous)

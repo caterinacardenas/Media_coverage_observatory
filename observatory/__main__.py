@@ -188,7 +188,10 @@ def run(args):
         from .web import create_app
 
         port = bounded_int(args.port, "Port", 1, 65535)
-        serve(create_app(archive, category_view=args.categories), host=args.host, port=port, threads=4)
+        app = create_app(
+            archive, category_view=args.categories, topic_tags_only=os.getenv("OBS_TOPIC_TAGS_ONLY") == "1",
+        )
+        serve(app, host=args.host, port=port, threads=4)
         return 0
 
     if args.command == "demo":

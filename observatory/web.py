@@ -87,13 +87,18 @@ def url_filters(filters):
     return result
 
 
-def create_app(archive, *, category_view=False):
+def create_app(archive, *, category_view=False, topic_tags_only=False):
     app = Flask(__name__)
     app.jinja_env.globals["category_view"] = category_view
     app.jinja_env.globals["categories"] = CATEGORIES
     app.jinja_env.filters["day_label"] = format_day
     app.jinja_env.filters["local_time"] = format_time
     app.jinja_env.filters["count"] = lambda value: f"{value:,}"
+
+    def display_topic(topic):
+        if topic_tags_only:
+            return dict(topic, label=" · ".join(topic["tags"]), tags=(), source_url=None)
+        return topic
 
     @app.after_request
     def headers(response):
@@ -149,7 +154,8 @@ def create_app(archive, *, category_view=False):
                     connection, version, start, end, outlet, page=topic_page, category=category,
                 )
                 context.update(
-                    topics=topics, topic_total=topic_total, topic_page=topic_page, topic_page_count=topic_page_count,
+                    topics=[display_topic(topic) for topic in topics],
+                    topic_total=topic_total, topic_page=topic_page, topic_page_count=topic_page_count,
                     topic_offset=(topic_page - 1) * reports.TOPICS_PER_PAGE,
                 )
             if fragment is None:
@@ -160,7 +166,8 @@ def create_app(archive, *, category_view=False):
                     )
                     context["chart"] = reports.chart_data(days, series) | {"kind": "bar"}
                 else:
-                    timeline = reports.topic_timeline(connection, leading_topics[:5], start, end, outlet)
+                    featured = [display_topic(topic) for topic in leading_topics[:5]]
+                    timeline = reports.topic_timeline(connection, featured, start, end, outlet)
                     context["chart"] = reports.chart_data(days, timeline)
 
         params = url_filters(filters)
@@ -199,7 +206,7 @@ def create_app(archive, *, category_view=False):
                 abort(404)
             group = reports.group_display(connection, group)
             topic_row = connection.execute("SELECT * FROM topics WHERE id = ?", (group["topic_id"],)).fetchone()
-            related_topic = reports.group_display(connection, topic_row, topic=True)
+            related_topic = display_topic(reports.group_display(connection, topic_row, topic=True))
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
             filters = selection(summary, outlets, last, category_view=category_view)
@@ -229,7 +236,7 @@ def create_app(archive, *, category_view=False):
             group = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
             if group is None:
                 abort(404)
-            group = reports.group_display(connection, group, topic=True)
+            group = display_topic(reports.group_display(connection, group, topic=True))
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
             filters = selection(summary, outlets, last, first, category_view=category_view)
