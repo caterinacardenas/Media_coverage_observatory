@@ -32,6 +32,7 @@ class CoverageChart {
       this.maximum = Math.max(this.maximum, height);
     }
     this.selected = null;
+    this.selectedSeries = null;
   }
 
   start() {
@@ -39,12 +40,7 @@ class CoverageChart {
     this.root.classList.add("chart-ready");
     this.root.querySelector(".chart-data").open = false;
     new ResizeObserver(() => this.resize()).observe(this.canvas);
-    this.canvas.addEventListener("pointermove", (event) => {
-      const size = this.canvas.getBoundingClientRect();
-      const fraction = (event.clientX - size.left - this.left) / this.plotWidth;
-      const count = this.data.days.length;
-      this.select(this.bars ? Math.floor(fraction * count) : Math.round(fraction * (count - 1)));
-    });
+    this.canvas.addEventListener("pointermove", (event) => this.onPointerMove(event));
     this.canvas.addEventListener("pointerleave", () => this.select(null));
     this.canvas.addEventListener("blur", () => this.select(null));
     this.canvas.addEventListener("keydown", (event) => this.onKey(event));
@@ -79,6 +75,27 @@ class CoverageChart {
 
   y(value) {
     return this.bottom - (this.bottom - this.top) * value / this.topValue;
+  }
+
+  onPointerMove(event) {
+    const bounds = this.canvas.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const fraction = (x - this.left) / this.plotWidth;
+    const count = this.data.days.length;
+    if (!this.bars) {
+      this.select(Math.round(fraction * (count - 1)));
+      return;
+    }
+
+    const dayIndex = Math.floor(fraction * count);
+    if (dayIndex < 0 || dayIndex >= count || Math.abs(x - this.x(dayIndex)) > this.barWidth() / 2) {
+      this.select(null);
+      return;
+    }
+    const y = event.clientY - bounds.top;
+    const segment = this.barSegments(dayIndex).find(({top, bottom}) => y >= top && y < bottom);
+    if (segment) this.select(dayIndex, segment.seriesIndex);
+    else this.select(null);
   }
 
   draw() {
@@ -166,23 +183,35 @@ class CoverageChart {
     });
   }
 
+  barWidth() {
+    return Math.min(64, this.plotWidth / this.data.days.length * 0.66);
+  }
+
+  barSegments(dayIndex) {
+    let total = 0;
+    const segments = [];
+    this.data.series.forEach((series, seriesIndex) => {
+      const value = series.points[dayIndex];
+      if (value === null || value === 0) return;
+      const bottom = this.y(total);
+      total += value;
+      segments.push({seriesIndex, top: this.y(total), bottom});
+    });
+    return segments;
+  }
+
   drawBars() {
     const context = this.context;
-    const width = Math.min(64, this.plotWidth / this.data.days.length * 0.66);
+    const width = this.barWidth();
     this.data.days.forEach((day, dayIndex) => {
       const x = this.x(dayIndex) - width / 2;
       context.globalAlpha = day.status === "covered" ? 1 : 0.55;
-      let total = 0;
-      this.data.series.forEach((series, seriesIndex) => {
-        const value = series.points[dayIndex];
-        if (value === null || value === 0) return;
-        const bottom = this.y(total);
-        total += value;
-        const top = this.y(total);
+      const segments = this.barSegments(dayIndex);
+      for (const {seriesIndex, top, bottom} of segments) {
         context.fillStyle = this.colors[seriesIndex];
         context.fillRect(x, top, width, bottom - top);
-      });
-      if (total === 0 && day.status === "covered") {
+      }
+      if (!segments.length && day.status === "covered") {
         context.fillStyle = this.colors[0];
         context.fillRect(x, this.bottom - 1, width, 1);
       }
@@ -190,10 +219,11 @@ class CoverageChart {
     context.globalAlpha = 1;
   }
 
-  select(index) {
+  select(index, seriesIndex = null) {
     if (index !== null) index = Math.max(0, Math.min(this.data.days.length - 1, index));
-    if (this.selected === index) return;
+    if (this.selected === index && this.selectedSeries === seriesIndex) return;
     this.selected = index;
+    this.selectedSeries = seriesIndex;
     this.draw();
     if (index === null) this.tooltip.hidden = true;
     else this.showTooltip();
@@ -205,7 +235,8 @@ class CoverageChart {
     const title = document.createElement("strong");
     title.textContent = formatDay(day.day) + " · " + status;
     this.tooltip.replaceChildren(title);
-    this.data.series.forEach((series) => {
+    this.data.series.forEach((series, seriesIndex) => {
+      if (this.selectedSeries !== null && seriesIndex !== this.selectedSeries) return;
       const value = series.points[this.selected];
       if (value === null) return;
       const row = document.createElement("p");
