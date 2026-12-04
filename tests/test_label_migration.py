@@ -62,6 +62,28 @@ class LabelMigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE topics SET label_tags_score = -1")
 
+    def test_concept_tags_accept_one_and_preserve_saved_tags_and_membership(self):
+        self.migrate()
+        self.db.executescript((MIGRATION.parent / "0002_label_runtime.sql").read_text(encoding="utf-8"))
+        with self.db:
+            self.db.execute("UPDATE topics SET label_tags = '[\"Mars\", \"Lander\"]', label_tags_score = 0.75")
+            self.db.execute("""
+                INSERT INTO topics (id, version, language, label, first_at, last_at, anchor, vector_sum)
+                SELECT 2, version, language, label, first_at, last_at, anchor, vector_sum FROM topics WHERE id = 1
+            """)
+        self.db.executescript((MIGRATION.parent / "0003_topic_concept_tags.sql").read_text(encoding="utf-8"))
+        self.assertEqual(
+            self.db.execute("SELECT label_tags, label_tags_score FROM topics ORDER BY id").fetchall(),
+            [('[\"Mars\",\"Lander\"]', 0.75), ('[\"Topic to review\"]', None)],
+        )
+        self.db.execute("UPDATE topics SET label_tags = '[\"Spacecraft\"]' WHERE id = 2")
+        for invalid in ("[]", "[null]", '[\"  \"]', '[\"a\",\"b\",\"c\",\"d\",\"e\"]'):
+            with self.subTest(value=invalid), self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute("UPDATE topics SET label_tags = ?", (invalid,))
+        self.assertEqual(self.db.execute("SELECT label_tags FROM events").fetchone()[0], "[]")
+        self.assertEqual(self.db.execute("SELECT * FROM memberships").fetchone(), (1, "v1", 1, 1.0))
+        self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_rolls_back_all_new_columns_on_failure(self):
         self.db.execute("ALTER TABLE topics ADD COLUMN label_title TEXT")
         with self.assertRaises(sqlite3.OperationalError):

@@ -4,9 +4,10 @@ import json
 
 import numpy as np
 
-from .archive import LABEL_SCHEMA_KEY, get_state, has_group_labels
+from .archive import has_group_labels, label_runtime_ready, topic_concept_tags_ready
 from .clustering import normalized, read_vector, vector_bytes
 from .models import is_technical_article, stable_json
+from .topic_concepts import UNRESOLVED_TOPIC_TAG
 
 
 def purge_technical_articles(archive) -> int:
@@ -60,14 +61,13 @@ def purge_technical_articles(archive) -> int:
 
 
 def _refresh_labels(connection, event_ids, topic_ids):
-    label_schema = get_state(connection, LABEL_SCHEMA_KEY)
     if has_group_labels(connection):
-        pending_tags = '["Topic to review"]' if label_schema == "3" else "[]"
+        pending_tags = stable_json([UNRESOLVED_TOPIC_TAG]) if topic_concept_tags_ready(connection) else "[]"
         connection.executemany(
             "UPDATE topics SET label_tags = ?, label_tags_score = NULL WHERE id = ?",
             ((pending_tags, topic_id) for topic_id in topic_ids),
         )
-    if label_schema in {"2", "3"}:
+    if label_runtime_ready(connection):
         connection.executemany(
             "UPDATE topics SET label_tag_keys = '[]' WHERE id = ?",
             ((topic_id,) for topic_id in topic_ids),

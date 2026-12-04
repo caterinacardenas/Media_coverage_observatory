@@ -471,7 +471,9 @@ class ArchiveTests(unittest.TestCase):
                 "SELECT id, label, label_article_id, label_tags, label_tag_keys FROM topics"
             ).fetchall()
             self.assertEqual(tuple(remaining_event), (event["id"], "Harbor trial"))
-            self.assertEqual(tuple(remaining_topic), (event["topic_id"], "Harbor trial", None, "[]", "[]"))
+            self.assertEqual(
+                tuple(remaining_topic), (event["topic_id"], "Harbor trial", None, '["Topic to review"]', "[]"),
+            )
             for table, group_id in (("pending_event_labels", event["id"]), ("pending_topic_labels", event["topic_id"])):
                 [pending] = connection.execute(f"SELECT group_id, last_article_id FROM {table}").fetchall()
                 self.assertEqual(tuple(pending), (group_id, 0))
@@ -483,30 +485,25 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(connection.execute("SELECT MAX(id) FROM articles").fetchone()[0], deleted_id)
         self.assertEqual(self.worker.process(), 1)
 
-    def test_cleanup_requeues_labels_when_topic_tags_cannot_be_empty(self):
-        self.archive.migrate_group_labels()
+    def test_cleanup_requeues_labels_on_legacy_schema(self):
+        migrations = Path(__file__).resolve().parents[1] / "observatory" / "migrations"
+        with self.archive.transaction(write=True) as connection:
+            for name in ("0001_group_labels.sql", "0002_label_runtime.sql"):
+                connection.executescript((migrations / name).read_text(encoding="utf-8"))
         self.stage([payload("news", "Harbor trial")])
         self.insert_legacy_article(payload("wait", "Checking your browser"))
         self.assertEqual(self.worker.process(), 2)
 
-        # Schema 3 requires a placeholder tag while a topic is waiting for new labels.
         with self.archive.transaction(write=True) as connection:
-            connection.execute("ALTER TABLE topics DROP COLUMN label_tags")
-            connection.execute(
-                """
-                ALTER TABLE topics ADD COLUMN label_tags TEXT NOT NULL DEFAULT '["Topic to review"]'
-                CHECK (json_array_length(label_tags) > 0)
-                """
-            )
-            connection.execute("UPDATE archive_state SET value = '3' WHERE key = 'group_label_schema'")
             connection.execute("""
-                UPDATE topics SET label_tags = '["browser"]', label_tag_keys = '["browser"]', label_tags_score = 0.5
+                UPDATE topics SET label_tags = '["browser", "security"]',
+                    label_tag_keys = '["browser", "security"]', label_tags_score = 0.5
             """)
 
         self.assertEqual(purge_technical_articles(self.archive), 1)
         with self.archive.transaction() as connection:
             [topic] = connection.execute("SELECT label_tags, label_tag_keys, label_tags_score FROM topics").fetchall()
-            self.assertEqual(tuple(topic), ('["Topic to review"]', "[]", None))
+            self.assertEqual(tuple(topic), ("[]", "[]", None))
             for table in ("pending_event_labels", "pending_topic_labels"):
                 [pending] = connection.execute(f"SELECT last_article_id FROM {table}").fetchall()
                 self.assertEqual(pending["last_article_id"], 0)

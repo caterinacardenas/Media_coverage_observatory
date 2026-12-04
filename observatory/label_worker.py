@@ -10,19 +10,21 @@ import numpy as np
 
 from .clustering import EmbeddingError, read_vector, vector_bytes
 from .labels import (
-    Headline, TagFeatures, choose_tags, choose_title, class_tf_idf, clean_title, extract_terms,
-    load_generic_labels, mean_tag_score, normalized_features, score_tags, select_tags,
+    Headline, choose_title, class_tf_idf, clean_title, load_generic_labels, mean_tag_score,
     title_options, topic_terms, unit_vectors,
 )
 from .models import parse_timestamp, stable_json, utc_now, utc_text
+from .topic_concepts import UNRESOLVED_TOPIC_TAG, concept_shortlist, extract_concepts, rank_topic_concepts
 
 METHOD = "central-title-ctfidf-mmr"
-ALGORITHM_REVISION = 2
+TOPIC_METHOD = "central-title-concept-tags"
+ALGORITHM_REVISION = 4
 TITLE_MARGIN = 0.03
 TAG_MARGIN = 0.15
 TAG_THRESHOLD = 0.20
-TAG_WEIGHTS = (0.4, 0.3, 0.3)
+TAG_WEIGHTS = (0.3, 0.5, 0.2)
 TOPIC_WINDOW = timedelta(days=28)
+BACKFILL_BATCH = 32
 QUEUES = {"events": "pending_event_labels", "topics": "pending_topic_labels"}
 
 
@@ -48,7 +50,34 @@ class GroupLabeler:
         }).encode("utf-8")).hexdigest()[:20]
 
     def _analyze(self, title):
-        return extract_terms(self.nlp(title), self.outlets, self.generic)
+        return extract_concepts(self.nlp(title), self.outlets, self.generic)
+
+    def _queue_unresolved(self, version):
+        # Revisit a bounded batch of topics previously labeled by an older algorithm.
+        unresolved = stable_json([UNRESOLVED_TOPIC_TAG])
+        with self.archive.transaction(write=True) as connection:
+            pending = connection.execute(
+                """
+                SELECT COUNT(*) FROM pending_topic_labels p JOIN topics t ON t.id = p.group_id
+                WHERE t.version = ? AND t.label_tags = ? AND t.label_version <> ?
+                """, (version, unresolved, self.version),
+            ).fetchone()[0]
+            remaining = BACKFILL_BATCH - pending
+            if remaining <= 0:
+                return
+            connection.execute(
+                """
+                INSERT INTO pending_topic_labels (group_id, last_article_id)
+                SELECT t.id, MAX(m.article_id)
+                FROM topics t JOIN events e ON e.topic_id = t.id AND e.version = t.version
+                JOIN memberships m ON m.event_id = e.id AND m.version = t.version
+                WHERE t.version = ? AND t.label_tags = ? AND t.label_version <> ?
+                  AND (LOWER(t.language) = 'en' OR LOWER(t.language) LIKE 'en-%')
+                  AND NOT EXISTS (SELECT 1 FROM pending_topic_labels p WHERE p.group_id = t.id)
+                GROUP BY t.id ORDER BY t.last_at DESC, t.id DESC LIMIT ?
+                """,
+                (version, unresolved, self.version, remaining),
+            )
 
     @staticmethod
     def _english(language):
@@ -200,29 +229,27 @@ class GroupLabeler:
             if document is None:
                 continue
             specificity = class_tf_idf(document, frequencies, average_words)
-            shortlist = sorted(specificity, key=lambda term: (-specificity[term], term))[:15]
+            shortlist = concept_shortlist(document, specificity)
             if not shortlist:
                 continue
             previous = tuple(json.loads(job["label_tag_keys"]))
-            eligible = set(shortlist) | (set(previous) & specificity.keys())
+            eligible = shortlist | (set(previous) & specificity.keys())
             all_terms.update(eligible)
             candidates[key] = (center, document, specificity, shortlist, previous, eligible)
 
         vectors = self._embeddings(all_terms)
         for key, (center, document, specificity, shortlist, previous, eligible) in candidates.items():
-            features = {
-                term: TagFeatures(float(vectors[term] @ center), document.coverage.get(term, 0), specificity[term])
-                for term in eligible
-            }
-            scores = score_tags(normalized_features(features, shortlist), document.names, vectors, TAG_WEIGHTS)
-            proposed = select_tags((scores[term] for term in shortlist), threshold=TAG_THRESHOLD)
-            tags = choose_tags(proposed, previous, scores, margin=TAG_MARGIN, threshold=TAG_THRESHOLD)
+            tags = rank_topic_concepts(
+                document, specificity, shortlist, previous, {term: vectors[term] for term in eligible}, center,
+                events=len(topic_members[key]), weights=TAG_WEIGHTS, threshold=TAG_THRESHOLD, margin=TAG_MARGIN,
+            )
             job, title, _ = results["topics", key]
             results["topics", key] = (job, title, tags)
         return results
 
     def process(self, version):
         now = self.clock()
+        self._queue_unresolved(version)
         events, topics, outlets, members = self._snapshot(version, now)
         if not events and not topics:
             return
@@ -238,6 +265,10 @@ class GroupLabeler:
                 ).rowcount
                 if not matched:
                     continue  # Another ingest changed this group while its label was computed.
+                is_topic = table == "topics"
+                tag_texts = [tag.text for tag in tags]
+                if is_topic and not tag_texts:
+                    tag_texts = [UNRESOLVED_TOPIC_TAG]
                 connection.execute(
                     f"""
                     UPDATE {table}
@@ -247,11 +278,11 @@ class GroupLabeler:
                     """,
                     (
                         title.title if title else None, title.article_id if title else None,
-                        stable_json([tag.text for tag in tags]), METHOD, self.version,
+                        stable_json(tag_texts), TOPIC_METHOD if is_topic else METHOD, self.version,
                         title.score if title else None, mean_tag_score(tags), utc_text(now), key,
                     ),
                 )
-                if table == "topics":
+                if is_topic:
                     connection.execute(
                         "UPDATE topics SET label_tag_keys = ? WHERE id = ?",
                         (stable_json([tag.key for tag in tags]), key),

@@ -199,7 +199,7 @@ def create_app(archive, *, category_view=False):
                 abort(404)
             group = reports.group_display(connection, group)
             topic_row = connection.execute("SELECT * FROM topics WHERE id = ?", (group["topic_id"],)).fetchone()
-            related_topic = reports.group_display(connection, topic_row)
+            related_topic = reports.group_display(connection, topic_row, topic=True)
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
             filters = selection(summary, outlets, last, category_view=category_view)
@@ -229,7 +229,7 @@ def create_app(archive, *, category_view=False):
             group = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
             if group is None:
                 abort(404)
-            group = reports.group_display(connection, group)
+            group = reports.group_display(connection, group, topic=True)
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
             outlets = reports.outlet_list(connection, group["version"])
             filters = selection(summary, outlets, last, first, category_view=category_view)

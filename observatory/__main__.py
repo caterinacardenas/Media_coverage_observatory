@@ -11,7 +11,7 @@ from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 
-from .archive import Archive, get_state, label_runtime_ready, set_default
+from .archive import Archive, get_state, set_default, topic_concept_tags_ready
 from .cleanup import purge_technical_articles
 from .clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from .demo import DEMO_TOPIC_THRESHOLD, DemoEmbedder, build_demo
@@ -88,7 +88,7 @@ def cluster_worker(archive):
         archive.migrate_group_labels()
     else:
         with archive.transaction() as connection:
-            if not label_runtime_ready(connection):
+            if not topic_concept_tags_ready(connection):
                 raise ValueError("Apply the label migrations before enabling labels for this archive")
     return ClusterWorker(archive, settings, embedder, labels=GroupLabeler(archive, embedder, nlp))
 

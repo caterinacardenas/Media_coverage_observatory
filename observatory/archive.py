@@ -41,6 +41,7 @@ class Archive:
             for name, ready in (
                 ("0001_group_labels.sql", has_group_labels),
                 ("0002_label_runtime.sql", label_runtime_ready),
+                ("0003_topic_concept_tags.sql", topic_concept_tags_ready),
             ):
                 if ready(connection):
                     continue
@@ -229,7 +230,11 @@ def has_article_images(connection):
 
 
 def label_runtime_ready(connection):
-    return get_state(connection, LABEL_SCHEMA_KEY) == "2"
+    return get_state(connection, LABEL_SCHEMA_KEY) in {"2", "3"}
+
+
+def topic_concept_tags_ready(connection):
+    return get_state(connection, LABEL_SCHEMA_KEY) == "3"
 
 
 def set_default(connection, key: str, value: str):

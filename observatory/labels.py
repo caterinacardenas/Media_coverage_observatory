@@ -1,7 +1,7 @@
 """Representative headlines and extractive tags for events and topics."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from math import log1p
 from pathlib import Path
@@ -102,7 +102,7 @@ class TitleTerms:
     entity_components: frozenset[str]
 
 
-def extract_terms(doc, publisher_names, generic_words):
+def extract_terms(doc, publisher_names, generic_words, *, valid_entity=None):
     """Extract candidates from one parsed English title."""
     terms, blocked, ignored = [], set(), set()
     for start, token in enumerate(doc):
@@ -119,6 +119,7 @@ def extract_terms(doc, publisher_names, generic_words):
         elif (
             entity.label_ in ENTITY_TYPES and len(words) >= 2
             and ignored.isdisjoint(range(entity.start, entity.end))
+            and (valid_entity is None or valid_entity(entity))
         ):
             ignored.update(range(entity.start, entity.end))
             if key not in generic_words and any(
@@ -149,6 +150,7 @@ class TopicTerms:
     counts: Counter
     names: dict[str, str]
     coverage: dict[str, float]
+    event_support: dict = field(default_factory=dict)
 
 
 def _possessive_aliases(keys):
@@ -183,15 +185,16 @@ def topic_terms(documents, events):
                 if term.proper and term.key == key:
                     proper_names[term.key][term.text] += 1
         article_terms[identifier] = keys
-    event_counts = Counter()
-    for members in events.values():
-        event_counts.update(set().union(*(article_terms[identifier] for identifier in members)))
+    event_support = defaultdict(set)
+    for event, members in events.items():
+        for key in set().union(*(article_terms[identifier] for identifier in members)):
+            event_support[key].add(event)
     names = {
         key: min(spellings, key=lambda spelling: (-spellings[spelling], spelling))
         for key, spellings in proper_names.items()
     }
-    coverage = {key: count / len(events) for key, count in event_counts.items()}
-    return TopicTerms(sum(document.words for document in documents.values()), counts, names, coverage)
+    coverage = {key: len(support) / len(events) for key, support in event_support.items()}
+    return TopicTerms(sum(document.words for document in documents.values()), counts, names, coverage, dict(event_support))
 
 
 def class_tf_idf(topic, total_frequencies, average_words):
@@ -255,13 +258,20 @@ def score_tags(features, names, vectors, weights):
     }
 
 
-def select_tags(candidates, *, target=3, minimum=2, threshold=0.3, diversity=0.7):
+def select_tags(candidates, *, target=3, minimum=2, threshold=0.3, diversity=0.7, redundant=None):
     remaining = {tag.key: tag for tag in candidates}
     if sum(tag.score >= threshold for tag in remaining.values()) < minimum:
         return ()
     selected = [min(remaining.values(), key=lambda tag: (-tag.score, tag.key))]
     remaining.pop(selected[0].key)
     while len(selected) < target and remaining:
+        if redundant is not None:
+            remaining = {
+                key: tag for key, tag in remaining.items() if not redundant(key, selected[-1].key)
+            }
+            if not remaining:
+                break
+
         def rank(tag):
             similarity = max(float(tag.vector @ prior.vector) for prior in selected)
             return (-(diversity * tag.score - (1 - diversity) * similarity), tag.key)
