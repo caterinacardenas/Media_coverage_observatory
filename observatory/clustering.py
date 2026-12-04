@@ -480,10 +480,15 @@ class ClusterWorker:
         queue_labels = label_runtime_ready(connection)
         for row in batch:
             article_id = row["id"]
-            if connection.execute(
-                "SELECT 1 FROM memberships WHERE article_id = ? AND version = ?", (article_id, self.version)
+            if not connection.execute(
+                """
+                SELECT 1 FROM articles a
+                WHERE a.id = ? AND a.canonical_url = ? AND a.title = ?
+                  AND NOT EXISTS (SELECT 1 FROM memberships WHERE article_id = a.id AND version = ?)
+                """,
+                (article_id, row["canonical_url"], row["title"], self.version),
             ).fetchone():
-                continue  # Un altro processo può aver completato il lavoro durante l'embedding.
+                continue  # Durante l'embedding l'articolo può essere stato rimosso o assegnato.
             vector = self._save_vector(connection, row, vectors)
             key = (row["publication_day"], row["language"])
             if key != previous_key:

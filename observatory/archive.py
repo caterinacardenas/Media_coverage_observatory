@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from .models import ROME, CollectionResult, is_dpg_media_privacy_gate, stable_json, utc_now, utc_text
+from .models import ROME, CollectionResult, is_technical_article, stable_json, utc_now, utc_text
 
 LABEL_SCHEMA_KEY = "group_label_schema"
 
@@ -93,7 +93,7 @@ class Archive:
 
     @staticmethod
     def _insert_article(connection, dataset, article, acquired_at):
-        if is_dpg_media_privacy_gate(article.title, article.url):
+        if is_technical_article(article.title, article.url):
             return 0
         origin = None
         if article.external_id:

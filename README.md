@@ -40,7 +40,7 @@ export OBS_DB_PATH="$PWD/var/pilot.sqlite3"
 
 Il comando interroga GNews per le ultime tre ore e passa gli articoli a Ollama. Nel log trovi l'esito dell'acquisizione, il numero di richieste e di articoli nuovi, la versione del clustering e il tempo di elaborazione. Se Ollama è temporaneamente irraggiungibile, riprova con `.venv/bin/python -m observatory cluster` nello stesso archivio.
 
-Le pagine tecniche `DPG Media Privacy Gate` vengono escluse solo quando coincidono anche host e percorso del servizio di consenso; gli articoli delle stesse testate restano nel corpus. Per ripulire una tantum un archivio creato prima di questo filtro, esegui `.venv/bin/python -m observatory cleanup`. La pulizia rimuove quei record da articoli, embedding e appartenenze e riallinea gli eventi e i topic coinvolti senza richiedere Ollama.
+L'acquisizione esclude i titoli segnaposto come `One moment, please...`, `Just a moment…` e `Checking your browser` quando la frase costituisce l'intero titolo. Le pagine `DPG Media Privacy Gate` vengono escluse solo quando coincidono anche host e percorso del servizio di consenso. Per ripulire una tantum un archivio esistente, esegui `.venv/bin/python -m observatory --database /percorso/archivio.sqlite3 cleanup`. La pulizia rimuove quei record da articoli, embedding e appartenenze, elimina i gruppi rimasti vuoti e aggiorna quelli che contengono ancora articoli. Puoi eseguirla senza Ollama.
 
 Per verificare lo storico, sostituisci le date con un giorno già concluso. Gli estremi sono inclusi e ogni giorno viene richiesto separatamente.
 

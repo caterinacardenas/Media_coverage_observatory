@@ -14,8 +14,8 @@ from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from observatory.archive import Archive, get_state
-from observatory.__main__ import gnews_key, parse_args
-from observatory.cleanup import purge_dpg_media_privacy_gates
+from observatory.__main__ import gnews_key, parse_args, run
+from observatory.cleanup import purge_technical_articles
 from observatory.clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from observatory.models import ROME, Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
 from observatory.reports import archive_summary, chart_data, coverage_by_day, event_day
@@ -50,6 +50,9 @@ class TestEmbedder:
         "Harbor opening": [0.91, 0, 0.45, 0],
         "Research grant": [0, 0, 0, 1],
         "DPG Media Privacy Gate": [0.91, 0.45, 0, 0],
+        "Just a moment...": [0.95, 0.31, 0, 0],
+        "One moment, please…": [0, 0, 1, 0],
+        "Checking your browser": [0.95, 0.31, 0, 0],
         "Australia HPV vaccination record low": [1, 0, 0, 0],
         "Ireland cervical cancer elimination target": [0.86, 0.51, 0, 0],
         "Voyager reaches one light-day milestone": [0, 1, 0, 0],
@@ -102,6 +105,23 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result.status, "success")
         self.assertEqual(result.scopes[0].skipped, 0)
         self.assertEqual(result.scopes[0].filtered, 1)
+
+    def test_wait_page_titles_are_filtered_across_outlets(self):
+        headlines = ["One moment, please: why the city paused the trial", "Checking your browser settings for safer browsing"]
+        articles = [
+            payload("1", "  ONE MOMENT,\u00a0 PLEASE... "),
+            payload("2", "Just a moment…", outlet="two"),
+            payload("3", "Checking your browser", outlet="three"),
+            payload("4", headlines[0]),
+            payload("5", headlines[1]),
+        ]
+        source = GNews("fixture-key", Sampling(categories=("general",)))
+        with patch.object(source, "_page", return_value={"totalArticles": len(articles), "articles": articles}):
+            result = source.collect(Window.for_day(DAY))
+        self.assertEqual([article.title for article in result.articles], headlines)
+        self.assertEqual(result.status, "success")
+        self.assertEqual(result.scopes[0].filtered, 3)
+        self.assertFalse(result.scopes[0].limited)
 
     def test_gnews_auth_pagination_and_normalization(self):
         source = GNews("fixture-key", Sampling(categories=("general",), page_size=1, pages=2))
@@ -188,14 +208,8 @@ class ArchiveTests(unittest.TestCase):
             articles, [scope or ScopeResult("test", received=len(items))],
         ))
 
-    def insert_legacy_gate(self, uid, *, language="en"):
-        item = payload(
-            uid, "DPG Media Privacy Gate",
-            url=f"{PRIVACY_GATE_URL}&legacy={uid}",
-        )
-        item["lang"] = language
-        item["source"] = {"name": "HLN", "url": "https://www.hln.be"}
-        article = Article.normalize(item, language)
+    def insert_legacy_article(self, item):
+        article = Article.normalize(item, "en")
         with self.archive.transaction(write=True) as connection:
             connection.execute(
                 "INSERT INTO publishers (name, domain) VALUES (?, ?) ON CONFLICT(domain) DO NOTHING",
@@ -390,10 +404,13 @@ class ArchiveTests(unittest.TestCase):
 
     def test_archive_filter_keeps_legitimate_article_from_same_outlet(self):
         gate = payload("gate", "DPG Media Privacy Gate", url=PRIVACY_GATE_URL)
+        wait_page = payload("wait", "Just a moment, please...")
         article = payload("article", "Harbor trial", url="https://www.hln.be/nieuws/harbor-trial~abc/")
-        for item in (gate, article):
+        for item in (gate, wait_page, article):
             item["source"] = {"name": "HLN", "url": "https://www.hln.be"}
-        self.assertEqual(self.stage([gate, article])[1], 1)
+        self.assertEqual(self.stage([gate, wait_page, article])[1], 1)
+        self.assertEqual(self.worker.process(), 1)
+        self.assertEqual(self.embedder.calls, [article["title"]])
         with self.archive.transaction() as connection:
             row = connection.execute("SELECT title, url FROM articles").fetchone()
         self.assertEqual((row["title"], row["url"]), (article["title"], article["url"]))
@@ -406,15 +423,18 @@ class ArchiveTests(unittest.TestCase):
         self.stage([legitimate])
         # Il gate inglese entra nello stesso evento sintetico; quello olandese
         # crea gruppi separati e verifica anche la rimozione dei gruppi orfani.
-        self.insert_legacy_gate("legacy-en", language="en")
-        self.insert_legacy_gate("legacy-nl", language="nl")
+        for language in ("en", "nl"):
+            gate = payload(f"legacy-{language}", "DPG Media Privacy Gate", url=f"{PRIVACY_GATE_URL}&lang={language}")
+            gate["lang"] = language
+            gate["source"] = legitimate["source"]
+            self.insert_legacy_article(gate)
         self.assertEqual(self.worker.process(), 3)
         with self.archive.transaction() as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 2)
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 2)
 
-        self.assertEqual(purge_dpg_media_privacy_gates(self.archive), 2)
-        self.assertEqual(purge_dpg_media_privacy_gates(self.archive), 0)
+        self.assertEqual(purge_technical_articles(self.archive), 2)
+        self.assertEqual(purge_technical_articles(self.archive), 0)
         with self.archive.transaction() as connection:
             events, stats, _, _ = event_day(connection, self.worker.version, DAY, None, 1)
             self.assertEqual((stats["articles"], stats["events"]), (1, 1))
@@ -424,6 +444,89 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0], 1)
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 1)
+
+    def test_cleanup_removes_wait_pages_repairs_labels_and_keeps_clustering(self):
+        self.archive.migrate_group_labels()
+        self.insert_legacy_article(payload("wait-one", "Just a moment..."))
+        self.stage([payload("news", "Harbor trial")])
+        self.insert_legacy_article(payload("wait-two", "One moment, please…", outlet="two"))
+        self.assertEqual(self.worker.process(), 3)
+        with self.archive.transaction(write=True) as connection:
+            event = connection.execute("SELECT id, topic_id FROM events WHERE label = 'Just a moment...'").fetchone()
+            deleted_id = connection.execute("SELECT MAX(id) FROM articles").fetchone()[0]
+            connection.execute(
+                """
+                UPDATE topics SET label_title = label, label_article_id = (SELECT MIN(id) FROM articles),
+                    label_tags = '["moment", "wait"]', label_tag_keys = '["moment", "wait"]'
+                WHERE id = ?
+                """,
+                (event["topic_id"],),
+            )
+
+        with patch.object(sys, "argv", ["observatory", "--database", str(self.archive.path), "cleanup"]):
+            self.assertEqual(run(parse_args()), 0)
+        with self.archive.transaction() as connection:
+            [remaining_event] = connection.execute("SELECT id, label FROM events").fetchall()
+            [remaining_topic] = connection.execute(
+                "SELECT id, label, label_article_id, label_tags, label_tag_keys FROM topics"
+            ).fetchall()
+            self.assertEqual(tuple(remaining_event), (event["id"], "Harbor trial"))
+            self.assertEqual(tuple(remaining_topic), (event["topic_id"], "Harbor trial", None, "[]", "[]"))
+            for table, group_id in (("pending_event_labels", event["id"]), ("pending_topic_labels", event["topic_id"])):
+                [pending] = connection.execute(f"SELECT group_id, last_article_id FROM {table}").fetchall()
+                self.assertEqual(tuple(pending), (group_id, 0))
+            for table in ("articles", "article_origins", "embeddings", "memberships"):
+                self.assertEqual(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 1)
+
+        self.stage([payload("next", "Harbor trial")])
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT MAX(id) FROM articles").fetchone()[0], deleted_id)
+        self.assertEqual(self.worker.process(), 1)
+
+    def test_cleanup_requeues_labels_when_topic_tags_cannot_be_empty(self):
+        self.archive.migrate_group_labels()
+        self.stage([payload("news", "Harbor trial")])
+        self.insert_legacy_article(payload("wait", "Checking your browser"))
+        self.assertEqual(self.worker.process(), 2)
+
+        # Schema 3 requires a placeholder tag while a topic is waiting for new labels.
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("ALTER TABLE topics DROP COLUMN label_tags")
+            connection.execute(
+                """
+                ALTER TABLE topics ADD COLUMN label_tags TEXT NOT NULL DEFAULT '["Topic to review"]'
+                CHECK (json_array_length(label_tags) > 0)
+                """
+            )
+            connection.execute("UPDATE archive_state SET value = '3' WHERE key = 'group_label_schema'")
+            connection.execute("""
+                UPDATE topics SET label_tags = '["browser"]', label_tag_keys = '["browser"]', label_tags_score = 0.5
+            """)
+
+        self.assertEqual(purge_technical_articles(self.archive), 1)
+        with self.archive.transaction() as connection:
+            [topic] = connection.execute("SELECT label_tags, label_tag_keys, label_tags_score FROM topics").fetchall()
+            self.assertEqual(tuple(topic), ('["Topic to review"]', "[]", None))
+            for table in ("pending_event_labels", "pending_topic_labels"):
+                [pending] = connection.execute(f"SELECT last_article_id FROM {table}").fetchall()
+                self.assertEqual(pending["last_article_id"], 0)
+
+    def test_cluster_skips_wait_page_removed_during_embedding(self):
+        item = payload("reused", "Just a moment...")
+        self.insert_legacy_article(item)
+        embed = self.embedder.embed
+
+        def cleanup_during_embedding(texts):
+            if texts == [item["title"]]:
+                self.assertEqual(purge_technical_articles(self.archive), 1)
+                self.assertEqual(self.stage([dict(item, title="Research grant")])[1], 1)
+            return embed(texts)
+
+        with patch.object(self.embedder, "embed", side_effect=cleanup_during_embedding):
+            self.assertEqual(self.worker.process(), 1)
+        self.assertEqual(self.embedder.calls, [item["title"], "Research grant"])
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT label FROM events").fetchone()[0], "Research grant")
 
     def test_recovers_staged_and_late_articles(self):
         self.stage([payload("1", "Harbor trial")])

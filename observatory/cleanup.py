@@ -4,56 +4,87 @@ import json
 
 import numpy as np
 
+from .archive import LABEL_SCHEMA_KEY, get_state, has_group_labels
 from .clustering import normalized, read_vector, vector_bytes
-from .models import is_dpg_media_privacy_gate, stable_json
+from .models import is_technical_article, stable_json
 
 
-def purge_dpg_media_privacy_gates(archive) -> int:
-    """Elimina i privacy gate già archiviati e riallinea i cluster coinvolti."""
+def purge_technical_articles(archive) -> int:
+    """Elimina le pagine tecniche già archiviate e riallinea i cluster coinvolti."""
     with archive.transaction(write=True) as connection:
-        candidates = connection.execute(
-            "SELECT id, title, url FROM articles WHERE title = ? COLLATE NOCASE",
-            ("DPG Media Privacy Gate",),
-        ).fetchall()
-        article_ids = [
-            row["id"] for row in candidates
-            if is_dpg_media_privacy_gate(row["title"], row["url"])
-        ]
-        if not article_ids:
+        connection.create_function("is_technical_article", 2, is_technical_article)
+        connection.execute(
+            """
+            CREATE TEMP TABLE discarded_articles AS
+            SELECT id FROM articles WHERE is_technical_article(title, url)
+            """,
+        )
+        removed = connection.execute("SELECT COUNT(*) FROM discarded_articles").fetchone()[0]
+        if not removed:
             return 0
 
-        placeholders = ", ".join("?" for _ in article_ids)
-        affected_events = connection.execute(
-            f"SELECT DISTINCT event_id FROM memberships WHERE article_id IN ({placeholders})",
-            article_ids,
+        affected = connection.execute(
+            """
+            SELECT DISTINCT e.id AS event_id, e.topic_id
+            FROM memberships m JOIN events e ON e.id = m.event_id
+            WHERE m.article_id IN (SELECT id FROM discarded_articles)
+            """,
         ).fetchall()
-        event_ids = [row["event_id"] for row in affected_events]
-        topic_ids = []
-        if event_ids:
-            event_placeholders = ", ".join("?" for _ in event_ids)
-            topic_ids = [
-                row["topic_id"] for row in connection.execute(
-                    f"SELECT DISTINCT topic_id FROM events WHERE id IN ({event_placeholders})",
-                    event_ids,
-                )
-            ]
+        event_ids = [row["event_id"] for row in affected]
+        topic_ids = {row["topic_id"] for row in affected}
 
         # L'ordine rispetta le chiavi esterne anche negli archivi creati prima
         # dell'introduzione della pulizia e non dipende da ON DELETE CASCADE.
-        connection.execute(f"DELETE FROM memberships WHERE article_id IN ({placeholders})", article_ids)
-        connection.execute(f"DELETE FROM embeddings WHERE article_id IN ({placeholders})", article_ids)
-        connection.execute(f"DELETE FROM article_origins WHERE article_id IN ({placeholders})", article_ids)
-        connection.execute(f"DELETE FROM articles WHERE id IN ({placeholders})", article_ids)
+        for table in ("memberships", "embeddings", "article_origins"):
+            connection.execute(f"DELETE FROM {table} WHERE article_id IN (SELECT id FROM discarded_articles)")
+        connection.execute("DELETE FROM articles WHERE id IN (SELECT id FROM discarded_articles)")
+
+        # SQLite può riusare gli ID eliminati in coda alla tabella degli articoli.
+        latest_id = connection.execute("SELECT COALESCE(MAX(id), 0) FROM articles").fetchone()[0]
+        connection.execute(
+            "UPDATE clustering_versions SET processed_through = ? WHERE processed_through > ?",
+            (latest_id, latest_id),
+        )
 
         for event_id in event_ids:
             _refresh_event(connection, event_id)
         for topic_id in topic_ids:
             _refresh_topic(connection, topic_id)
+        if event_ids:
+            _refresh_labels(connection, event_ids, topic_ids)
 
         connection.execute(
             "DELETE FROM publishers WHERE NOT EXISTS (SELECT 1 FROM articles WHERE publisher_id = publishers.id)"
         )
-        return len(article_ids)
+        return removed
+
+
+def _refresh_labels(connection, event_ids, topic_ids):
+    label_schema = get_state(connection, LABEL_SCHEMA_KEY)
+    if has_group_labels(connection):
+        pending_tags = '["Topic to review"]' if label_schema == "3" else "[]"
+        connection.executemany(
+            "UPDATE topics SET label_tags = ?, label_tags_score = NULL WHERE id = ?",
+            ((pending_tags, topic_id) for topic_id in topic_ids),
+        )
+    if label_schema in {"2", "3"}:
+        connection.executemany(
+            "UPDATE topics SET label_tag_keys = '[]' WHERE id = ?",
+            ((topic_id,) for topic_id in topic_ids),
+        )
+        for table, queue, ids in (
+            ("events", "pending_event_labels", event_ids),
+            ("topics", "pending_topic_labels", topic_ids),
+        ):
+            # Lo zero invalida i calcoli in corso che usano l'ultimo ID acquisito.
+            connection.executemany(
+                f"""
+                INSERT INTO {queue} (group_id, last_article_id)
+                SELECT id, 0 FROM {table} WHERE id = ?
+                ON CONFLICT(group_id) DO UPDATE SET last_article_id = excluded.last_article_id
+                """,
+                ((group_id,) for group_id in ids),
+            )
 
 
 def _model_for_version(connection, version):
@@ -100,7 +131,7 @@ def _refresh_event(connection, event_id):
         0,
     )
     # Manteniamo l'ancora stabile quando il primo articolo esiste ancora; la
-    # sostituiamo soltanto se proprio quell'articolo era il privacy gate rimosso.
+    # sostituiamo soltanto se l'articolo che la forniva è stato rimosso.
     anchor_member = members[anchor_index]
     connection.execute(
         """

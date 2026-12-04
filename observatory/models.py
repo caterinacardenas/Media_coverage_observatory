@@ -1,6 +1,7 @@
 """Tipi condivisi tra acquisizione, archivio e viste."""
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -10,6 +11,7 @@ UTC = timezone.utc
 ROME = ZoneInfo("Europe/Rome")
 TRACKING_PARAMETERS = {"fbclid", "gclid", "dclid", "mc_cid", "mc_eid", "msclkid"}
 DPG_PRIVACY_HOSTS = {"myprivacy.dpgmedia.be", "myprivacy.dpgmedia.nl"}
+WAIT_PAGE_TITLE = re.compile(r"checking your browser|(?:just a moment|one moment)(?:,? please)?")
 
 
 def utc_now() -> datetime:
@@ -82,6 +84,11 @@ def is_dpg_media_privacy_gate(title: str, url: str) -> bool:
     # eliminerebbe anche gli articoli legittimi dietro allo stesso privacy gate.
     host = (parsed.hostname or "").lower().rstrip(".")
     return host in DPG_PRIVACY_HOSTS and parsed.path.rstrip("/") == "/consent"
+
+
+def is_technical_article(title: str, url: str) -> bool:
+    normalized_title = clean_text(title).casefold().rstrip(" .…")
+    return WAIT_PAGE_TITLE.fullmatch(normalized_title) is not None or is_dpg_media_privacy_gate(title, url)
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .archive import Archive, get_state, label_runtime_ready, set_default
-from .cleanup import purge_dpg_media_privacy_gates
+from .cleanup import purge_technical_articles
 from .clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from .demo import DEMO_TOPIC_THRESHOLD, DemoEmbedder, build_demo
 from .models import ROME, Window, days_between, utc_now, utc_text
@@ -29,7 +29,7 @@ def parse_args():
     commands.add_parser("demo", help="Populate a separate archive with synthetic news")
     commands.add_parser("cluster", help="Process articles already in the archive")
     commands.add_parser("recluster", help="Build and activate a version with current clustering settings")
-    commands.add_parser("cleanup", help="Remove known technical consent pages from the archive")
+    commands.add_parser("cleanup", help="Remove known consent and wait pages from the archive")
     commands.add_parser("migrate-labels", help="Apply the label migrations to an explicitly selected archive")
 
     ingest = commands.add_parser("ingest", help="Run a single update or a historical import")
@@ -206,8 +206,8 @@ def run(args):
         return 0
 
     if args.command == "cleanup":
-        removed = purge_dpg_media_privacy_gates(archive)
-        LOG.info("Removed %d DPG Media privacy gate records", removed)
+        removed = purge_technical_articles(archive)
+        LOG.info("Removed %d technical page records", removed)
         return 0
 
     if args.command in {"cluster", "recluster"}:
