@@ -107,20 +107,27 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result.scopes[0].filtered, 1)
 
     def test_wait_page_titles_are_filtered_across_outlets(self):
-        headlines = ["One moment, please: why the city paused the trial", "Checking your browser settings for safer browsing"]
+        headlines = [
+            "One moment, please: why the city paused the trial",
+            "Checking your browser settings for safer browsing",
+            "Challenge validation improves authentication",
+        ]
         articles = [
             payload("1", "  ONE MOMENT,\u00a0 PLEASE... "),
             payload("2", "Just a moment…", outlet="two"),
             payload("3", "Checking your browser", outlet="three"),
-            payload("4", headlines[0]),
-            payload("5", headlines[1]),
+            payload("4", "Challenge Validation", outlet="four"),
+            payload("5", "  CHALLENGE\u00a0 VALIDATION… ", outlet="five"),
+            payload("6", headlines[0]),
+            payload("7", headlines[1]),
+            payload("8", headlines[2]),
         ]
         source = GNews("fixture-key", Sampling(categories=("general",)))
         with patch.object(source, "_page", return_value={"totalArticles": len(articles), "articles": articles}):
             result = source.collect(Window.for_day(DAY))
         self.assertEqual([article.title for article in result.articles], headlines)
         self.assertEqual(result.status, "success")
-        self.assertEqual(result.scopes[0].filtered, 3)
+        self.assertEqual(result.scopes[0].filtered, 5)
         self.assertFalse(result.scopes[0].limited)
 
     def test_gnews_auth_pagination_and_normalization(self):
@@ -405,10 +412,11 @@ class ArchiveTests(unittest.TestCase):
     def test_archive_filter_keeps_legitimate_article_from_same_outlet(self):
         gate = payload("gate", "DPG Media Privacy Gate", url=PRIVACY_GATE_URL)
         wait_page = payload("wait", "Just a moment, please...")
+        challenge_page = payload("challenge", "Challenge Validation")
         article = payload("article", "Harbor trial", url="https://www.hln.be/nieuws/harbor-trial~abc/")
-        for item in (gate, wait_page, article):
+        for item in (gate, wait_page, challenge_page, article):
             item["source"] = {"name": "HLN", "url": "https://www.hln.be"}
-        self.assertEqual(self.stage([gate, wait_page, article])[1], 1)
+        self.assertEqual(self.stage([gate, wait_page, challenge_page, article])[1], 1)
         self.assertEqual(self.worker.process(), 1)
         self.assertEqual(self.embedder.calls, [article["title"]])
         with self.archive.transaction() as connection:

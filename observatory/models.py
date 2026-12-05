@@ -11,7 +11,9 @@ UTC = timezone.utc
 ROME = ZoneInfo("Europe/Rome")
 TRACKING_PARAMETERS = {"fbclid", "gclid", "dclid", "mc_cid", "mc_eid", "msclkid"}
 DPG_PRIVACY_HOSTS = {"myprivacy.dpgmedia.be", "myprivacy.dpgmedia.nl"}
-WAIT_PAGE_TITLE = re.compile(r"checking your browser|(?:just a moment|one moment)(?:,? please)?")
+WAIT_PAGE_TITLE = re.compile(
+    r"checking your browser|challenge validation|(?:just a moment|one moment)(?:,? please)?"
+)
 
 
 def utc_now() -> datetime:
