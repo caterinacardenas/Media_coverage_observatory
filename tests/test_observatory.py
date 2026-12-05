@@ -564,11 +564,20 @@ class ArchiveTests(unittest.TestCase):
         goal["source"] = {"name": "Goal.com", "url": "https://www.goal.com"}
         goal_subdomain = payload("edition", "Research grant", url="https://edition.goal.com/news/grant")
         goal_subdomain["source"] = {"name": "Mirror", "url": "https://edition.example"}
-        other = payload("other", "Harbor opening")
+        other = payload("other", "Harbor plans updated")
+        self.archive.migrate_group_labels()
         self.insert_legacy_article(goal)
         self.insert_legacy_article(goal_subdomain)
         self.stage([other])
         self.assertEqual(self.worker.process(), 3)
+        with self.archive.transaction() as connection:
+            event = connection.execute("SELECT id, topic_id FROM events WHERE label = ?", (goal["title"],)).fetchone()
+        client = create_app(Archive(self.archive.path, read_only=True)).test_client()
+        query = f"?day={DAY}&start={DAY}&end={DAY}"
+        event_path = f"/events/{event['id']}{query}"
+        before = client.get(event_path).get_data(as_text=True)
+        self.assertIn(goal["url"], before)
+        self.assertIn(other["url"], before)
 
         with patch.object(sys, "argv", [
             "observatory", "--database", str(self.archive.path), "cleanup", "--excluded-outlets",
@@ -584,6 +593,12 @@ class ArchiveTests(unittest.TestCase):
             for table in ("articles", "article_origins", "embeddings", "memberships", "topics"):
                 self.assertEqual(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 1)
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        for path in (f"/{query}", event_path, f"/topics/{event['topic_id']}{query}", f"/coverage{query}"):
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn(b"goal.com", response.data.lower())
+        self.assertIn(other["url"], client.get(event_path).get_data(as_text=True))
 
     def test_cleanup_removes_legacy_gates_and_repairs_groups(self):
         legitimate = payload(
