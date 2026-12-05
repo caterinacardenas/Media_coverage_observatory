@@ -219,10 +219,15 @@ class Candidates:
             row["id"]: Cluster.from_row(row, is_event=True)
             for row in self._recent("SELECT candidate.* FROM events candidate", window, worker.event_gap)
         }
-        self.topics = {
+        self.topics = {} if worker.topic_assignment == "evidence" else {
             row["id"]: Cluster.from_topic_row(row)
             for row in self._recent(TOPICS_WITH_OPENING_EVENT, window, worker.topic_gap)
         }
+        self.evidence = None
+        if worker.topic_assignment == "evidence":
+            from .topic_assignment import TopicEvidence
+
+            self.evidence = TopicEvidence(connection, worker.version, worker.topic_gap)
 
     def _recent(self, select, window, gap):
         # Un indice su versione, lingua e ultima attività limita i candidati ai
@@ -252,8 +257,9 @@ class Candidates:
             title=article["title"], min_shared_terms=settings.event_min_shared_terms,
             semantic_override=settings.event_semantic_override,
         )
-        if event is None:
-            topic, topic_score = _best_match(
+        created = event is None
+        if created:
+            topic, topic_score = (None, 1.0) if self.evidence else _best_match(
                 self.topics.values(), vector,
                 utc_text(when - self.worker.topic_gap), utc_text(when + self.worker.topic_gap),
                 settings.topic_threshold,
@@ -292,7 +298,21 @@ class Candidates:
             "INSERT INTO memberships (article_id, version, event_id, score) VALUES (?, ?, ?, ?)",
             (article["id"], self.worker.version, event.id, score),
         )
-        return event.id, topic.id
+        changed_topics = {topic.id}
+        if self.evidence:
+            moves = self.evidence.observe(event.id, article, utc_now(), created=created)
+            if moves:
+                # I vettori degli eventi e le membership non cambiano. Le
+                # copie dei topic nella cache vanno rilette dopo uno spostamento.
+                self.topics.clear()
+                for source, target, moved in moves:
+                    changed_topics.discard(source)
+                    changed_topics.add(target)
+                    for identifier in moved:
+                        if identifier in self.events:
+                            self.events[identifier].topic_id = target
+                changed_topics.add(event.topic_id)
+        return event.id, changed_topics
 
     def _create(self, table, article, vector, topic_id=None, topic_score=None):
         at = article["published_at"]
@@ -314,11 +334,15 @@ class Candidates:
 
 
 class ClusterWorker:
-    def __init__(self, archive: Archive, settings: ClusteringSettings, embedder, *, labels=None):
+    def __init__(self, archive: Archive, settings: ClusteringSettings, embedder, *, labels=None,
+                 topic_assignment="legacy"):
+        if topic_assignment not in {"legacy", "evidence"}:
+            raise ValueError("Set OBS_TOPIC_ASSIGNMENT to legacy or evidence")
         self.archive = archive
         self.settings = settings
         self.embedder = embedder
         self.labels = labels
+        self.topic_assignment = topic_assignment
         self.event_gap = timedelta(hours=settings.event_gap_hours)
         self.event_span = timedelta(days=settings.event_span_days)
         self.topic_gap = timedelta(days=settings.topic_gap_days)
@@ -374,6 +398,8 @@ class ClusterWorker:
         return active
 
     def process(self, *, rebuild=False):
+        if rebuild and self.topic_assignment == "evidence":
+            raise ValueError("Evidence topic assignment is available for incremental clustering")
         with self.archive.transaction(write=True) as connection:
             if rebuild:
                 self.version = self.configured_version
@@ -389,6 +415,13 @@ class ClusterWorker:
             )
             if not rebuild:
                 set_default(connection, "active_clustering", self.version)
+            if self.topic_assignment == "evidence":
+                from .topic_assignment import index_history
+
+                index_history(connection, self.version)
+                connection.execute(
+                    "DELETE FROM story_topic_reviews WHERE expires_at < ?", (utc_text(utc_now()),),
+                )
 
         assigned = 0
         while True:
@@ -494,16 +527,16 @@ class ClusterWorker:
             if key != previous_key:
                 pool = Candidates(connection, self, *key)
                 previous_key = key
-            event, topic = pool.assign(row, vector)
+            event, topics = pool.assign(row, vector)
             if queue_labels:
-                for table, group in (("pending_event_labels", event), ("pending_topic_labels", topic)):
-                    connection.execute(
-                        f"""
-                        INSERT INTO {table} VALUES (?, ?)
-                        ON CONFLICT(group_id) DO UPDATE SET last_article_id = excluded.last_article_id
-                        """,
-                        (group, article_id),
-                    )
+                connection.execute("""
+                    INSERT INTO pending_event_labels VALUES (?, ?)
+                    ON CONFLICT(group_id) DO UPDATE SET last_article_id = excluded.last_article_id
+                """, (event, article_id))
+                connection.executemany("""
+                    INSERT INTO pending_topic_labels VALUES (?, ?)
+                    ON CONFLICT(group_id) DO UPDATE SET last_article_id = excluded.last_article_id
+                """, ((topic, article_id) for topic in sorted(topics)))
             assigned += 1
         return assigned
 

@@ -371,6 +371,128 @@ class ArchiveTests(unittest.TestCase):
             ).fetchall()
         self.assertEqual(len({row["topic_id"] for row in rows}), 2)
 
+    def test_evidence_topic_cutover_uses_identifiers_and_rejects_similar_guides(self):
+        headlines = {
+            "Ghana’s 2027 budget expands education funding": [1, 0, 0],
+            "Parliament debates Ghana’s 2027 budget": [0, 1, 0],
+            "Ghana’s 2028 budget expands hospital funding": [0, 0.83, 0.56],
+            "Albion vs United: where to watch Premier League football": [0, 0, 1],
+            "Albion vs City: where to watch Premier League football": [0.56, 0, 0.83],
+        }
+        self.embedder.vectors = headlines
+        items = [payload(f"story-{i}", title) for i, title in enumerate(headlines)]
+        self.stage(items[:1])
+        self.worker.process()
+        with self.archive.transaction() as connection:
+            baseline = tuple(connection.execute("SELECT id, topic_id FROM events").fetchone())
+        strict = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="evidence")
+        self.stage(items[1:])
+        self.assertEqual(strict.process(), 4)
+        self.assertEqual(strict.version, self.worker.version)
+        with self.archive.transaction() as connection:
+            events = list(map(tuple, connection.execute("SELECT id, topic_id FROM events ORDER BY id")))
+            decisions = connection.execute(
+                "SELECT reason, evidence FROM story_topic_decisions ORDER BY event_id",
+            ).fetchall()
+            self.assertEqual(events[0], baseline)
+            self.assertEqual(events[1][1], baseline[1])
+            self.assertEqual(len({topic for _, topic in events}), 4)
+            self.assertEqual(decisions[0]["reason"], "shared_identifier")
+            self.assertEqual(json.loads(decisions[0]["evidence"])[0]["via"], ["identifier"])
+            self.assertEqual(decisions[1]["reason"], "conflicting_identifiers")
+            self.assertEqual(decisions[-1]["reason"], "insufficient_action_evidence")
+        self.assertEqual(self.worker.process(), 0)
+        with self.archive.transaction() as connection:
+            self.assertEqual(list(map(tuple, connection.execute(
+                "SELECT id, topic_id FROM events ORDER BY id",
+            ))), events)
+
+    def test_evidence_topic_links_paraphrased_appeal_to_the_dated_ruling(self):
+        ruling = "New York court struck down the congestion charge on November 3"
+        appeal = "City appeals November 3 ruling that blocked New York’s downtown toll"
+        self.embedder.vectors = {ruling: [1, 0], appeal: [0, 1]}
+        strict = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="evidence")
+        self.stage([payload("ruling", ruling), payload("appeal", appeal)])
+        self.assertEqual(strict.process(), 2)
+        with self.archive.transaction() as connection:
+            row = connection.execute(
+                "SELECT reason, evidence FROM story_topic_decisions ORDER BY event_id DESC",
+            ).fetchone()
+            self.assertEqual(row["reason"], "concrete_continuation")
+            self.assertEqual({fact["article_id"] for fact in json.loads(row["evidence"])[0]["evidence"]}, {1, 2})
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 1)
+
+    def test_evidence_topic_leaves_two_supported_candidates_pending(self):
+        headlines = {
+            "Ghana’s 2027 budget expands education funding": [1, 0, 0],
+            "Ghana earmarks prison funds in its 2027 budget": [0, 1, 0],
+            "Parliament debates Ghana’s 2027 budget": [0, 0, 1],
+        }
+        self.embedder.vectors = headlines
+        items = [payload(f"ambiguous-{i}", title) for i, title in enumerate(headlines)]
+        self.stage(items[:2])
+        self.assertEqual(self.worker.process(), 2)
+        self.stage(items[2:])
+        strict = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="evidence")
+        self.assertEqual(strict.process(), 1)
+        with self.archive.transaction() as connection:
+            row = connection.execute("SELECT reason, evidence FROM story_topic_decisions").fetchone()
+            self.assertEqual(row["reason"], "ambiguous_supported_topics")
+            self.assertEqual([r["outcome"] for r in json.loads(row["evidence"])], ["supported", "supported"])
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 3)
+
+    def test_evidence_topics_retry_across_worker_restart_without_moving_memberships(self):
+        opening = "Ghana’s 2027 budget expands education funding"
+        developing = "Ghana announces a prison allocation"
+        followup = "Ghana confirms prison allocation in its 2027 budget"
+        self.embedder.vectors = {
+            opening: [1, 0, 0], developing: [0, 1, 0], followup: [0, 1, 0],
+        }
+        self.archive.migrate_group_labels()
+        strict = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="evidence")
+        self.stage([payload("opening", opening), payload("developing", developing)])
+        self.assertEqual(strict.process(), 2)
+        with self.archive.transaction() as connection:
+            previous = connection.execute("SELECT topic_id FROM events ORDER BY id").fetchall()
+            self.assertNotEqual(previous[0][0], previous[1][0])
+            original = list(map(tuple, connection.execute(
+                "SELECT article_id, event_id FROM memberships ORDER BY article_id",
+            )))
+        restarted = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="evidence")
+        self.stage([payload("followup", followup, outlet="two")])
+        self.assertEqual(restarted.process(), 1)
+        with self.archive.transaction() as connection:
+            self.assertEqual(list(map(tuple, connection.execute(
+                "SELECT article_id, event_id FROM memberships ORDER BY article_id",
+            ))), [*original, (3, original[1][1])])
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM pending_topic_labels").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM events WHERE topic_id = ?",
+                                                (previous[0][0],)).fetchone()[0], 2)
+            self.assertEqual(connection.execute(
+                "SELECT reason FROM story_topic_decisions WHERE event_id = ?", (original[1][1],),
+            ).fetchone()[0], "shared_identifier")
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_evidence_topic_review_expires(self):
+        opening = "Ghana’s 2027 budget expands education funding"
+        developing = "Ghana announces a prison allocation"
+        followup = "Ghana confirms prison allocation in its 2027 budget"
+        self.embedder.vectors = {
+            opening: [1, 0, 0], developing: [0, 1, 0], followup: [0, 1, 0],
+        }
+        strict = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="evidence")
+        now = utc_now()
+        self.stage([payload("opening", opening), payload("developing", developing)])
+        with patch("observatory.clustering.utc_now", return_value=now):
+            strict.process()
+        self.stage([payload("followup", followup, outlet="two")])
+        with patch("observatory.clustering.utc_now", return_value=now + timedelta(hours=49)):
+            self.assertEqual(strict.process(), 1)
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 2)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM story_topic_reviews").fetchone()[0], 0)
+
     def test_topic_matches_updated_opening_event_without_shared_title_terms(self):
         self.stage([
             payload("opening", "Harbor board votes"),

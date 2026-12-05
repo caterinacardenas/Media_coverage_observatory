@@ -130,3 +130,34 @@ CREATE TABLE IF NOT EXISTS memberships (
     PRIMARY KEY (article_id, version)
 );
 CREATE INDEX IF NOT EXISTS memberships_by_event ON memberships(event_id, article_id);
+
+-- Indice sparso dei fatti e stato della revisione dei nuovi eventi.
+CREATE TABLE IF NOT EXISTS story_evidence_articles (
+    article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS story_article_facts (
+    article_id INTEGER NOT NULL REFERENCES story_evidence_articles(article_id) ON DELETE CASCADE,
+    fact_key TEXT NOT NULL,
+    role TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    PRIMARY KEY (article_id, fact_key, role)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS story_facts_by_key ON story_article_facts(fact_key, article_id);
+
+CREATE TABLE IF NOT EXISTS story_topic_decisions (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    decided_at TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    evidence TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS story_topic_reviews (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS story_reviews_by_expiry ON story_topic_reviews(expires_at);
+CREATE TABLE IF NOT EXISTS story_topic_watches (
+    event_id INTEGER NOT NULL REFERENCES story_topic_reviews(event_id) ON DELETE CASCADE,
+    prior_event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    PRIMARY KEY (event_id, prior_event_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS story_watches_by_prior ON story_topic_watches(prior_event_id);

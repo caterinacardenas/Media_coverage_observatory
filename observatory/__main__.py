@@ -70,9 +70,10 @@ def cluster_worker(archive):
         demo = get_state(connection, "mode") == "demo"
     settings = ClusteringSettings(topic_threshold=DEMO_TOPIC_THRESHOLD) if demo else ClusteringSettings.from_env()
     embedder = DemoEmbedder() if demo else Ollama()
+    topic_assignment = "legacy" if demo else os.getenv("OBS_TOPIC_ASSIGNMENT", "legacy")
     enabled = os.getenv("OBS_LABELS_ENABLED", "0")
     if enabled == "0":
-        return ClusterWorker(archive, settings, embedder)
+        return ClusterWorker(archive, settings, embedder, topic_assignment=topic_assignment)
     if enabled != "1":
         raise ValueError("Set OBS_LABELS_ENABLED to 0 or 1")
 
@@ -90,7 +91,8 @@ def cluster_worker(archive):
         with archive.transaction() as connection:
             if not topic_concept_tags_ready(connection):
                 raise ValueError("Apply the label migrations before enabling labels for this archive")
-    return ClusterWorker(archive, settings, embedder, labels=GroupLabeler(archive, embedder, nlp))
+    return ClusterWorker(archive, settings, embedder, labels=GroupLabeler(archive, embedder, nlp),
+                         topic_assignment=topic_assignment)
 
 
 def gnews_key(*, ask=False):
@@ -136,7 +138,8 @@ def run_cycle(archive, clustering, source, window):
             LOG.warning("%s: %s (%d invalid or out-of-window rows)", scope.scope, scope.error or "partial", scope.skipped)
     started = time.monotonic()
     assigned = clustering.process()
-    LOG.info("Clustering %s: %d articles assigned in %.2f s", clustering.version, assigned, time.monotonic() - started)
+    LOG.info("Clustering %s (%s topic assignment): %d articles assigned in %.2f s",
+             clustering.version, clustering.topic_assignment, assigned, time.monotonic() - started)
     return result.status
 
 
@@ -227,6 +230,7 @@ def run(args):
     archive.prepare("news")
     worker = cluster_worker(archive)
     worker.verify_active()
+    LOG.info("Topic assignment: %s (%s), embeddings: %s", worker.topic_assignment, worker.version, worker.model)
     if args.command == "ingest":
         now = utc_now()
         windows = historical_windows(args.start, args.end, now) if (args.start or args.end) else (
