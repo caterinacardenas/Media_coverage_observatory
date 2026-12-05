@@ -42,6 +42,8 @@ Il comando interroga GNews per le ultime tre ore e passa gli articoli a Ollama. 
 
 L'acquisizione esclude i titoli segnaposto come `One moment, please...`, `Just a moment…` e `Checking your browser` quando la frase costituisce l'intero titolo. Le pagine `DPG Media Privacy Gate` vengono escluse solo quando coincidono anche host e percorso del servizio di consenso. Per ripulire una tantum un archivio esistente, esegui `.venv/bin/python -m observatory --database /percorso/archivio.sqlite3 cleanup`. La pulizia rimuove quei record da articoli, embedding e appartenenze, elimina i gruppi rimasti vuoti e aggiorna quelli che contengono ancora articoli. Puoi eseguirla senza Ollama.
 
+L'acquisizione esclude anche Goal.com e i suoi sottodomini. Durante l'aggiornamento del servizio e del worker, esegui `.venv/bin/python -m observatory --database "$OBS_DB_PATH" cleanup --excluded-outlets` sull'archivio del servizio. Il comando elimina gli articoli di Goal.com già presenti e aggiorna gli eventi e i topic coinvolti.
+
 Per verificare lo storico, sostituisci le date con un giorno già concluso. Gli estremi sono inclusi e ogni giorno viene richiesto separatamente.
 
 ```bash

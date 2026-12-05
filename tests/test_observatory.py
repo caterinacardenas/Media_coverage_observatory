@@ -15,10 +15,10 @@ from unittest.mock import patch
 
 from observatory.archive import Archive, get_state
 from observatory.__main__ import gnews_key, parse_args, run
-from observatory.cleanup import purge_technical_articles
+from observatory.cleanup import purge_excluded_outlets, purge_technical_articles
 from observatory.clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from observatory.models import ROME, Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
-from observatory.reports import archive_summary, chart_data, coverage_by_day, event_day
+from observatory.reports import archive_summary, chart_data, coverage_by_day, event_day, outlet_list
 from observatory.sources import GNews, Sampling
 from observatory.web import create_app
 
@@ -128,6 +128,20 @@ class SourceTests(unittest.TestCase):
         self.assertEqual([article.title for article in result.articles], headlines)
         self.assertEqual(result.status, "success")
         self.assertEqual(result.scopes[0].filtered, 5)
+        self.assertFalse(result.scopes[0].limited)
+
+    def test_goal_is_filtered_by_source_domain_or_article_host(self):
+        by_source = payload("source", "Team announces squad")
+        by_source["source"] = {"name": "GOAL", "url": "https://www.GOAL.com."}
+        by_url = payload("host", "Coach confirms squad", url="https://edition.goal.com/news/squad")
+        other = payload("other", "League sets promotion goal", url="https://notgoal.com/news/league")
+        source = GNews("fixture-key", Sampling(categories=("sports",)))
+        with patch.object(source, "_page", return_value={"totalArticles": 3, "articles": [by_source, by_url, other]}):
+            result = source.collect(Window.for_day(DAY))
+
+        self.assertEqual([article.external_id for article in result.articles], ["other"])
+        self.assertEqual(result.scopes[0].filtered, 2)
+        self.assertEqual(result.status, "success")
         self.assertFalse(result.scopes[0].limited)
 
     def test_gnews_auth_pagination_and_normalization(self):
@@ -544,6 +558,32 @@ class ArchiveTests(unittest.TestCase):
         with self.archive.transaction() as connection:
             row = connection.execute("SELECT title, url FROM articles").fetchone()
         self.assertEqual((row["title"], row["url"]), (article["title"], article["url"]))
+
+    def test_cleanup_removes_goal_from_existing_dashboard_and_prevents_reingestion(self):
+        goal = payload("goal", "Harbor trial", url="https://www.goal.com/en/news/trial")
+        goal["source"] = {"name": "Goal.com", "url": "https://www.goal.com"}
+        goal_subdomain = payload("edition", "Research grant", url="https://edition.goal.com/news/grant")
+        goal_subdomain["source"] = {"name": "Mirror", "url": "https://edition.example"}
+        other = payload("other", "Harbor opening")
+        self.insert_legacy_article(goal)
+        self.insert_legacy_article(goal_subdomain)
+        self.stage([other])
+        self.assertEqual(self.worker.process(), 3)
+
+        with patch.object(sys, "argv", [
+            "observatory", "--database", str(self.archive.path), "cleanup", "--excluded-outlets",
+        ]):
+            self.assertEqual(run(parse_args()), 0)
+        self.assertEqual(purge_excluded_outlets(self.archive), 0)
+        self.assertEqual(self.stage([goal, goal_subdomain])[1], 0)
+        with self.archive.transaction() as connection:
+            events, stats, _, _ = event_day(connection, self.worker.version, DAY, None, 1)
+            self.assertEqual((stats["articles"], stats["outlets"], stats["events"]), (1, 1, 1))
+            self.assertEqual(events[0]["label"], other["title"])
+            self.assertEqual([row["domain"] for row in outlet_list(connection, self.worker.version)], ["one.example"])
+            for table in ("articles", "article_origins", "embeddings", "memberships", "topics"):
+                self.assertEqual(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 1)
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_cleanup_removes_legacy_gates_and_repairs_groups(self):
         legitimate = payload(

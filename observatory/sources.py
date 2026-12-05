@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from .models import Article, CollectionResult, ScopeResult, Window, is_technical_article, utc_now
+from .models import Article, CollectionResult, ScopeResult, Window, is_excluded_outlet, is_technical_article, utc_now
 
 CATEGORIES = (
     "general", "world", "nation", "business", "technology",
@@ -177,7 +177,7 @@ class GNews:
                     article = Article.normalize(item, selection.language)
                     if not window.start <= article.published_at < window.end:
                         raise ValueError("Article outside requested window")
-                    if is_technical_article(article.title, article.url):
+                    if is_excluded_outlet(article.domain, article.url) or is_technical_article(article.title, article.url):
                         stats.filtered += 1
                         continue
                 except (KeyError, TypeError, ValueError):

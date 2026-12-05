@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from .models import ROME, CollectionResult, is_technical_article, stable_json, utc_now, utc_text
+from .models import ROME, CollectionResult, is_excluded_outlet, is_technical_article, stable_json, utc_now, utc_text
 
 LABEL_SCHEMA_KEY = "group_label_schema"
 
@@ -94,7 +94,7 @@ class Archive:
 
     @staticmethod
     def _insert_article(connection, dataset, article, acquired_at):
-        if is_technical_article(article.title, article.url):
+        if is_excluded_outlet(article.domain, article.url) or is_technical_article(article.title, article.url):
             return 0
         origin = None
         if article.external_id:

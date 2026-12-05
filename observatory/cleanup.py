@@ -1,4 +1,4 @@
-"""Pulizia mirata di record tecnici acquisiti come articoli."""
+"""Rimozione mirata di articoli già archiviati e riparazione dei cluster."""
 
 import json
 
@@ -6,18 +6,28 @@ import numpy as np
 
 from .archive import has_group_labels, label_runtime_ready, topic_concept_tags_ready
 from .clustering import normalized, read_vector, vector_bytes
-from .models import is_technical_article, stable_json
+from .models import is_excluded_outlet, is_technical_article, stable_json
 from .topic_concepts import UNRESOLVED_TOPIC_TAG
 
 
 def purge_technical_articles(archive) -> int:
     """Elimina le pagine tecniche già archiviate e riallinea i cluster coinvolti."""
+    return _purge_articles(archive, is_technical_article, "a.title, a.url")
+
+
+def purge_excluded_outlets(archive) -> int:
+    """Elimina gli articoli delle testate escluse e riallinea i cluster coinvolti."""
+    return _purge_articles(archive, is_excluded_outlet, "p.domain, a.url")
+
+
+def _purge_articles(archive, should_discard, fields) -> int:
     with archive.transaction(write=True) as connection:
-        connection.create_function("is_technical_article", 2, is_technical_article)
+        connection.create_function("should_discard", 2, should_discard)
         connection.execute(
-            """
+            f"""
             CREATE TEMP TABLE discarded_articles AS
-            SELECT id FROM articles WHERE is_technical_article(title, url)
+            SELECT a.id FROM articles a JOIN publishers p ON p.id = a.publisher_id
+            WHERE should_discard({fields})
             """,
         )
         removed = connection.execute("SELECT COUNT(*) FROM discarded_articles").fetchone()[0]

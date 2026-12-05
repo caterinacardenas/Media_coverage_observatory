@@ -93,6 +93,21 @@ def is_technical_article(title: str, url: str) -> bool:
     return WAIT_PAGE_TITLE.fullmatch(normalized_title) is not None or is_dpg_media_privacy_gate(title, url)
 
 
+def is_excluded_outlet(domain: str, url: str) -> bool:
+    def is_goal(host: str) -> bool:
+        host = host.lower().rstrip(".")
+        return host == "goal.com" or host.endswith(".goal.com")
+
+    if is_goal(domain):
+        return True
+    # Il dominio della testata fornito da GNews può differire dall'URL dell'articolo.
+    try:
+        host = urlsplit(url).hostname or ""
+    except ValueError:
+        return False
+    return is_goal(host)
+
+
 @dataclass(frozen=True)
 class Window:
     start: datetime
