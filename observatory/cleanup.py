@@ -48,7 +48,17 @@ def _purge_articles(archive, should_discard, fields) -> int:
         # dell'introduzione della pulizia e non dipende da ON DELETE CASCADE.
         for table in ("memberships", "embeddings", "article_origins"):
             connection.execute(f"DELETE FROM {table} WHERE article_id IN (SELECT id FROM discarded_articles)")
+
+        # Le chiavi esterne delle etichette richiedono ricerche per ogni articolo eliminato.
+        label_tables = ("events", "topics") if has_group_labels(connection) else ()
+        for table in label_tables:
+            connection.execute(f"""
+                CREATE INDEX cleanup_{table}_label_article ON {table}(label_article_id)
+                WHERE label_article_id IS NOT NULL
+            """)
         connection.execute("DELETE FROM articles WHERE id IN (SELECT id FROM discarded_articles)")
+        for table in label_tables:
+            connection.execute(f"DROP INDEX cleanup_{table}_label_article")
 
         # SQLite può riusare gli ID eliminati in coda alla tabella degli articoli.
         latest_id = connection.execute("SELECT COALESCE(MAX(id), 0) FROM articles").fetchone()[0]
