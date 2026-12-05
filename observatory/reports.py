@@ -228,6 +228,38 @@ def leading_event_timeline(connection, version, start, end, outlet, *, category=
     return list(series.values())
 
 
+def leading_events_by_day(connection, version, start, end, outlet, *, category=None):
+    label = _label_expression(connection, "e")
+    rows = connection.execute(
+        f"""
+        WITH daily_counts AS (
+            SELECT m.event_id, a.publication_day, COUNT(*) AS articles,
+                   COUNT(DISTINCT a.publisher_id) AS outlets
+            FROM articles a JOIN memberships m ON m.article_id = a.id
+            WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
+              AND (:outlet IS NULL OR a.publisher_id = :outlet)
+              {_category_filter(connection, category)}
+            GROUP BY m.event_id, a.publication_day
+        ), ranked AS (
+            SELECT *, ROW_NUMBER() OVER (
+                PARTITION BY publication_day ORDER BY articles DESC, outlets DESC, event_id
+            ) AS position
+            FROM daily_counts
+        )
+        SELECT e.id, {label} AS label, ranked.publication_day, ranked.articles
+        FROM ranked JOIN events e ON e.id = ranked.event_id
+        WHERE ranked.position <= 5
+        ORDER BY ranked.publication_day, ranked.position
+        """,
+        dict(_period(start, end, outlet, category), version=version),
+    )
+    events_by_day = {}
+    for row in rows:
+        event = {"id": row["id"], "label": row["label"], "articles": row["articles"]}
+        events_by_day.setdefault(row["publication_day"], []).append(event)
+    return events_by_day
+
+
 def _coverage_windows(connection, start, end, category):
     parameters = {
         "start": utc_text(day_start(start)),

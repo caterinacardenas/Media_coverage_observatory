@@ -799,5 +799,113 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn([1, 0], [series["points"] for series in backfilled["series"]])
 
 
+    def test_category_dashboard_filters_saved_articles_and_stacks_each_days_leading_events(self):
+        previous = DAY - timedelta(days=1)
+        old_window = Window.for_day(previous)
+        older_titles = [f"Earlier story {index}" for index in range(5)]
+        self.embedder.vectors = {title: vector + [0] * 5 for title, vector in self.embedder.vectors.items()}
+        for index, title in enumerate(older_titles):
+            self.embedder.vectors[title] = [0] * (4 + index) + [1] + [0] * (4 - index)
+        self.stage([
+            payload("old", "Research grant", published_at=old_window.start),
+            *(payload(f"old{index}", title, published_at=old_window.start + timedelta(minutes=index + 1))
+              for index, title in enumerate(older_titles)),
+        ], window=old_window)
+        harbor = payload("1", "Harbor trial")
+        # Harbor's first article already exists before the API returns it in two categories.
+        self.stage([harbor])
+        category_articles = [
+            [harbor, payload("2", "Harbor trial", outlet="two"), payload("3", "Research grant")],
+            [harbor, payload("4", "Harbor trial", outlet="three"), payload("5", "Harbor opening")],
+            [],
+        ]
+        source = GNews("fixture-key", Sampling(categories=("general", "science", "technology")))
+        with patch("observatory.sources.urlopen", side_effect=[
+            io.BytesIO(json.dumps({"articles": items, "totalArticles": len(items)}).encode())
+            for items in category_articles
+        ]):
+            batch = source.collect(Window.for_day(DAY))
+        self.assertEqual(self.archive.stage(batch)[1], 4)
+        self.assertEqual(self.archive.stage(batch)[1], 0)
+        self.assertEqual(self.worker.process(), 11)
+        with self.archive.transaction() as connection:
+            row = connection.execute("""
+                SELECT m.event_id, e.topic_id, a.publisher_id FROM memberships m JOIN events e ON e.id = m.event_id
+                JOIN articles a ON a.id = m.article_id WHERE a.canonical_url = 'https://one.example/1'
+            """).fetchone()
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM article_categories").fetchone()[0], 6)
+
+        client = create_app(
+            Archive(self.archive.path, read_only=True), category_view=True, daily_event_trends=True,
+        ).test_client()
+        query = f"?day={DAY}&start={previous}&end={DAY}"
+
+        def chart(html):
+            raw = re.search(r'<script type="application/json">(.*?)</script>', html).group(1)
+            return json.loads(raw)
+
+        science = client.get(
+            "/" + query + "&category=science", environ_overrides={"SCRIPT_NAME": "/categories"},
+        ).get_data(as_text=True)
+        self.assertIn("Event trends", science)
+        science_chart = chart(science)
+        self.assertEqual(science_chart["kind"], "daily-events")
+        self.assertEqual(science_chart["selected_day"], DAY.isoformat())
+        self.assertTrue(science_chart["days"][1]["events"][0]["url"].startswith("/categories/events/"))
+        self.assertEqual(science_chart["days"][0]["events"], [])
+        self.assertEqual(
+            [(event["label"], event["articles"]) for event in science_chart["days"][1]["events"]],
+            [("Harbor trial", 2), ("Harbor opening", 1)],
+        )
+        self.assertEqual(
+            parse_qs(urlsplit(science_chart["days"][1]["events"][0]["url"]).query),
+            {"day": [DAY.isoformat()], "start": [previous.isoformat()], "end": [DAY.isoformat()],
+             "category": ["science"]},
+        )
+        self.assertIn("Harbor trial", science)
+        self.assertNotIn("Research grant", science)
+        self.assertEqual(science.count('class="ranking-item"'), 1)
+        self.assertIn('name="category" value="science"', science)
+        all_days = chart(client.get("/" + query).get_data(as_text=True))["days"]
+        earlier, later = (day["events"] for day in all_days)
+        self.assertEqual([event["label"] for event in earlier], ["Research grant", *older_titles[:4]])
+        self.assertEqual(
+            [(event["label"], event["articles"]) for event in later],
+            [("Harbor trial", 3), ("Research grant", 1), ("Harbor opening", 1)],
+        )
+        self.assertEqual(earlier[0]["id"], later[1]["id"])
+        self.assertEqual(parse_qs(urlsplit(earlier[0]["url"]).query)["day"], [previous.isoformat()])
+        outlet_chart = chart(client.get("/" + query + f"&outlet={row['publisher_id']}").get_data(as_text=True))
+        self.assertEqual(
+            [(event["label"], event["articles"]) for event in outlet_chart["days"][1]["events"]],
+            [("Research grant", 1), ("Harbor trial", 1), ("Harbor opening", 1)],
+        )
+        technology = client.get("/" + query + "&category=technology").get_data(as_text=True)
+        self.assertIn("No events match this period and filter selection.", technology)
+        business = client.get("/" + query + "&category=business").get_data(as_text=True)
+        self.assertIn("No saved GNews category data is available for this period.", business)
+        fragment = client.get("/" + query + "&category=science&fragment=events").get_data(as_text=True)
+        self.assertIn("category=science", fragment)
+        event = client.get(f"/events/{row['event_id']}" + query + "&category=science").get_data(as_text=True)
+        self.assertIn("https://three.example/4", event)
+        self.assertNotIn("https://two.example/2", event)
+        topic = client.get(f"/topics/{row['topic_id']}" + query + "&category=science").get_data(as_text=True)
+        self.assertEqual(chart(topic)["series"][0]["points"], [None, 3])
+        self.assertEqual(client.get("/?category=bad").status_code, 400)
+        legacy = create_app(self.archive).test_client().get("/" + query + "&category=science").get_data(as_text=True)
+        self.assertIn("Topic trends", legacy)
+        self.assertIn("Research grant", legacy)
+        with self.archive.transaction(write=True) as connection:
+            connection.execute("""
+                INSERT INTO article_categories(category, article_id)
+                SELECT 'science', id FROM articles WHERE canonical_url = 'https://one.example/old'
+            """)
+        backfilled = chart(client.get("/" + query + "&category=science").get_data(as_text=True))
+        first_day = backfilled["days"][0]
+        self.assertEqual((first_day["day"], first_day["status"], first_day["limited"]),
+                         (previous.isoformat(), "partial", True))
+        self.assertEqual([(event["label"], event["articles"]) for event in first_day["events"]],
+                         [("Research grant", 1)])
+
 if __name__ == "__main__":
     unittest.main()

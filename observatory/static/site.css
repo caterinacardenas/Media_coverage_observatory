@@ -367,6 +367,17 @@ button { border-radius: 3px; }
 .trend-hero .chart-legend li { min-height: 52px; }
 .trend-hero .chart-legend a { font-size: .82rem; }
 .trend-hero .chart-legend .topic-tags { font-size: .73rem; }
+.chart-day { border-top: 1px solid var(--border); padding-top: 12px; }
+.chart-day-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.chart-day-heading h2 { font-size: .95rem; }
+.trend-hero .chart-day .chart-legend { border-top: 0; padding-top: 0; }
+.trend-hero .chart-day .chart-legend li { min-height: 0; }
+.chart-day .chart-legend:empty { display: none; }
+.chart-day .chart-legend a { text-decoration: underline; text-underline-offset: .15em; }
+.chart-day .chart-legend small { display: block; color: var(--muted); font-weight: 400; }
+.chart-day-empty { margin: .55rem 0 0; padding: .6rem .8rem; }
+.chart-event-counts { margin: 0; padding-inline-start: 1.15rem; }
+.chart:has(.chart-day) canvas { cursor: pointer; }
 .ranking-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

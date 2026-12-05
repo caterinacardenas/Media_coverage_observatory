@@ -6,7 +6,7 @@
       <div>
         {% if category_view %}
           <h1 id="trend-heading">Event trends</h1>
-          <p>{{ period_label(filters.start, filters.end) }} · Articles per day for the top five events</p>
+          <p>{{ period_label(filters.start, filters.end) }} · {{ 'Top five events each day by article count' if chart.kind == 'daily-events' else 'Articles per day for the top five events' }}</p>
         {% else %}
           <h1 id="trend-heading">Topic trends</h1>
           <p>{{ period_label(filters.start, filters.end) }} · Articles per day for the top five topics</p>
@@ -20,7 +20,9 @@
         {% endif %}
       </div>
     </header>
-    {% if category_view %}
+    {% if chart.kind == 'daily-events' %}
+      {{ chart_view(chart, 'event-trends-chart', params, 'Stacked article counts for each day’s top five events.') }}
+    {% elif category_view %}
       {{ chart_view(chart, 'event-trends-chart', params, 'Stacked daily article counts for the top five events.', 'event') }}
     {% else %}
       {{ chart_view(chart, 'topic-chart', params, 'Articles per day for the top five topics.', 'topic') }}

@@ -51,6 +51,8 @@ Per verificare lo storico, sostituisci le date con un giorno già concluso. Gli 
 
 Da un altro terminale sul server esegui `curl -fsS http://127.0.0.1:8000/healthz`. Per provare il sito da un altro computer durante il pilot, usa un tunnel SSH verso la porta locale. Il sito e l'acquisizione devono ricevere lo stesso `OBS_DB_PATH`.
 
+`serve --categories` apre la dashboard per categorie in sola lettura. `OBS_CATEGORY_DAILY_EVENTS=1` seleziona i cinque eventi più coperti per ciascun giorno. `OBS_TOPIC_TAGS_ONLY=1` mostra i tag come titoli dei topic e `OBS_URL_PREFIX` imposta il percorso quando la dashboard è montata sotto un prefisso.
+
 Per una prova continua avvia `.venv/bin/python -m observatory worker` in un secondo processo con la chiave e il percorso dell'archivio nel suo ambiente. Il worker tenta un ciclo ogni 30 minuti; puoi cambiare la frequenza con `--interval-minutes`. Le ultime tre ore si sovrappongono tra cicli per recuperare articoli indicizzati in ritardo. Dopo una pausa più lunga puoi recuperare le date mancanti con `ingest --start … --end …`.
 
 Su un servizio persistente puoi fornire la chiave tramite un file leggibile solo dall'utente del processo e impostare `GNEWS_API_KEY_FILE` al relativo percorso. Con systemd è preferibile usare `LoadCredential=` e passare il file temporaneo sotto `/run/credentials`, senza scrivere la chiave nell'unità o nel repository.

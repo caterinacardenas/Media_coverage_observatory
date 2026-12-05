@@ -3,10 +3,39 @@
 const dayLabel = new Intl.DateTimeFormat("en", {
   month: "short", day: "numeric", timeZone: "UTC",
 });
+const datedLabel = new Intl.DateTimeFormat("en", {
+  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+});
+const coverageLabels = { covered: "Observed", partial: "Partial day", missing: "No data" };
+const eventPalette = [
+  "#116a75", "#ae553c", "#7453a4", "#538238", "#315eac",
+  "#a43b71", "#9d741b", "#287a51", "#ae3847", "#456f99",
+  "#8b6038", "#3c837e", "#6a456b", "#a45b25", "#3d5166",
+];
 
-function formatDay(day) {
+function formatDay(day, formatter = dayLabel) {
   // Il grafico riceve giorni civili, non istanti. Il fuso del browser non li sposta.
-  return dayLabel.format(new Date(day + "T12:00:00Z"));
+  return formatter.format(new Date(day + "T12:00:00Z"));
+}
+
+function colorsByEvent(days) {
+  const appearances = new Map();
+  for (const {events} of days) {
+    for (const {id} of events) {
+      if (!appearances.has(id)) appearances.set(id, []);
+      appearances.get(id).push(events);
+    }
+  }
+  const colors = new Map();
+  for (const [id, eventDays] of appearances) {
+    // Keep an event's color across the chart and prefer distinct colors within each stack.
+    const neighboringColors = new Set(eventDays.flatMap((events) => events.map((event) => colors.get(event.id))));
+    const offset = colors.size % eventPalette.length;
+    const candidates = eventPalette.slice(offset).concat(eventPalette.slice(0, offset));
+    const color = candidates.find((candidate) => !neighboringColors.has(candidate));
+    colors.set(id, color ?? `hsl(${(id * 137.508) % 360} 56% 42%)`);
+  }
+  return colors;
 }
 
 function tickStep(maximum) {
@@ -22,12 +51,18 @@ class CoverageChart {
     this.context = this.canvas.getContext("2d");
     this.tooltip = root.querySelector(".chart-tooltip");
     this.data = JSON.parse(root.querySelector("script").textContent);
-    this.bars = this.data.kind === "bar";
+    this.dailyEvents = this.data.kind === "daily-events";
+    this.bars = this.dailyEvents || this.data.kind === "bar";
     const style = getComputedStyle(root);
-    this.colors = this.data.series.map((_, index) => style.getPropertyValue("--series-" + index).trim());
+    this.colors = (this.data.series ?? []).map((_, index) => style.getPropertyValue("--series-" + index).trim());
+    if (this.dailyEvents) {
+      this.eventColors = colorsByEvent(this.data.days);
+      this.dayPanel = root.querySelector(".chart-day");
+      this.activeDay = this.data.days.findIndex((day) => day.day === this.data.selected_day);
+    }
     this.maximum = 0;
     for (let index = 0; index < this.data.days.length; index++) {
-      const values = this.data.series.map((series) => series.points[index] ?? 0);
+      const values = this.dayEntries(index).map((entry) => entry.articles ?? 0);
       const height = this.bars ? values.reduce((total, value) => total + value, 0) : Math.max(...values);
       this.maximum = Math.max(this.maximum, height);
     }
@@ -44,6 +79,14 @@ class CoverageChart {
     this.canvas.addEventListener("pointerleave", () => this.select(null));
     this.canvas.addEventListener("blur", () => this.select(null));
     this.canvas.addEventListener("keydown", (event) => this.onKey(event));
+    if (this.dailyEvents) {
+      this.canvas.addEventListener("click", (event) => {
+        const x = event.clientX - this.canvas.getBoundingClientRect().left;
+        const index = this.barDayAt(x);
+        if (index >= 0 && index < this.data.days.length) this.activateDay(index);
+      });
+      this.showDay();
+    }
     this.resize();
   }
 
@@ -77,6 +120,17 @@ class CoverageChart {
     return this.bottom - (this.bottom - this.top) * value / this.topValue;
   }
 
+  barDayAt(x) {
+    return Math.floor((x - this.left) / this.plotWidth * this.data.days.length);
+  }
+
+  dayEntries(index) {
+    if (this.dailyEvents) return this.data.days[index].events;
+    return this.data.series.map((series) => ({
+      label: series.label, tags: series.tags, articles: series.points[index],
+    }));
+  }
+
   onPointerMove(event) {
     const bounds = this.canvas.getBoundingClientRect();
     const x = event.clientX - bounds.left;
@@ -87,7 +141,7 @@ class CoverageChart {
       return;
     }
 
-    const dayIndex = Math.floor(fraction * count);
+    const dayIndex = this.barDayAt(x);
     if (dayIndex < 0 || dayIndex >= count || Math.abs(x - this.x(dayIndex)) > this.barWidth() / 2) {
       this.select(null);
       return;
@@ -102,7 +156,7 @@ class CoverageChart {
     const context = this.context;
     context.clearRect(0, 0, this.width, this.height);
     this.drawAxes();
-    if (this.selected !== null) {
+    if (!this.dailyEvents && this.selected !== null) {
       context.strokeStyle = "#9c9abc";
       this.line(this.x(this.selected), this.top, this.x(this.selected), this.bottom);
     }
@@ -121,9 +175,9 @@ class CoverageChart {
     const context = this.context;
     const days = this.data.days;
     const interval = this.plotWidth / (this.bars ? days.length : Math.max(1, days.length - 1));
-    context.fillStyle = "#f0eff7";
     days.forEach((day, index) => {
-      if (day.status === "missing") {
+      if (day.status === "missing" || (this.dailyEvents && (day.status === "partial" || index === this.activeDay))) {
+        context.fillStyle = this.dailyEvents && index === this.activeDay ? "#e1ecec" : "#f0eff7";
         const start = Math.max(this.left, this.x(index) - interval / 2);
         const end = Math.min(this.right, this.x(index) + interval / 2);
         context.fillRect(start, this.top, end - start, this.bottom - this.top);
@@ -190,12 +244,12 @@ class CoverageChart {
   barSegments(dayIndex) {
     let total = 0;
     const segments = [];
-    this.data.series.forEach((series, seriesIndex) => {
-      const value = series.points[dayIndex];
-      if (value === null || value === 0) return;
+    this.dayEntries(dayIndex).forEach(({id, articles}, seriesIndex) => {
+      if (articles === null || articles === 0) return;
       const bottom = this.y(total);
-      total += value;
-      segments.push({seriesIndex, top: this.y(total), bottom});
+      total += articles;
+      const color = this.dailyEvents ? this.eventColors.get(id) : this.colors[seriesIndex];
+      segments.push({seriesIndex, color, top: this.y(total), bottom});
     });
     return segments;
   }
@@ -205,14 +259,14 @@ class CoverageChart {
     const width = this.barWidth();
     this.data.days.forEach((day, dayIndex) => {
       const x = this.x(dayIndex) - width / 2;
-      context.globalAlpha = day.status === "covered" ? 1 : 0.55;
+      context.globalAlpha = this.dailyEvents || day.status === "covered" ? 1 : 0.55;
       const segments = this.barSegments(dayIndex);
-      for (const {seriesIndex, top, bottom} of segments) {
-        context.fillStyle = this.colors[seriesIndex];
+      for (const {color, top, bottom} of segments) {
+        context.fillStyle = color;
         context.fillRect(x, top, width, bottom - top);
       }
       if (!segments.length && day.status === "covered") {
-        context.fillStyle = this.colors[0];
+        context.fillStyle = this.dailyEvents ? "#9c9abc" : this.colors[0];
         context.fillRect(x, this.bottom - 1, width, 1);
       }
     });
@@ -224,28 +278,62 @@ class CoverageChart {
     if (this.selected === index && this.selectedSeries === seriesIndex) return;
     this.selected = index;
     this.selectedSeries = seriesIndex;
-    this.draw();
+    if (!this.dailyEvents) this.draw();
     if (index === null) this.tooltip.hidden = true;
     else this.showTooltip();
   }
 
+  activateDay(index) {
+    this.select(null);
+    this.activeDay = Math.max(0, Math.min(this.data.days.length - 1, index));
+    this.draw();
+    this.showDay();
+  }
+
+  showDay() {
+    const day = this.data.days[this.activeDay];
+    if (!day) return;
+    this.dayPanel.querySelector("h2").textContent = "Top events on " + formatDay(day.day, datedLabel);
+    const status = this.dayPanel.querySelector(".availability");
+    status.className = "availability " + day.status;
+    status.textContent = coverageLabels[day.status];
+    const rows = day.events.map((event) => {
+      const row = document.createElement("li");
+      const swatch = document.createElement("span");
+      swatch.className = "swatch";
+      swatch.setAttribute("aria-hidden", "true");
+      swatch.style.backgroundColor = this.eventColors.get(event.id);
+      const link = document.createElement("a");
+      link.href = event.url;
+      link.textContent = event.label;
+      const count = document.createElement("small");
+      count.textContent = event.articles.toLocaleString("en") + (event.articles === 1 ? " article" : " articles");
+      link.append(count);
+      row.append(swatch, link);
+      return row;
+    });
+    this.dayPanel.querySelector(".chart-legend").replaceChildren(...rows);
+    const empty = this.dayPanel.querySelector(".chart-day-empty");
+    empty.hidden = rows.length > 0;
+    empty.textContent = day.status === "missing" ? "No article counts are available." : "No matching events.";
+    this.dayPanel.hidden = false;
+  }
+
   showTooltip() {
     const day = this.data.days[this.selected];
-    const status = { covered: "Observed", partial: "Partial day", missing: "No data" }[day.status];
     const title = document.createElement("strong");
-    title.textContent = formatDay(day.day) + " · " + status;
+    title.textContent = formatDay(day.day) + " · " + coverageLabels[day.status];
     this.tooltip.replaceChildren(title);
-    this.data.series.forEach((series, seriesIndex) => {
+    this.dayEntries(this.selected).forEach(({label, tags, articles}, seriesIndex) => {
       if (this.selectedSeries !== null && seriesIndex !== this.selectedSeries) return;
-      const value = series.points[this.selected];
-      if (value === null) return;
+      if (articles === null) return;
       const row = document.createElement("p");
-      row.textContent = series.label + " · " + value.toLocaleString("en");
-      if (series.tags?.length) {
-        const tags = document.createElement("small");
-        tags.className = "tooltip-tags";
-        tags.textContent = series.tags.join(" · ");
-        row.append(tags);
+      row.textContent = label + " · " + articles.toLocaleString("en");
+      if (tags?.length) {
+        const tagline = document.createElement("small");
+        tagline.className = "tooltip-tags";
+        tagline.textContent = tags.join(" · ");
+        row.append(tagline);
       }
       this.tooltip.append(row);
     });
@@ -259,15 +347,16 @@ class CoverageChart {
 
   onKey(event) {
     let next;
-    const current = this.selected ?? 0;
-    if (event.key === "ArrowLeft") next = this.selected === null ? 0 : current - 1;
-    else if (event.key === "ArrowRight") next = this.selected === null ? 0 : current + 1;
+    const current = this.dailyEvents ? this.activeDay : this.selected;
+    if (event.key === "ArrowLeft") next = current === null ? 0 : current - 1;
+    else if (event.key === "ArrowRight") next = current === null ? 0 : current + 1;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = this.data.days.length - 1;
     else if (event.key === "Escape") next = null;
     else return;
     event.preventDefault();
-    this.select(next);
+    if (this.dailyEvents && next !== null) this.activateDay(next);
+    else this.select(next);
   }
 }
 

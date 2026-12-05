@@ -42,13 +42,23 @@
 {% endmacro %}
 
 {% macro chart_view(chart, chart_id, params, chart_description, link_to=none) %}
-  {% if chart.series %}
+  {% set daily_events = chart.kind == 'daily-events' %}
+  {% if chart.series or chart.has_events %}
     <div class="chart" data-chart aria-describedby="{{ chart_id }}-description">
       <div class="canvas-wrap">
-        <canvas tabindex="0" aria-label="{{ chart_description }} Use arrow keys to move by day."></canvas>
+        <canvas tabindex="0" aria-label="{{ chart_description }} {{ 'Click a day or use the arrow keys to see its events.' if daily_events else 'Use arrow keys to move by day.' }}"></canvas>
         <div class="chart-tooltip" aria-live="polite" hidden></div>
       </div>
-      {% if link_to %}
+      {% if daily_events %}
+        <div class="chart-day" aria-live="polite" hidden>
+          <div class="chart-day-heading">
+            <h2></h2>
+            <span class="availability"></span>
+          </div>
+          <ul class="chart-legend"></ul>
+          <p class="chart-day-empty empty" hidden></p>
+        </div>
+      {% elif link_to %}
         <ul class="chart-legend">
           {% for series in chart.series %}
             <li><span class="swatch series-{{ loop.index0 }}" aria-hidden="true"></span>
@@ -61,7 +71,11 @@
         </ul>
       {% endif %}
       <p class="chart-note" id="{{ chart_id }}-description">
-        Gaps show unavailable data. {{ 'Lighter bars' if chart.kind == 'bar' else 'Hollow markers' }} show a partial day.
+        {% if daily_events %}
+          Select a day to see its events. Gray shading marks partial or unavailable data.
+        {% else %}
+          Gaps show unavailable data. {{ 'Lighter bars' if chart.kind == 'bar' else 'Hollow markers' }} show a partial day.
+        {% endif %}
       </p>
       <details class="chart-data" open>
         <summary>View daily counts</summary>
@@ -69,7 +83,11 @@
           <table>
             <thead>
               <tr><th scope="col">Day</th>
-                {% for series in chart.series %}<th scope="col">{{ series.label }}{{ topic_tags(series.tags) }}</th>{% endfor %}
+                {% if daily_events %}
+                  <th scope="col">Top events and article counts</th>
+                {% else %}
+                  {% for series in chart.series %}<th scope="col">{{ series.label }}{{ topic_tags(series.tags) }}</th>{% endfor %}
+                {% endif %}
               </tr>
             </thead>
             <tbody>
@@ -77,9 +95,21 @@
                 {% set index = loop.index0 %}
                 <tr>
                   <th scope="row">{{ day.day|day_label('year') }} {{ status_badge(day) }}</th>
-                  {% for series in chart.series %}
-                    <td class="numeric">{{ series.points[index] if series.points[index] is not none else '—' }}</td>
-                  {% endfor %}
+                  {% if daily_events %}
+                    <td>
+                      {% if day.events %}
+                        <ol class="chart-event-counts">
+                          {% for event in day.events %}
+                            <li><a href="{{ event.url }}">{{ event.label }}</a> · {{ event.articles|count }}</li>
+                          {% endfor %}
+                        </ol>
+                      {% else %}{{ 'No data' if day.status == 'missing' else 'No matching events' }}{% endif %}
+                    </td>
+                  {% else %}
+                    {% for series in chart.series %}
+                      <td class="numeric">{{ series.points[index] if series.points[index] is not none else '—' }}</td>
+                    {% endfor %}
+                  {% endif %}
                 </tr>
               {% endfor %}
             </tbody>
@@ -88,7 +118,7 @@
       </details>
       <script type="application/json">{{ chart|tojson }}</script>
     </div>
-  {% elif chart.kind == 'bar' %}
+  {% elif daily_events or chart.kind == 'bar' %}
     {% if params.get('category') and not (chart.days|rejectattr('status', 'equalto', 'missing')|list) %}
       <p class="empty">No saved GNews category data is available for this period.</p>
     {% else %}

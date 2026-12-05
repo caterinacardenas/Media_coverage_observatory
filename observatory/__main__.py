@@ -189,9 +189,12 @@ def run(args):
 
         port = bounded_int(args.port, "Port", 1, 65535)
         app = create_app(
-            archive, category_view=args.categories, topic_tags_only=os.getenv("OBS_TOPIC_TAGS_ONLY") == "1",
+            archive,
+            category_view=args.categories,
+            topic_tags_only=os.getenv("OBS_TOPIC_TAGS_ONLY") == "1",
+            daily_event_trends=os.getenv("OBS_CATEGORY_DAILY_EVENTS") == "1",
         )
-        serve(app, host=args.host, port=port, threads=4)
+        serve(app, host=args.host, port=port, url_prefix=os.getenv("OBS_URL_PREFIX", ""), threads=4)
         return 0
 
     if args.command == "demo":

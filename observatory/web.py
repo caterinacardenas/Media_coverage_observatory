@@ -87,7 +87,7 @@ def url_filters(filters):
     return result
 
 
-def create_app(archive, *, category_view=False, topic_tags_only=False):
+def create_app(archive, *, category_view=False, topic_tags_only=False, daily_event_trends=False):
     app = Flask(__name__)
     app.jinja_env.globals["category_view"] = category_view
     app.jinja_env.globals["categories"] = CATEGORIES
@@ -160,7 +160,22 @@ def create_app(archive, *, category_view=False, topic_tags_only=False):
                 )
             if fragment is None:
                 days = reports.coverage_by_day(connection, start, end, category=category)
-                if category_view:
+                if category_view and daily_event_trends:
+                    events_by_day = reports.leading_events_by_day(
+                        connection, version, start, end, outlet, category=category,
+                    )
+                    chart_filters = url_filters(filters)
+                    for chart_day in days:
+                        event_params = chart_filters | {"day": chart_day["day"]}
+                        chart_day["events"] = [
+                            dict(event, url=url_for("event", event_id=event["id"], **event_params))
+                            for event in events_by_day.get(chart_day["day"], ())
+                        ]
+                    context["chart"] = {
+                        "kind": "daily-events", "days": days, "has_events": bool(events_by_day),
+                        "selected_day": day.isoformat() if start <= day <= end else max(events_by_day, default=None),
+                    }
+                elif category_view:
                     series = reports.leading_event_timeline(
                         connection, version, start, end, outlet, category=category,
                     )
