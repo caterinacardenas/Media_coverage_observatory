@@ -206,6 +206,15 @@ Portare il matcher a `0.835` aumentava il richiamo dei topic, ma abbassava la pr
 
 **In produzione dal 6 dicembre 2026.** Prima del passaggio il database è stato copiato con l'API di backup SQLite in `~/.local/share/media-coverage-observatory/backups/near-rule-20261206T180236Z` (`quick_check` superato), insieme al drop-in precedente del worker. La release `main-20261206-near` contiene il commit di `main` che introduce questa voce. Le quattro unità puntano a questa release tramite `99-zzz-live-main.conf`, e il worker usa `OBS_TOPIC_ASSIGNMENT=near`. Le direzioni per proseguire sono in [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md).
 
+**Applicazione retroattiva agli ultimi 5 giorni (6 dicembre 2026, 20:41–20:58).** Su richiesta dell'operatore, `scripts/backfill_near_links.py` ha applicato il collegamento `near` agli eventi del database live con primo articolo dal 1° dicembre 2026 alle 19:41 UTC, così le dashboard mostrano subito le storie riunite.
+- Per ogni evento, in ordine di creazione, l'articolo di apertura è stato confrontato con gli eventi precedenti, usando i loro centroidi attuali e soglia 0,85.
+- Quando il candidato stava in un altro topic, ha deciso la regola `TopicNear` del worker, con veto sugli identificatori in conflitto e precedenze.
+- Risultato: 13.324 eventi esaminati, 1.707 con un candidato, 1.704 topic uniti, 1.719 eventi spostati, tutti con motivo `near_merge`. Eventi e membership non sono cambiati.
+- Prima dell'operazione il database è stato copiato in `~/.local/share/media-coverage-observatory/backups/near-backfill-20261206T190640Z` (`quick_check` superato). La stessa procedura era stata provata su una copia: 1.711 unioni.
+- Il worker è rimasto fermo durante i 17 minuti dell'operazione; un ciclo è stato saltato e gli articoli sono stati recuperati al riavvio.
+- I topic uniti sono stati rimessi in coda per le etichette, che già contava circa 15.800 topic in attesa.
+- Un campione di 25 unioni contiene alcuni errori del tipo atteso, come le formazioni di partite diverse della stessa squadra.
+
 ## Mappa delle cartelle del progetto
 
 Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.
@@ -339,6 +348,7 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `~/.local/share/media-coverage-observatory/backups/pre-dedup-47c4520-t3mzkhg4` | Copia verificata del database prima di introdurre gli alias di deduplicazione. |
 | `~/.local/share/media-coverage-observatory/backups/anchor-rule-20261206T151305Z` | Copia del database e drop-in del worker prima della regola ad ancore. |
 | `~/.local/share/media-coverage-observatory/backups/near-rule-20261206T180236Z` | Copia del database e drop-in del worker prima della regola `near`. |
+| `~/.local/share/media-coverage-observatory/backups/near-backfill-20261206T190640Z` | Copia del database prima dell'applicazione retroattiva della regola `near`. |
 | `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z` | Archivi, diff e stato dei sei worktree rimossi il 6 dicembre. |
 | `~/.local/share/media-coverage-observatory/rollouts` | Archivio locale delle prove di applicazione della configurazione. |
 | `~/.local/share/media-coverage-observatory/rollouts/event-threshold-0879-20261203` | Backup e copie per verificare la soglia evento `0.879`, inclusi test di avvio e confronti parziali. |
