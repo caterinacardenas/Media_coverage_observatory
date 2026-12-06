@@ -4,8 +4,8 @@ Il progetto ha scelto il titolo dell’articolo centrale per eventi e topic, con
 
 ## Protocollo
 
-- Snapshot congelato e riferimento manuale SQLite v13. I 163 articoli annotati direttamente a livello di topic diventano eventi da un solo articolo nel replay. Le altre appartenenze provengono dal riferimento manuale. [Riferimento](MANUAL_CLUSTERING.md)
-- Snowflake · A è la configurazione raccomandata dal benchmark del clustering. Le soglie evento e topic sono 0,88 e 0,80. Le etichette riusano gli embedding Snowflake degli articoli da 384 dimensioni, con istruzione vuota. I tag usano lo stesso modello e la stessa istruzione. [Benchmark](BENCHMARK_CLUSTERING.md)
+- Snapshot congelato e riferimento manuale SQLite v13. I 163 articoli annotati direttamente a livello di topic diventano eventi da un solo articolo nel replay. Le altre appartenenze provengono dal riferimento manuale. [Riferimento](01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md)
+- Snowflake · A è la configurazione raccomandata dal benchmark del clustering. Le soglie evento e topic sono 0,88 e 0,80. Le etichette riusano gli embedding Snowflake degli articoli da 384 dimensioni, con istruzione vuota. I tag usano lo stesso modello e la stessa istruzione. [Benchmark](02_ARTICLE_EVENT_TOPIC_CLUSTERING_BENCHMARK_V13.md)
 - I 24 tentativi di calibrazione usano i 4.562 articoli del 4–17 novembre 2026 in Europe/Rome. Il replay di verifica usa gli stessi parametri sui 3.691 articoli del 18–19 novembre e conserva la storia precedente per i gruppi già attivi.
 - I pesi per vicinanza, copertura e specificità sono 0,40, 0,30 e 0,30. La selezione parte dai primi 15 candidati e mira a 3 tag con MMR λ = 0,70 e soglia di punteggio 0,20. I topic piccoli possono ottenere tag se hanno almeno due candidati utili. Il margine di sostituzione è 0,03 per il titolo e 15% per l’insieme dei tag.
 - Nel replay predetto si usano le assegnazioni della configurazione A prodotte dai due passaggi del benchmark. A ogni ciclo il calcolo delle etichette vede soltanto gli articoli arrivati entro quel ciclo. La verifica misura così la stabilità delle etichette a gruppi bloccati.

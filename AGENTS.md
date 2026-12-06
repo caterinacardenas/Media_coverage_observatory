@@ -21,4 +21,4 @@
 
 ## Riferimento manuale per il benchmark degli embedding
 
-- Per riprendere l'annotazione manuale dello snapshot, segui [quality/MANUAL_CLUSTERING.md](quality/MANUAL_CLUSTERING.md).
+- Per riprendere l'annotazione manuale dello snapshot, segui [quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md).

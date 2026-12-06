@@ -237,7 +237,7 @@ def create_report(directory, verification, notes):
         "Con `BENCH_SNAPSHOT`, `BENCH_GOLD` e `BENCH_OUT` impostate, cache complete e selezioni congelate", "",
         "```bash",
         ".venv-experiments/bin/python scripts/benchmark_clustering.py verify --bootstrap 1000",
-        ".venv-experiments/bin/python scripts/benchmark_clustering.py report --markdown quality/BENCHMARK_CLUSTERING.md \\",
+        ".venv-experiments/bin/python scripts/benchmark_clustering.py report --markdown quality/02_ARTICLE_EVENT_TOPIC_CLUSTERING_BENCHMARK_V13.md \\",
         '  --plot "$BENCH_OUT/precision-recall.png"',
         "```", "",
         "Il file runtime `verification.json` contiene gli intervalli per tutte le metriche di partizione, "

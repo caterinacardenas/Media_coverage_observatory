@@ -165,7 +165,7 @@ Con `BENCH_SNAPSHOT`, `BENCH_GOLD` e `BENCH_OUT` impostate, cache complete e sel
 
 ```bash
 .venv-experiments/bin/python scripts/benchmark_clustering.py verify --bootstrap 1000
-.venv-experiments/bin/python scripts/benchmark_clustering.py report --markdown quality/BENCHMARK_CLUSTERING.md \
+.venv-experiments/bin/python scripts/benchmark_clustering.py report --markdown quality/02_ARTICLE_EVENT_TOPIC_CLUSTERING_BENCHMARK_V13.md \
   --plot "$BENCH_OUT/precision-recall.png"
 ```
 
@@ -207,3 +207,11 @@ Ogni cella riporta P / R su scala da 0 a 1.
 Per stimare quante assegnazioni sono coinvolte in un errore, queste metriche danno lo stesso peso a ogni unità. In un evento di 10 articoli diviso in 9 + 1, il richiamo per assegnazione è 9/10 (0,90). Il richiamo pairwise è 36/45 (0,80), perché l’unico articolo isolato interrompe 9 coppie.
 
 Un gruppo di n unità genera n(n - 1)/2 coppie, quindi i gruppi grandi pesano di più nel risultato pairwise. Il pairwise resta utile per misurare le relazioni perse o aggiunte. Le tabelle pairwise precedenti usano il campione di partizione completo.
+
+## Decisione per il prototipo
+
+**Articoli → eventi.** Si adotta `snowflake-arctic-embed:33m` con l’algoritmo incrementale A (`centroid-anchor-and-title-2`). Si fissano la soglia di similarità a **0,88**, l’override semantico per le parafrasi a **0,95** e il requisito lessicale a **1 termine informativo del titolo**. La finestra di attività è di 96 ore e la durata massima di un evento è di 14 giorni.
+
+**Motivazione.** Nel replay Snowflake · A, i frammenti più grandi degli eventi annotati con più articoli raccolgono 880 articoli su 1.107 (79,5%). Sul campione completo la precisione pairwise è dell’84,1% e il richiamo del 48,8%. La scelta privilegia la separazione di fatti distinti, come previsto dalla definizione del prodotto.
+
+**Eventi → topic.** I parametri di questo livello restano aperti a una nuova calibrazione. Nel replay Snowflake · A, i frammenti più grandi dei topic annotati con più eventi raccolgono 210 eventi su 401 (52,4%). Il richiamo pairwise è del 7,3%. La baseline provvisoria in produzione usa una soglia di 0,76, un override di 0,90, 1 termine condiviso e una finestra di 28 giorni. La prossima verifica misurerà quanta copertura resta riunita nei principali topic della dashboard su una nuova settimana annotata.
