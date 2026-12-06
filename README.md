@@ -2,6 +2,8 @@
 
 Progetto del corso Web and Data Science del Politecnico di Milano. Il sito mostra quanti articoli e quante testate del corpus osservato hanno coperto un evento o un topic. L'interfaccia è in inglese e le date del sito seguono `Europe/Rome`. [Definizione del prodotto](PRODUCT_DEFINITION.md)
 
+Il [registro degli esperimenti](REGISTRO_ESPERIMENTI.md) raccoglie i risultati, i riferimenti ai commit e la mappa delle cartelle di lavoro.
+
 ## Da fare
 
 - [ ] **Qualità del clustering.** Confrontare Snowflake con modelli alternativi usando il riferimento annotato e valutare un cambio se riduce gli errori. [Riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md)
