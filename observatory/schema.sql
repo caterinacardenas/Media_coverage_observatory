@@ -161,3 +161,19 @@ CREATE TABLE IF NOT EXISTS story_topic_watches (
     PRIMARY KEY (event_id, prior_event_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS story_watches_by_prior ON story_topic_watches(prior_event_id);
+
+-- Nomi propri per gli agganci evento→topic tramite ancore (OBS_TOPIC_ASSIGNMENT=anchor).
+CREATE TABLE IF NOT EXISTS story_name_counts (
+    word TEXT PRIMARY KEY,
+    capitalized INTEGER NOT NULL,
+    total INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS story_anchor_articles (
+    article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS story_article_anchors (
+    article_id INTEGER NOT NULL REFERENCES story_anchor_articles(article_id) ON DELETE CASCADE,
+    anchor TEXT NOT NULL,
+    PRIMARY KEY (article_id, anchor)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS story_anchors_by_name ON story_article_anchors(anchor, article_id);

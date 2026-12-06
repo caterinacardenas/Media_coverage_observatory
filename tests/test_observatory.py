@@ -488,6 +488,47 @@ class ArchiveTests(unittest.TestCase):
             ).fetchone()[0], "shared_identifier")
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def anchor_story(self, follow_up, vector):
+        primer = " ".join(["Officials said Leny Yoro and Manchester United spoke."] * 3)
+        opening = "Leny Yoro sent off as Manchester United lose at Anfield"
+        start = Window.for_day(DAY).start
+        items = [
+            payload("primer", "Club notes", published_at=start + timedelta(hours=1)),
+            payload("opening", opening, published_at=start + timedelta(hours=2)),
+            payload("follow", follow_up, outlet="two", published_at=start + timedelta(hours=3)),
+        ]
+        items[0]["description"] = primer
+        self.embedder.vectors = {f"Club notes\n{primer}": [0, 0, 1], opening: [1, 0, 0], follow_up: vector}
+        worker = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="anchor")
+        self.stage(items)
+        self.assertEqual(worker.process(), 3)
+        with self.archive.transaction() as connection:
+            return connection.execute("""
+                SELECT d.reason, d.evidence, e.topic_id, (SELECT topic_id FROM events WHERE id = 2) AS opening
+                FROM story_topic_decisions d JOIN events e ON e.id = d.event_id WHERE e.id = 3
+            """).fetchone()
+
+    def test_anchor_topic_links_a_close_follow_up_sharing_two_rare_names(self):
+        row = self.anchor_story("Manchester United to appeal Leny Yoro red card", [0.82, 0.572, 0])
+        self.assertEqual(row["reason"], "shared_anchor")
+        self.assertEqual(row["topic_id"], row["opening"])
+        record = next(r for r in json.loads(row["evidence"]) if r["outcome"] == "anchor_supported")
+        self.assertEqual(record["anchor"]["anchors"], ["leny yoro", "manchester united"])
+        self.assertIn("anchor", record["via"])
+
+    def test_anchor_topic_needs_semantic_closeness(self):
+        row = self.anchor_story("Manchester United to appeal Leny Yoro red card", [0.6, 0.8, 0])
+        self.assertNotEqual(row["topic_id"], row["opening"])
+        self.assertNotEqual(row["reason"], "shared_anchor")
+
+    def test_anchor_topic_needs_two_shared_names(self):
+        row = self.anchor_story("Manchester United confirm January transfer budget", [0.82, 0.572, 0])
+        self.assertNotEqual(row["topic_id"], row["opening"])
+
+    def test_anchor_mode_rejects_unknown_rule_names(self):
+        with self.assertRaises(ValueError):
+            ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="anchors")
+
     def test_evidence_topic_review_expires(self):
         opening = "Ghana’s 2027 budget expands education funding"
         developing = "Ghana announces a prison allocation"

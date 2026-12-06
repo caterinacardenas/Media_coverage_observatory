@@ -16,6 +16,7 @@ from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
 
 BATCH_SIZE = 64
 MAX_INCREMENTAL_ID_SPAN = 4096
+STORY_RULES = ("evidence", "anchor")
 ALGORITHM_REVISION = "topic-first-event-centroid-3"
 LEGACY_ALGORITHM_REVISION = "centroid-anchor-and-title-2"
 VERSION_MISMATCH = "Clustering settings changed. Run recluster to build and activate the new version."
@@ -223,7 +224,7 @@ class Candidates:
             row["id"]: Cluster.from_row(row, is_event=True)
             for row in self._recent("SELECT candidate.* FROM events candidate", window, worker.event_gap)
         }
-        self.topics = {} if worker.topic_assignment == "evidence" else {
+        self.topics = {} if worker.topic_assignment in STORY_RULES else {
             row["id"]: Cluster.from_topic_row(row)
             for row in self._recent(TOPICS_WITH_OPENING_EVENT, window, worker.topic_gap)
         }
@@ -232,6 +233,10 @@ class Candidates:
             from .topic_assignment import TopicEvidence
 
             self.evidence = TopicEvidence(connection, worker.version, worker.topic_gap)
+        elif worker.topic_assignment == "anchor":
+            from .topic_assignment import TopicAnchors
+
+            self.evidence = TopicAnchors(connection, worker.version, worker.topic_gap, worker.name_lexicon)
 
     def _recent(self, select, window, gap):
         # Un indice su versione, lingua e ultima attività limita i candidati ai
@@ -340,13 +345,14 @@ class Candidates:
 class ClusterWorker:
     def __init__(self, archive: Archive, settings: ClusteringSettings, embedder, *, labels=None,
                  topic_assignment="legacy"):
-        if topic_assignment not in {"legacy", "evidence"}:
-            raise ValueError("Set OBS_TOPIC_ASSIGNMENT to legacy or evidence")
+        if topic_assignment not in {"legacy", *STORY_RULES}:
+            raise ValueError("Set OBS_TOPIC_ASSIGNMENT to legacy, evidence or anchor")
         self.archive = archive
         self.settings = settings
         self.embedder = embedder
         self.labels = labels
         self.topic_assignment = topic_assignment
+        self.name_lexicon = None
         self.event_gap = timedelta(hours=settings.event_gap_hours)
         self.event_span = timedelta(days=settings.event_span_days)
         self.topic_gap = timedelta(days=settings.topic_gap_days)
@@ -402,7 +408,7 @@ class ClusterWorker:
         return active
 
     def process(self, *, rebuild=False):
-        if rebuild and self.topic_assignment == "evidence":
+        if rebuild and self.topic_assignment in STORY_RULES:
             raise ValueError("Evidence topic assignment is available for incremental clustering")
         with self.archive.transaction(write=True) as connection:
             if rebuild:
@@ -419,10 +425,15 @@ class ClusterWorker:
             )
             if not rebuild:
                 set_default(connection, "active_clustering", self.version)
-            if self.topic_assignment == "evidence":
-                from .topic_assignment import index_history
+            if self.topic_assignment in STORY_RULES:
+                from .topic_assignment import index_anchor_history, index_history, load_lexicon
 
                 index_history(connection, self.version)
+                if self.topic_assignment == "anchor":
+                    # Ricarichiamo le statistiche a ogni ciclo: una transazione
+                    # annullata non lascia conteggi solo in memoria.
+                    self.name_lexicon = load_lexicon(connection)
+                    index_anchor_history(connection, self.version, self.name_lexicon)
                 connection.execute(
                     "DELETE FROM story_topic_reviews WHERE expires_at < ?", (utc_text(utc_now()),),
                 )

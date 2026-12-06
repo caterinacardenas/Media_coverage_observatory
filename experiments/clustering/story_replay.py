@@ -13,7 +13,7 @@ from observatory.story_evidence import conflicts, links
 from .replay import ClusterIndex
 from bisect import bisect_left
 
-from .story_anchors import AnchorIndex, distinct, episode_conflict
+from .story_anchors import AnchorIndex, distinct, episode_conflict, specific
 
 
 @dataclass
@@ -464,7 +464,7 @@ class AnchorTopics(EvidenceTopics):
             shared = distinct(mine & self.anchor_sets.get(member, set()))
             if len(shared) < self.anchor_min:
                 continue
-            if self.anchor_specific and not any(" " in a or any(c.isdigit() for c in a) for a in shared):
+            if self.anchor_specific and not any(specific(a) for a in shared):
                 continue
             prior = recent.events[recent.positions[member]]
             if self.anchor_episodes and episode_conflict(
