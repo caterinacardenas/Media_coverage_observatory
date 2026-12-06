@@ -189,9 +189,13 @@ def _best_match(
     if not eligible:
         return None, 1.0
 
+    centroid_scores = np.einsum("ij,j->i", np.stack([cluster.centroid for cluster in eligible]), vector)
+    return _rank_matches(eligible, centroid_scores, vector, threshold, title, min_shared_terms, semantic_override)
+
+
+def _rank_matches(eligible, centroid_scores, vector, threshold, title, min_shared_terms, semantic_override):
     # Richiediamo vicinanza anche al primo membro. La sola media può cambiare
     # gradualmente e finire per unire due avvenimenti diversi.
-    centroid_scores = np.einsum("ij,j->i", np.stack([cluster.centroid for cluster in eligible]), vector)
     incoming_terms = title_terms(title) if min_shared_terms else set()
     best, best_score = None, threshold
     for index in np.flatnonzero(centroid_scores >= threshold):

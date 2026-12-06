@@ -11,6 +11,7 @@ from .topic_concepts import UNRESOLVED_TOPIC_TAG
 EVENTS_PER_PAGE = 10
 ARTICLES_PER_PAGE = 30
 TOPICS_PER_PAGE = 10
+PRIMARY_TOPIC_WINDOW_DAYS = 7
 
 
 def _label_expression(connection, alias):

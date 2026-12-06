@@ -63,7 +63,7 @@ def selection(summary, outlets, default_day=None, first=None, *, category_view=F
         anchor = min(today, date.fromisoformat(summary["demo_day"]))
     day = date_filter("day", anchor, today)
     end = date_filter("end", anchor, today)
-    start_default = end - timedelta(days=6)
+    start_default = end - timedelta(days=reports.PRIMARY_TOPIC_WINDOW_DAYS - 1)
     if first and first <= end:
         start_default = max(start_default, first)
     start = date_filter("start", start_default, today)
