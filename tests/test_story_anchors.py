@@ -4,7 +4,9 @@ import unittest
 
 import numpy as np
 
-from experiments.clustering.story_anchors import AnchorIndex, NameLexicon, distinct
+from experiments.clustering.story_anchors import (
+    AnchorIndex, NameLexicon, distinct, episode_conflict, episode_facts,
+)
 from experiments.clustering.story_benchmark import run_replay
 from experiments.clustering.story_input import Reference
 from observatory.clustering import ClusteringSettings
@@ -103,6 +105,46 @@ class AnchorRuleTests(unittest.TestCase):
             {1: 1, 2: 2, 3: 3}, {1: 9, 2: 1, 3: 1}, angles={1: 180, 3: 30}, anchor_df=0,
         )
         self.assertEqual(decision(audit, "evidence_anchor", 3)["status"], "pending")
+
+
+TEAMS = "Boston Celtics, Golden State Warriors, Sacramento Kings"
+
+
+class EpisodeTests(unittest.TestCase):
+    def setUp(self):
+        self.lexicon = NameLexicon()
+        self.lexicon.observe(article(1, 0, "x", description=" ".join(f"Then {TEAMS} played." for _ in range(3))))
+
+    def facts(self, title, description=""):
+        return episode_facts(self.lexicon, article(2, 0, title, description=description))
+
+    def test_different_opponent_for_a_shared_team_conflicts(self):
+        first = self.facts("Boston Celtics beat Golden State Warriors")
+        second = self.facts("Boston Celtics edge Sacramento Kings in overtime")
+        self.assertEqual(episode_conflict(first, second), "different_opponent")
+
+    def test_partial_team_names_describe_the_same_matchup(self):
+        first = self.facts("Boston Celtics beat Golden State Warriors")
+        second = self.facts("Celtics vs Warriors: what we learned")
+        self.assertIsNone(episode_conflict(first, second))
+
+    def test_scores_must_agree_in_either_order(self):
+        self.assertIsNone(episode_conflict(self.facts("Celtics 110-102 Warriors"), self.facts("Warriors lose 102-110")))
+        self.assertEqual(episode_conflict(self.facts("Celtics win 110-102"), self.facts("Celtics win 99-90")),
+                         "different_score")
+
+    def test_seasons_times_and_compounds_are_not_scores(self):
+        self.assertEqual(self.facts("2026-27 preview at 7-30pm after a 41-point night")[1], frozenset())
+
+
+class ProportionalLimitTests(unittest.TestCase):
+    def test_share_scales_the_rarity_limit_with_recent_events(self):
+        from experiments.clustering.story_replay import AnchorTopics
+        from observatory.clustering import ClusteringSettings
+        rule = AnchorTopics(ClusteringSettings(), 2, anchor_share=0.01)
+        rule.event_times = [(START + timedelta(days=d)).timestamp() for d in range(0, 40) for _ in range(10)]
+        self.assertEqual(rule._limit(START + timedelta(days=39)), 2)
+        self.assertEqual(AnchorTopics(ClusteringSettings(), 2, anchor_df=7)._limit(START), 7)
 
 
 if __name__ == "__main__":

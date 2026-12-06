@@ -11,7 +11,9 @@ from observatory.clustering import Cluster, _best_match
 from observatory.models import parse_timestamp, utc_text
 from observatory.story_evidence import conflicts, links
 from .replay import ClusterIndex
-from .story_anchors import AnchorIndex, distinct
+from bisect import bisect_left
+
+from .story_anchors import AnchorIndex, distinct, episode_conflict
 
 
 @dataclass
@@ -23,6 +25,8 @@ class Development:
     evidence: dict = field(default_factory=dict)
     articles: list = field(default_factory=list)
     anchors: Counter = field(default_factory=Counter)
+    matchups: set = field(default_factory=set)
+    scores: set = field(default_factory=set)
 
     @property
     def publication_time(self):
@@ -398,12 +402,14 @@ class AnchorTopics(EvidenceTopics):
     """
 
     def __init__(self, settings, dimensions, *, anchor_min=2, anchor_df=25, anchor_cos=0.75,
-                 anchor_days=7, anchor_specific=True, **options):
+                 anchor_days=7, anchor_specific=True, anchor_share=None, anchor_episodes=False, **options):
         super().__init__(settings, dimensions, **options)
         self.name = "evidence_anchor"
         self.anchor_min, self.anchor_df, self.anchor_cos = anchor_min, anchor_df, anchor_cos
         self.anchor_window = timedelta(days=anchor_days)
         self.anchor_specific = anchor_specific
+        self.anchor_share, self.anchor_episodes = anchor_share, anchor_episodes
+        self.event_times = []
         self.anchor_index = AnchorIndex()
         self.anchor_sets = {}
 
@@ -412,10 +418,20 @@ class AnchorTopics(EvidenceTopics):
         floor = max(1, 0.3 * len(event.articles))
         return {anchor for anchor, count in event.anchors.items() if count >= floor}
 
+    def _limit(self, now):
+        if self.anchor_share is None:
+            return self.anchor_df
+        # Rarity relative to how many events the sample produced in the topic window.
+        recent = len(self.event_times) - bisect_left(self.event_times, (now - self.gap).timestamp())
+        return max(1, int(self.anchor_share * recent))
+
     def _rare(self, anchors, now):
-        return {a for a in anchors if self.anchor_index.frequency(a, now, self.gap) <= self.anchor_df}
+        limit = self._limit(now)
+        return {a for a in anchors if self.anchor_index.frequency(a, now, self.gap) <= limit}
 
     def _observe_anchors(self, event, now):
+        if event.id not in self.anchor_sets:
+            self.event_times.append(now.timestamp())
         current = self._event_anchors(event)
         new = current - self.anchor_sets.get(event.id, set())
         self.anchor_sets[event.id] = current
@@ -449,6 +465,11 @@ class AnchorTopics(EvidenceTopics):
             if len(shared) < self.anchor_min:
                 continue
             if self.anchor_specific and not any(" " in a or any(c.isdigit() for c in a) for a in shared):
+                continue
+            prior = recent.events[recent.positions[member]]
+            if self.anchor_episodes and episode_conflict(
+                (event.matchups, event.scores), (prior.matchups, prior.scores),
+            ):
                 continue
             score = len(shared) + similarity
             if best is None or score > best["score"]:

@@ -41,6 +41,8 @@ def main():
     parser.add_argument("--anchor-cos", type=float, default=0.75, help="Least cosine to a topic event")
     parser.add_argument("--anchor-days", type=int, default=7, help="Most days since the topic's last article")
     parser.add_argument("--anchor-any", action="store_true", help="Also accept links made only of one-word names")
+    parser.add_argument("--anchor-share", type=float, help="Rarity limit as a share of recent events, replacing --anchor-df")
+    parser.add_argument("--anchor-episodes", action="store_true", help="Block links between different matchups or scores")
     args = parser.parse_args()
     if args.review_hours < 1 or args.neighbors < 1 or not 0 <= args.similarity <= 1:
         parser.error("Use positive review hours and neighbor count and similarity between 0 and 1.")
@@ -90,7 +92,8 @@ def main():
             options={
                 "review_hours": args.review_hours, "neighbors": args.neighbors, "similarity": args.similarity,
                 **({"anchor_min": args.anchor_min, "anchor_df": args.anchor_df, "anchor_cos": args.anchor_cos,
-                    "anchor_days": args.anchor_days, "anchor_specific": not args.anchor_any} if args.rule == "anchor" else {}),
+                    "anchor_days": args.anchor_days, "anchor_specific": not args.anchor_any,
+                    "anchor_share": args.anchor_share, "anchor_episodes": args.anchor_episodes} if args.rule == "anchor" else {}),
             },
             live_label=args.live_label, title_seed=args.title_seed, progress=progress,
             retrieval_audit=retrieval_audit if retrieval_files else None,

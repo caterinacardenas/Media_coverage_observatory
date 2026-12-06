@@ -87,3 +87,32 @@ OPENBLAS_NUM_THREADS=1 OBS_EMBEDDING_MODEL=snowflake-arctic-embed:33m OBS_EMBEDD
 ```
 
 Qui `D=var/datasets/topics-validation-2026-11-22--26`. Con `--rule both`, il replay della regola stretta riproduce esattamente i valori di riferimento della tabella.
+
+## Seconda prova: soglia proporzionale e conflitto di episodio
+
+Tutte le prove usano coseno ≥ 0,80 ed eventi previsti.
+
+- **Soglia proporzionale (`--anchor-share`).** Il nome deve comparire in al massimo una quota degli eventi creati nella finestra di 28 giorni, invece che in un numero fisso di eventi.
+- **Conflitto di episodio (`--anchor-episodes`).** Blocca un aggancio tramite ancore quando i due eventi riportano punteggi diversi, oppure partite con una squadra in comune ma avversari diversi. Nomi parziali della stessa squadra, come "Warriors" e "Golden State Warriors", non generano conflitto.
+
+| Regola | v364 mancanti | v364 estranei | v364 errore articoli / testate | v364 P/R eventi | v13 mancanti | v13 estranei | v13 P articoli |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Evidenza stretta | 572 | 1 | 589 / 362 | 35,25 / 8,25 | 377 | 2 | 96,69 |
+| df ≤ 10 | 492 | 11 | 504 / 322 | 43,77 / 14,45 | 354 | 9 | 90,71 |
+| quota 0,08% | 514 | 9 | 521 / 329 | 42,34 / 13,08 | 377 | 2 | 96,15 |
+| quota 0,15% | 475 | 26 | 488 / 311 | 41,80 / 16,79 | 373 | 2 | 95,93 |
+| quota 0,15% + episodi | 475 | 26 | 488 / 311 | 41,86 / 16,78 | 373 | 2 | 95,93 |
+| df ≤ 25 + episodi | 364 | 65 | 441 / 295 | 44,10 / 25,68 | 311 | 16 | 85,41 |
+
+- **Effetto della quota.** La soglia proporzionale mantiene la precisione su v13, ma lì quasi non aggiunge agganci. Il campione è piccolo, quindi il tetto scende a pochi eventi. Su v364 si colloca fra df ≤ 10 e df ≤ 20.
+- **Effetto del conflitto di episodio.** Non cambia i risultati in modo misurabile. Le fusioni errate quasi mai mettono a confronto due titoli che riportano entrambi una partita o un punteggio.
+  - Le esecuzioni con df ≤ 10 e df ≤ 25 sono partite prima della correzione sui nomi parziali delle squadre. Quella con quota 0,15% usa il codice corretto e dà gli stessi numeri.
+
+## Due cause emerse dall'analisi della pagina Manchester United (df ≤ 25)
+
+1. **Partenza a freddo.**
+   - La storia del replay v364 inizia il 18 novembre, quindi l'indice delle frequenze è vuoto nei primi giorni. Anche nomi comuni, come "manchester united" e "liverpool", risultano rari e producono agganci.
+   - Nel worker live l'indice coprirebbe già 28 giorni. Il replay è perciò pessimista sulla contaminazione dovuta ai nomi frequenti, ma va verificato.
+2. **Catene di persone ricorrenti.**
+   - Allenatori e giocatori collegano sviluppi diversi della stessa squadra: Florian Wirtz e Andoni Iraola uniscono analisi su Liverpool e la partita con il Club Brugge.
+   - Il conflitto di episodio non interviene perché di solito solo un lato riporta la partita.
