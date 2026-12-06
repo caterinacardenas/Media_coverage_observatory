@@ -12,6 +12,9 @@ I percorsi sotto `var/` e nelle directory operative identificano materiali local
 - [Esperimento di assegnazione evento–topic v13](quality/04_EVENT_TO_TOPIC_RULE_EXPERIMENT_V13.md)
 - [Validazione dell’assegnazione evento–topic v0364](quality/05_EVENT_TO_TOPIC_RULE_VALIDATION_V0364.md)
 - [Esperimento sulle ancore nominali v0364](quality/06_EVENT_TO_TOPIC_NAME_ANCHOR_EXPERIMENT_V0364.md)
+- [Replay delle storie (prototipo)](quality/STORY_REPLAY.md)
+- [Recupero dei candidati per le storie](quality/STORY_RETRIEVAL.md)
+- [Verifica testuale dei collegamenti fra storie](quality/STORY_VERIFICATION.md)
 
 ## 18 novembre 2026 · Pilot di qualità del clustering
 
@@ -38,6 +41,8 @@ Alle 11:17 `e035bb3` ha introdotto i collegamenti tra frammenti dello stesso fat
 Nel replay su 26.193 articoli e riferimento v0364, la variante strutturata ha aggiunto 10 coppie corrette e zero errori rispetto alla base. Sul campione riservato ha aggiunto 2 coppie corrette e zero errori. Il beneficio osservato è limitato. Sono passati 61 test automatici, inclusi i 7 mirati. I risultati si trovano in `var/experiments/event-reconciliation-full.json` e `event-reconciliation-held-out.json`, con calibrazioni, casi specifici e SQLite di anteprima nello stesso livello.
 
 **Conservato dopo conferma il 4 dicembre 2026.** Il worktree e i replay restano disponibili come esperimento di ricerca. I commit `e035bb3` e `424d105` sono fuori da `main`.
+
+**Archiviato il 6 dicembre 2026.** Il worktree è stato rimosso dopo averne salvato archivio, diff e stato in `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z`. I replay `event-reconciliation-*` restano in `var/experiments`.
 
 ## 2 dicembre 2026 · Prima dashboard per categorie GNews
 
@@ -133,6 +138,8 @@ I risultati completi sono in `var/experiments/story-benchmark-v13` e `story-benc
 
 **Conservato su indicazione dell’operatore.** `story-prototype` resta disponibile come worktree insieme ai suoi replay. La prima implementazione del collegamento basato su evidenze può essere ripresa da questa directory.
 
+**Archiviato il 6 dicembre 2026.** Il replay è stato portato su `main`. Il worktree è stato rimosso dopo averne salvato archivio, diff e stato in `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z`. Il resoconto è ora in [quality/STORY_REPLAY.md](quality/STORY_REPLAY.md).
+
 ## 4 dicembre 2026 · Recupero dei candidati per le storie
 
 `story-retrieval` è stato aperto alle 16:50 dal commit `47c4520`. Il primo prototipo proponeva fino a dieci eventi simili, oltre ai topic trovati tramite riferimenti esatti. Questo replay guarda anche gli eventi fino al cinquantesimo posto e aggiunge candidati da un massimo di dieci topic distinti. I criteri per confermare un collegamento e la finestra di revisione di 48 ore sono gli stessi in entrambe le varianti.
@@ -145,6 +152,8 @@ Una ricostruzione temporanea ha riprodotto tutti i 79 file sorgente. Sono passat
 
 **Conservato su indicazione dell’operatore il 5 dicembre 2026.** Il worktree e i replay restano disponibili per il lavoro in un’altra sessione.
 
+**Archiviato il 6 dicembre 2026.** Il worktree è stato rimosso dopo averne salvato archivio, diff e stato in `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z`. I replay restano in `var/experiments` e il resoconto è in [quality/STORY_RETRIEVAL.md](quality/STORY_RETRIEVAL.md).
+
 ## 4 e 5 dicembre 2026 · Verifica testuale dei collegamenti fra storie
 
 `story-verifier` è stato aperto il 4 dicembre alle 22:15 dal commit `703c2ad`. Nel replay, quando i riferimenti esatti non bastano e i candidati sono compatibili, un modello locale propone se due sviluppi appartengono alla stessa storia. Per approvare un collegamento deve indicare un episodio e citare un passaggio per ciascuno dei due articoli.
@@ -153,7 +162,9 @@ Sul benchmark v0364 con eventi generati dal matcher, nelle dieci pagine confront
 
 Il modello `qwen3:0.6b` ha risposto `same_story` in tutte le 3.021 chiamate dei due replay. La verifica delle citazioni ha accettato 492 confronti. In alcuni casi sono passate citazioni che identificavano un torneo o un programma comune, ma riguardavano episodi distinti. Il rapporto propone di mantenere la regola basata sui riferimenti espliciti come impostazione predefinita.
 
-I risultati completi sono in `var/experiments/story-verifier-v13` e `story-verifier-v364`, con `scores.json`, `summary.json` e il log delle decisioni. Il resoconto in `quality/STORY_VERIFICATION.md` riporta 84 test passati. **Stato.** Worktree aperto per la ricerca, con il codice e i risultati disponibili per le altre sessioni.
+I risultati completi sono in `var/experiments/story-verifier-v13` e `story-verifier-v364`, con `scores.json`, `summary.json` e il log delle decisioni. Il resoconto in [quality/STORY_VERIFICATION.md](quality/STORY_VERIFICATION.md) riporta 84 test passati.
+
+**Archiviato il 6 dicembre 2026.** Il verificatore non è stato portato su `main`. Il worktree è stato rimosso dopo averne salvato archivio, diff e stato in `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z`. Il codice del verificatore si recupera da `story-verifier.tar.gz`.
 
 **Stato della revisione al 5 dicembre 2026.** Esaminati i cinque worktree collegati ancora presenti. Il sesto checkout registrato è quello principale di `main`.
 
@@ -171,15 +182,27 @@ Sono passati 73 test automatici, le verifiche delle viste in Firefox e le prove 
 
 Il porting del replay delle storie è entrato in `main` con `d933abc`. I replay successivi hanno misurato l’uso di nomi rari condivisi per recuperare eventi mancanti e hanno provato una soglia proporzionale e il controllo dei conflitti di episodio. Il commit `3dd9b00` ha poi aggiunto la modalità ad ancore al worker. Le metriche dei replay e le impostazioni sono nel rapporto. [Esperimento sulle ancore nominali](quality/06_EVENT_TO_TOPIC_NAME_ANCHOR_EXPERIMENT_V0364.md)
 
+Tra le varianti è stata scelta la soglia assoluta df ≤ 10 con coseno ≥ 0,80. Su v364 riduce gli articoli mancanti da 572 a 492 e porta gli estranei confermati da 1 a 11. La variante df ≤ 25 recupera di più (364 mancanti), ma con 65 estranei. Riscaldare l’indice delle frequenze nel replay è stato escluso su indicazione dell’operatore.
+
+**In produzione dal 6 dicembre 2026.** Prima del deploy il database è stato copiato con l’API di backup SQLite in `~/.local/share/media-coverage-observatory/backups/anchor-rule-20261206T151305Z`, insieme al drop-in precedente `99-story-evidence.conf`. Il drop-in `99-zz-anchor-rule.conf` ha portato il worker sulla release `3dd9b00…-anchor-rule` con `OBS_TOPIC_ASSIGNMENT=anchor`. Al primo ciclo il worker ha costruito il lessico dei nomi dalle descrizioni archiviate e indicizzato le ancore degli eventi delle ultime quattro settimane. I cicli successivi hanno mantenuto la durata precedente, circa 392 secondi per 72 articoli. I primi collegamenti `shared_anchor` live, tra cui Derek McInnes/Ibrox e Dhurandhar, vanno controllati a campione: il primo sembra un falso positivo.
+
+Per il rollback si rimuove il drop-in della regola ad ancore e si riavvia il worker con `systemctl --user daemon-reload` e `restart`. Le assegnazioni già fatte non vengono ricalcolate.
+
+## 6 dicembre 2026 · Pulizia dei worktree e allineamento del live a main
+
+Sono stati rimossi sei worktree superati: `event-reconciliation-worktree`, `story-evidence-live`, `story-five-day-code`, `story-prototype`, `story-retrieval` e `story-verifier`. Prima della rimozione, per ciascuno sono stati salvati in `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z` un archivio `tar.gz` completo, il diff rispetto al proprio commit e lo stato Git. I tre rapporti `STORY_*.md` sono stati recuperati in `quality/`. Su indicazione dell’operatore resta il solo worktree `coverage-and-markets`.
+
+Le quattro unità systemd puntano allo snapshot del commit di `main` che introduce questa voce. Lo snapshot è in `releases/main-20261206`, che registra il commit in `RELEASE_COMMIT`, con il drop-in `99-zzz-live-main.conf`. Il worker mantiene `OBS_TOPIC_ASSIGNMENT=anchor`. Codice live e `main` coincidono di nuovo.
+
 ## Mappa delle cartelle del progetto
 
-Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release documenta il rilascio del 5 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.
+Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.
 
 ### Checkout e struttura comune
 
 | Percorso | Funzione |
 | --- | --- |
-| `.` | Checkout principale di `main`, sorgente della release comune del 5 dicembre. I worktree sotto `var/experiments` condividono il suo `.git`. |
+| `.` | Checkout principale di `main`, sorgente della release comune del 6 dicembre. L’unico worktree collegato rimasto è `coverage-and-markets`. |
 | `.git` | Oggetti, riferimenti, cronologia e registrazione dei worktree. |
 | `.freebuff` | Identificatore locale del progetto per Freebuff. |
 | `.venv` | Ambiente Python del progetto. |
@@ -198,7 +221,7 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | Nome della cartella | Funzione |
 | --- | --- |
 | `__pycache__` | Cache Python generata dagli script nella cartella degli esperimenti. |
-| `event-reconciliation-worktree` | Worktree con due commit locali che collegano frammenti dello stesso evento. I replay e l’archivio di anteprima sono ai file `event-reconciliation-*` in questo livello. |
+| `event-reconciliation-worktree` | Worktree rimosso il 6 dicembre 2026, archiviato in `backups/worktrees-20261206T160442Z/event-reconciliation-worktree.tar.gz`. |
 | `category-dashboard-check` | Patch e prove della prima dashboard categorie, integrata in `9d7145f`. `serve-mounted.py` conserva l’avvio storico della rotta `/categories/`, ora gestita dal comando `serve`. |
 | `category-dashboard-stacked-check` | Patch e verifiche delle barre impilate integrate in `54f8aee`. Contiene anche script e risultati del recupero delle categorie storiche. |
 | `category-dashboard-tooltip-check` | Patch e verifiche del tooltip integrato in `703c2ad`, script di rilascio e prove del recupero delle categorie su finestre brevi. |
@@ -219,7 +242,7 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `topic-tags-only-live` | Manifest delle due release e patch dei soli tag integrata in `bdca3d4`. Documenta la release dedicata a `8444` prima dell’allineamento a `main`. |
 | `topic-label-review-2026-12-02` | Estrazione, build e anteprime del foglio di revisione delle etichette. `outputs` contiene gli export e `node_modules` le dipendenze. |
 | `topic-tag-comparison-2026-12-03` | Confronto delle varianti dei tag, vettori dei termini, controlli ed export. `analyst` contiene i materiali della revisione, `outputs` gli export e `node_modules` le dipendenze. |
-| `story-prototype` | Worktree conservato della prima versione del replay. I risultati si trovano nelle cartelle `story-benchmark-*`, `story-evidence-*` e `story-prototype-v364`. |
+| `story-prototype` | Worktree rimosso il 6 dicembre 2026, archiviato in `backups/worktrees-20261206T160442Z/story-prototype.tar.gz`. |
 | `story-benchmark-v13` | Benchmark delle storie sul riferimento v13. Conserva decisioni, coppie di titoli e punteggi. |
 | `story-benchmark-v364` | Replay del benchmark delle storie sul riferimento finale v0364. |
 | `story-evidence-v13` | Replay v13 della variante che usa evidenze testuali per il collegamento delle storie. |
@@ -227,10 +250,10 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `story-evidence-v364` | Traccia delle decisioni del replay delle evidenze su v0364. |
 | `story-evidence-v364-indexed` | Risultati della versione indicizzata del replay delle evidenze v0364. |
 | `story-prototype-v364` | Risultati e decisioni del replay del prototipo sul riferimento v0364. |
-| `story-retrieval` | Worktree conservato per il lavoro in un’altra sessione. Misura il recupero dei candidati e le cause dei collegamenti mancati. |
+| `story-retrieval` | Worktree rimosso il 6 dicembre 2026, archiviato in `backups/worktrees-20261206T160442Z/story-retrieval.tar.gz`. |
 | `story-retrieval-v13` | Replay del recupero delle storie con riferimento v13. Conserva coorte, sviluppi, decisioni e punteggi. |
 | `story-retrieval-v364` | Replay del recupero delle storie sul riferimento v0364. Conserva coorte, sviluppi, decisioni, punteggi e revisione dei collegamenti mancati. |
-| `story-verifier` | Worktree del replay con verifica testuale dei collegamenti. `quality/STORY_VERIFICATION.md` descrive regole, limiti e risultati. |
+| `story-verifier` | Worktree rimosso il 6 dicembre 2026, archiviato in `backups/worktrees-20261206T160442Z/story-verifier.tar.gz`. |
 | `story-verifier-format-pilot-v13` | Replay pilota v13 per verificare il formato dell’output del verificatore. Conserva decisioni e sviluppi. |
 | `story-verifier-models` | Cache dei modelli del verificatore, con manifest e download dei pesi parziali o completi. |
 | `story-verifier-pilot-v13` | Replay pilota v13 del verificatore. Conserva decisioni e sviluppi del campione. |
@@ -250,9 +273,9 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `sh0008` | Replay v0364 con soglia proporzionale di rarità. |
 | `sh0015` | Replay v0364 con soglia proporzionale di rarità. |
 | `sh0015-ep` | Replay v0364 con soglia proporzionale di rarità e controllo dei conflitti di episodio. |
-| `story-evidence-live` | Worktree del commit `21478ed`, che abilita l’evidenza stretta per le nuove assegnazioni evento–topic. |
+| `story-evidence-live` | Worktree rimosso il 6 dicembre 2026, archiviato in `backups/worktrees-20261206T160442Z/story-evidence-live.tar.gz`. |
 | `story-evidence-live-check` | Verifiche prima e dopo il passaggio all’evidenza stretta, con copia del database di preflight. |
-| `story-five-day-code` | Worktree di codice al commit `5104eb3` per il replay operativo su cinque giorni. |
+| `story-five-day-code` | Worktree rimosso il 6 dicembre 2026, archiviato in `backups/worktrees-20261206T160442Z/story-five-day-code.tar.gz`. |
 | `story-five-day-live` | Replay e applicazione del piano di riassegnazione evento–topic su cinque giorni. Conserva script, piano e copie di verifica. |
 | `story-pair-diagnosis` | Diagnosi del verificatore su coppie di sviluppi, con confronto dei prompt, campioni di controllo e risultati. |
 | `story-port-v364-baseline` | Replay v0364 usato come riferimento per verificare il porting, con decisioni, punteggi e coppie di titoli. |
@@ -291,6 +314,9 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `490f425ac4375d697ee42fc4f1d7e17302aadc33` | Snapshot della base di rilascio degli esperimenti di clustering ed etichette. |
 | `490f425ac4375d697ee42fc4f1d7e17302aadc33-labels-1e8078c` | Release delle etichette. Al 5 dicembre il suo `.venv` era in uso sulla dashboard principale e sul worker. |
 | `5f041336384455a767afd13a463d3ad6ef7d66f4-main` | Snapshot di `main` usato il 5 dicembre sulla dashboard principale, sulla dashboard montata, su `8444` e sul worker. |
+| `21478edb10b139a9071f19be11086061e6d85d91-story-evidence` | Worker con evidenza stretta (`OBS_TOPIC_ASSIGNMENT=evidence`), in uso fino al 6 dicembre. |
+| `3dd9b00526598e75d9cec6bef8fb4a753979ae7f-anchor-rule` | Worker con regola ad ancore, in uso il 6 dicembre fino all’allineamento. |
+| `main-20261206` | Snapshot di `main` in uso su tutte e quattro le unità, con drop-in `99-zzz-live-main.conf`. |
 | `c005827f60d5cdb502b01aa1a91f8a8c15936741` | Snapshot del rinnovo della dashboard del 2 dicembre. |
 | `fc6195b458f83794c2729f52845f83d056533fab` | Snapshot del passaggio al Benchmark A per le nuove assegnazioni ai topic. |
 
@@ -298,6 +324,8 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | --- | --- |
 | `~/.local/share/media-coverage-observatory/backups` | Backup locali predisposti in occasione dei deploy. |
 | `~/.local/share/media-coverage-observatory/backups/pre-dedup-47c4520-t3mzkhg4` | Copia verificata del database prima di introdurre gli alias di deduplicazione. |
+| `~/.local/share/media-coverage-observatory/backups/anchor-rule-20261206T151305Z` | Copia del database e drop-in del worker prima della regola ad ancore. |
+| `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z` | Archivi, diff e stato dei sei worktree rimossi il 6 dicembre. |
 | `~/.local/share/media-coverage-observatory/rollouts` | Archivio locale delle prove di applicazione della configurazione. |
 | `~/.local/share/media-coverage-observatory/rollouts/event-threshold-0879-20261203` | Backup e copie per verificare la soglia evento `0.879`, inclusi test di avvio e confronti parziali. |
 

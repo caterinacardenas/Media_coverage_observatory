@@ -7,6 +7,7 @@ Il [registro degli esperimenti](REGISTRO_ESPERIMENTI.md) raccoglie i risultati, 
 ## Da fare
 
 - [ ] **Qualità del clustering.** Confrontare Snowflake con modelli alternativi usando il riferimento annotato e valutare un cambio se riduce gli errori. [Riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md)
+- [ ] **Precisione delle ancore in live.** Controllare a campione le decisioni `shared_anchor` in `story_topic_decisions` e ripetere il replay su un nuovo periodo annotato, perché su v13 la precisione per articolo scende al 90,7%.
 - [ ] **Articoli in italiano su GNews.** Rilevare giorno per giorno quali articoli e testate restituisce GNews con `lang=it`, quanti articoli unici si ottengono e dove il campionamento limita i risultati.
 - [ ] **Feed RSS.** Verificare se i feed delle testate possono alimentare l'osservatorio, controllando disponibilità, frequenza di aggiornamento e metadati forniti.
 
@@ -83,22 +84,58 @@ Per ripetere il confronto senza creare un archivio, esegui `python -m observator
 | `OBS_EVENT_GAP_HOURS`, `OBS_EVENT_SPAN_DAYS`, `OBS_TOPIC_GAP_DAYS` | Distanza massima dall'attività del gruppo e durata massima per gli eventi. Valori iniziali `96`, `14`, `28`. |
 | `OBS_EVENT_MIN_SHARED_TERMS`, `OBS_TOPIC_MIN_SHARED_TERMS` | Termini informativi del titolo richiesti sotto la soglia di override. Valori predefiniti `1` per gli eventi e `0` per i topic. |
 | `OBS_EVENT_SEMANTIC_OVERRIDE`, `OBS_TOPIC_SEMANTIC_OVERRIDE` | Similarità (`0.90`) oltre la quale sono ammesse parafrasi senza termini condivisi. |
+| `OBS_TOPIC_ASSIGNMENT` | Regola evento → topic: `legacy` (predefinita), `evidence` oppure `anchor`. Il servizio live usa `anchor`. |
 | `OBS_EMBEDDING_REVISION` | Imposta un nuovo valore se il modello cambia mantenendo lo stesso nome. |
 | `OBS_HOST`, `OBS_PORT` | `127.0.0.1` e `8000`. |
 
 Tieni la chiave nell'ambiente del processo che acquisisce gli articoli. SQLite conserva i metadati necessari, inclusi titolo, descrizione disponibile e link alla fonte. La dashboard pubblica i titoli e i link. Prima di pubblicare il sito, conferma con GNews l'uso pubblico e le condizioni di conservazione del corpus e verifica HTTPS e backup sull'host scelto. [Termini GNews](https://gnews.io/legal/terms-of-service)
 
-## Assegnazione degli eventi ai topic
+## Articoli, eventi e topic
 
-- **Benchmark A**, ora nel worker. Quando nasce un evento, il suo primo articolo viene confrontato con il centroide del topic e con il centroide aggiornato dell'evento che ha aperto il topic. Entrambi i punteggi devono raggiungere la soglia predefinita di `0.80` e, con le impostazioni standard, bastano gli embedding. Ogni evento pesa allo stesso modo nel centroide del topic.
-- **Live**, regola precedente. Confrontava il primo articolo del nuovo evento con il centroide del topic e con l'articolo che lo aveva aperto. La soglia era `0.76`, con un termine informativo condiviso sotto `0.90`.
+Il campione è composto soprattutto da articoli in inglese restituiti da GNews, con un'acquisizione tentata ogni 30 minuti. Le metriche descrivono gli articoli e le testate del campione raccolto, non tutta la produzione giornalistica.
 
-Il worker usa gli articoli già elaborati. Il confronto sperimentale di Benchmark A usava i centroidi calcolati alla fine del replay. Negli archivi esistenti il passaggio si applica ai nuovi eventi, mantenendo le assegnazioni precedenti quando il modello e i parametri degli eventi coincidono.
+- **Articolo**: una pubblicazione di una testata.
+- **Evento**: uno sviluppo specifico, per esempio una sentenza o una decisione politica. Più articoli di testate diverse sullo stesso sviluppo appartengono allo stesso evento. La vista evento risponde a «che cosa è successo e chi ne ha scritto?».
+- **Topic**: una storia in evoluzione che collega eventi distinti. Una sentenza, il ricorso del governo e la successiva sospensione sono tre eventi dello stesso topic. La vista topic mostra come si è evoluta la copertura e quali sviluppi corrispondono ai picchi.
+
+### Articolo → evento
+
+Il worker crea gli embedding con Ollama e `snowflake-arctic-embed:33m`. Un articolo entra in un evento se è vicino sia al centroide dell'evento sia al suo primo articolo, fra candidati recenti nella stessa lingua. Nei casi meno certi deve condividere anche un termine informativo del titolo. Il servizio live usa soglia `0.879`, override `0.95`, finestra di 96 ore e durata massima di 14 giorni.
+
+### Evento → topic
+
+`OBS_TOPIC_ASSIGNMENT` sceglie la regola. Il servizio live usa `anchor` dal 6 dicembre 2026.
+
+- **`legacy`** (predefinita, Benchmark A). Il primo articolo di un nuovo evento viene confrontato con il centroide del topic e con l'evento che lo ha aperto. Entrambi i punteggi devono raggiungere `0.80`.
+- **`evidence`** (evidenza stretta). Ogni nuovo evento nasce in un topic provvisorio. Snowflake propone fino a dieci eventi recenti con similarità almeno `0.65` nella finestra di 28 giorni, mentre un indice di identificatori estratti dal testo aggiunge altri candidati. La similarità da sola non basta: l'aggancio richiede lo stesso identificatore specifico (bilancio, numero di causa, sentenza datata, partita, edizione numerata). Gli identificatori in conflitto escludono l'aggancio e, se più topic ricevono supporto, l'evento resta provvisorio. La decisione viene ritentata quando arrivano nuovi articoli o nuove evidenze, per 48 ore. Quando l'evento si aggancia, i suoi articoli e gli eventi già collegati si spostano insieme.
+- **`anchor`** (evidenza stretta più ancore nominali). Aggiunge un secondo tipo di evidenza: due nomi propri distinti condivisi con **un singolo** evento precedente del topic. Almeno uno dei due nomi deve essere composto da più parole o alfanumerico, come `Leny Yoro` o `COP31`, e ciascuno deve comparire in al massimo 10 eventi degli ultimi 28 giorni. Servono anche coseno almeno `0.80` fra i due eventi e meno di 7 giorni di distanza. Un nome conta come proprio se, nelle descrizioni già archiviate, è scritto quasi sempre con la maiuscola anche a metà frase. Gli identificatori espliciti restano prioritari e i conflitti mantengono il veto.
+
+Le regole di estrazione sono soprattutto in inglese. Il verificatore Qwen e la ricerca semantica ampliata sono stati provati solo in replay. Ogni decisione è registrata in `story_topic_decisions` con il motivo, per esempio `shared_identifier` o `shared_anchor`, e con le evidenze usate. Le assegnazioni già fatte non vengono ricalcolate quando cambia la regola.
+
+### Risultati in replay
+
+Replay v364 (articoli del 22–26 novembre 2026, eventi prodotti dal matcher del worker), sulle dieci storie con più articoli nella finestra di sette giorni:
+
+| Metrica | `legacy` precedente | `evidence` | `anchor` |
+| --- | ---: | ---: | ---: |
+| Articoli della storia mancanti dalla pagina | 365 | 572 | 492 |
+| Articoli confermati di un'altra storia | 139 | 1 | 11 |
+| Articoli aggiuntivi senza riferimento | 157 | 32 | 45 |
+| Errore assoluto dei conteggi giornalieri (articoli / testate) | 503 / 322 | 589 / 362 | 504 / 322 |
+| Giorno di picco corretto | 6/10 | 5/10 | 6/10 |
+| Sviluppo responsabile del picco identificabile | 6/10 | 2/10 | 3/10 |
+| Precisione / richiamo pairwise fra eventi gold distinti | 10,99% / 32,10% | 35,25% / 8,25% | 43,77% / 14,45% |
+
+La regola ad ancore migliora precisione e richiamo globali rispetto all'evidenza stretta e riporta gli errori dei conteggi giornalieri al livello della regola precedente. Sul campione v13, più piccolo, la precisione per articolo scende però dal 96,7% al 90,7%. Gli errori residui riguardano soprattutto la stessa persona o squadra in un episodio diverso. Anche il matcher articolo → evento introduce errori a monte: sul campione iniziale raggiungeva 68,95% di precisione e 33,41% di richiamo pairwise. Rapporti: [validazione v0364](quality/05_EVENT_TO_TOPIC_RULE_VALIDATION_V0364.md), [ancore nominali](quality/06_EVENT_TO_TOPIC_NAME_ANCHOR_EXPERIMENT_V0364.md), [replay delle storie](quality/STORY_REPLAY.md), [recupero dei candidati](quality/STORY_RETRIEVAL.md), [verificatore testuale](quality/STORY_VERIFICATION.md).
+
+I benchmark sono replay su archivi annotati: v364 copre il 22–26 novembre 2026, v13 è un archivio più piccolo del 19 novembre con soli articoli revisionati. Le annotazioni gold servono a valutare i raggruppamenti e il worker non le vede durante le decisioni simulate. Per ripetere un replay usa `scripts/benchmark_stories.py` con `--rule both` o `--rule anchor`. La sezione di riproduzione del rapporto sulle ancore riporta il comando completo.
 
 ## Orientarsi nel codice e verificare i risultati
 
 - `sources.py` traduce le risposte di GNews negli articoli definiti in `models.py`. `archive.py` e `schema.sql` salvano articoli, provenienza, finestre ed esiti.
-- `clustering.py` usa titolo e descrizione per creare gli embedding in batch. Per assegnare un articolo a un evento confronta il centroide dell'evento e il suo primo articolo, fra candidati recenti nella stessa lingua. Sotto `0.90` richiede anche un termine informativo condiviso. I titoli dei primi articoli forniscono le etichette iniziali.
+- `clustering.py` usa titolo e descrizione per creare gli embedding in batch. Per assegnare un articolo a un evento confronta il centroide dell'evento e il suo primo articolo, fra candidati recenti nella stessa lingua. Sotto la soglia di override richiede anche un termine informativo condiviso. I titoli dei primi articoli forniscono le etichette iniziali.
+- `topic_assignment.py` contiene le regole `evidence` e `anchor`. `story_evidence.py` estrae gli identificatori espliciti e `story_anchors.py` i nomi propri usati come ancore.
+- `experiments/clustering/story_*.py` e `scripts/benchmark_stories.py` ripetono in ordine cronologico le regole evento → topic e valutano le dieci pagine principali.
 - `reports.py` calcola i conteggi e distingue i giorni osservati da quelli parziali o mancanti. `web.py`, `templates/` e `static/` rendono le pagine e i grafici.
 
 Esegui i test con `python -m unittest discover -s tests -v` dall'ambiente virtuale. Per confrontare i modelli di embedding, segui il [riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md). Il comando `recluster` ricostruisce i gruppi con i parametri correnti, riutilizza i vettori compatibili e lascia consultabili gli ID delle versioni precedenti. Usa gli stessi parametri quando riavvii il worker.
