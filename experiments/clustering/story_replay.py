@@ -1,6 +1,6 @@
 """Chronological event-to-story replay with an auditable evidence gate."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 import heapq
@@ -11,6 +11,7 @@ from observatory.clustering import Cluster, _best_match
 from observatory.models import parse_timestamp, utc_text
 from observatory.story_evidence import conflicts, links
 from .replay import ClusterIndex
+from .story_anchors import AnchorIndex, distinct
 
 
 @dataclass
@@ -21,6 +22,7 @@ class Development:
     cluster: Cluster
     evidence: dict = field(default_factory=dict)
     articles: list = field(default_factory=list)
+    anchors: Counter = field(default_factory=Counter)
 
     @property
     def publication_time(self):
@@ -225,13 +227,16 @@ class EvidenceTopics:
         source.cluster.first_at = min(source.cluster.first_at, event.cluster.first_at)
         source.cluster.last_at = max(source.cluster.last_at, event.cluster.last_at)
         affected = set()
+        new_anchors = self._observe_anchors(event, now)
+        if new_anchors:
+            affected.update(self.watchers[event.id])
         if new_facts:
             # Retry a provisional event when an earlier candidate supplies new evidence,
             # including an identifier that had never retrieved that candidate before.
             affected.update(self.watchers[event.id])
             for fact in new_facts:
                 affected.update(self.index[event.language, fact.key] & self.pending.keys())
-        if created or (event.id in self.pending and new_facts):
+        if created or (event.id in self.pending and (new_facts or new_anchors)):
             affected.add(event.id)
         decisions = []
         for identifier in sorted(affected):
@@ -240,6 +245,18 @@ class EvidenceTopics:
             subject = self.recent.events[self.recent.positions[identifier]]
             decisions.append(self._decide(subject, now, earlier))
         return decisions
+
+    def _observe_anchors(self, event, now):
+        return False
+
+    def _anchor_candidates(self, event, now):
+        return set()
+
+    def _anchor_support(self, event, topic, now):
+        return None
+
+    def _resolve(self, accepted, strength):
+        return accepted
 
     def _shortlist(self, event, at, exact):
         limit = self.neighbors * (5 if self.distinct_topics else 1)
@@ -271,7 +288,8 @@ class EvidenceTopics:
             exact.update(self.index[event.language, fact.key])
         exact = {identifier for identifier in exact if identifier < event.id}
         recent, expanded = self._shortlist(event, at, exact)
-        retrieved = exact | recent.keys()
+        anchored = self._anchor_candidates(event, now)
+        retrieved = exact | recent.keys() | anchored
         source = topics[event.id]
         source_evidence = [
             fact for member in sorted(source.events)
@@ -283,7 +301,7 @@ class EvidenceTopics:
             cluster = topics[topic].cluster
             if cluster.last_at >= lower and cluster.first_at <= upper:
                 candidate_topics[topic].append(identifier)
-        accepted, records = [], []
+        accepted, records, strength = [], [], {}
         for topic, identifiers in candidate_topics.items():
             facts = [
                 (member, fact) for member in sorted(topics[topic].events)
@@ -296,22 +314,31 @@ class EvidenceTopics:
             conflict = next(
                 ((fact, prior) for fact in source_evidence for _, prior in facts if conflicts(fact, prior)), None,
             )
+            anchor = None if support or conflict else self._anchor_support(event, topic, now)
             if conflict:
                 verdict, pair = "conflicting_identifiers", conflict
             elif support:
                 verdict, pair = "supported", support
                 accepted.append(topic)
+                strength[topic] = (1, 0.0)
+            elif anchor:
+                verdict, pair = "anchor_supported", None
+                accepted.append(topic)
+                strength[topic] = (0, anchor["score"])
             else:
                 verdict, pair = "no_action_link", None
             records.append({
                 "topic": topic, "via": sorted(
                     ({"identifier"} if exact.intersection(identifiers) else set()) |
                     ({"recent_event"} if (recent.keys() - expanded).intersection(identifiers) else set()) |
-                    ({"recent_event_expansion"} if expanded.intersection(identifiers) else set())
+                    ({"recent_event_expansion"} if expanded.intersection(identifiers) else set()) |
+                    ({"anchor"} if anchored.intersection(identifiers) else set())
                 ),
                 "events": identifiers, "similarity": max((recent[i] for i in identifiers if i in recent), default=None),
                 "outcome": verdict, "evidence": [asdict(fact) for fact in pair] if pair else [],
+                **({"anchor": anchor} if anchor else {}),
             })
+        accepted = self._resolve(accepted, strength)
         expected = earlier(event.id, self.assignments)
         selected, moved = event.id, []
         if len(accepted) == 1:
@@ -327,7 +354,10 @@ class EvidenceTopics:
             self.pending.pop(event.id, None)
             self._watch(event.id, ())
             record = next(record for record in records if record["topic"] == selected)
-            reason = "concrete_continuation" if record["evidence"][0]["kind"] == "ruling" else "shared_identifier"
+            if record["outcome"] == "anchor_supported":
+                reason = "shared_anchor"
+            else:
+                reason = "concrete_continuation" if record["evidence"][0]["kind"] == "ruling" else "shared_identifier"
             status = "attached"
         else:
             if event.id not in self.pending:
@@ -349,7 +379,7 @@ class EvidenceTopics:
             outcome = record["outcome"] if record else "not_retrieved"
             if topic == selected:
                 outcome = "attached"
-            elif record and record["outcome"] == "supported":
+            elif record and record["outcome"] in {"supported", "anchor_supported"}:
                 outcome = "left_pending"
             outcomes.append({"topic": topic, "retrieved": record is not None, "outcome": outcome})
         return {
@@ -357,3 +387,77 @@ class EvidenceTopics:
             "moved_events": moved, "candidates": records,
             "evidence": [asdict(fact) for fact in evidence], "correct_earlier_topics": outcomes,
         }
+
+
+class AnchorTopics(EvidenceTopics):
+    """Strict evidence plus a narrow name-anchor link.
+
+    A provisional event can also join a topic that shares at least ``anchor_min``
+    distinct names which are rare in the trailing topic window, when one of the
+    topic's events is semantically close and recent. Identifier conflicts still veto.
+    """
+
+    def __init__(self, settings, dimensions, *, anchor_min=2, anchor_df=25, anchor_cos=0.75,
+                 anchor_days=7, anchor_specific=True, **options):
+        super().__init__(settings, dimensions, **options)
+        self.name = "evidence_anchor"
+        self.anchor_min, self.anchor_df, self.anchor_cos = anchor_min, anchor_df, anchor_cos
+        self.anchor_window = timedelta(days=anchor_days)
+        self.anchor_specific = anchor_specific
+        self.anchor_index = AnchorIndex()
+        self.anchor_sets = {}
+
+    @staticmethod
+    def _event_anchors(event):
+        floor = max(1, 0.3 * len(event.articles))
+        return {anchor for anchor, count in event.anchors.items() if count >= floor}
+
+    def _rare(self, anchors, now):
+        return {a for a in anchors if self.anchor_index.frequency(a, now, self.gap) <= self.anchor_df}
+
+    def _observe_anchors(self, event, now):
+        current = self._event_anchors(event)
+        new = current - self.anchor_sets.get(event.id, set())
+        self.anchor_sets[event.id] = current
+        for anchor in sorted(new):
+            self.anchor_index.add(anchor, event.id, now)
+        return bool(new)
+
+    def _anchor_candidates(self, event, now):
+        found = set()
+        for anchor in self._rare(self.anchor_sets.get(event.id, ()), now):
+            found.update(i for i in self.anchor_index.recent_events(anchor, now, self.anchor_window) if i < event.id)
+        return found
+
+    def _anchor_support(self, event, topic, now):
+        story = self.topics[event.language][topic]
+        at = event.publication_time
+        if story.cluster.last_at < utc_text(at - self.anchor_window):
+            return None
+        members = [m for m in sorted(story.events) if m < event.id]
+        recent = self.recent
+        own = recent.centroids[recent.positions[event.id]]
+        mine = self._rare(self.anchor_sets.get(event.id, set()), now)
+        best = None
+        # Compare with one earlier event at a time, so names do not accumulate
+        # across a growing topic and chain unrelated developments together.
+        for member in members:
+            similarity = float(recent.centroids[recent.positions[member]] @ own)
+            if similarity < self.anchor_cos:
+                continue
+            shared = distinct(mine & self.anchor_sets.get(member, set()))
+            if len(shared) < self.anchor_min:
+                continue
+            if self.anchor_specific and not any(" " in a or any(c.isdigit() for c in a) for a in shared):
+                continue
+            score = len(shared) + similarity
+            if best is None or score > best["score"]:
+                best = {"anchors": sorted(shared), "event": member, "similarity": similarity, "score": score}
+        return best
+
+    def _resolve(self, accepted, strength):
+        identified = [topic for topic in accepted if strength[topic][0]]
+        if identified or len(accepted) < 2:
+            return identified or accepted
+        ranked = sorted(accepted, key=lambda topic: -strength[topic][1])
+        return ranked[:1] if strength[ranked[0]][1] > strength[ranked[1]][1] else accepted

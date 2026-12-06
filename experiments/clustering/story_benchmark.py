@@ -12,7 +12,8 @@ from observatory.models import ROME, day_start, utc_text
 from observatory.story_evidence import extract_evidence
 from .replay import EventReplay
 from .retrieval_metrics import RetrievalMetrics
-from .story_replay import Development, EvidenceTopics, LiveTopics
+from .story_anchors import NameLexicon
+from .story_replay import AnchorTopics, Development, EvidenceTopics, LiveTopics
 from .story_score import dashboard_score, gold_stories, primary_bins, snapshot_metrics
 from .story_titles import StoryTitles
 
@@ -31,11 +32,14 @@ class TopicStream:
         self.statuses = defaultdict(Counter)
         if "live" in rules:
             self.rules.append(LiveTopics(settings))
+        base = {k: v for k, v in options.items() if not k.startswith("anchor_")}
         if "evidence" in rules:
-            self.rules.append(EvidenceTopics(settings, dimensions, **options))
+            self.rules.append(EvidenceTopics(settings, dimensions, **base))
+        if "evidence_anchor" in rules:
+            self.rules.append(AnchorTopics(settings, dimensions, **options))
         self.retrieval = None
         if "evidence_expanded" in rules:
-            self.rules.append(EvidenceTopics(settings, dimensions, distinct_topics=True, **options))
+            self.rules.append(EvidenceTopics(settings, dimensions, distinct_topics=True, **base))
             self.retrieval = RetrievalMetrics([rule.name for rule in self.rules], options, settings)
 
     def earlier(self, event, assignments):
@@ -66,7 +70,7 @@ class TopicStream:
             if isinstance(rule, EvidenceTopics):
                 self._record(rule, rule.advance(now), now, audit)
 
-    def add(self, article, vector, predicted, reference, facts, audit):
+    def add(self, article, vector, predicted, reference, facts, audit, anchors=frozenset()):
         gold = reference.events.get(article.id)
         key = ("gold", gold) if self.mode == "gold" and gold is not None else ("predicted", predicted)
         identifier = self.event_ids.get(key)
@@ -83,6 +87,7 @@ class TopicStream:
             old_center = event.cluster.centroid
             event.cluster.add(vector, article.published_at)
         event.articles.append(article.id)
+        event.anchors.update(anchors)
         self.event_for[article.id] = identifier
         topic = reference.topics.get(article.id)
         if topic is not None and gold is not None:
@@ -195,6 +200,7 @@ def run_replay(ordered, vectors, reference, settings, rules, checkpoints, audit,
         for mode in ("gold", "predicted")
     ]
     events = EventReplay(settings)
+    lexicon = NameLexicon()
     visible = {}
     cursor, snapshots, pairs, keys, sequence = 0, [], [], [], 0
     event_seconds = evidence_seconds = scoring_seconds = 0.0
@@ -210,10 +216,12 @@ def run_replay(ordered, vectors, reference, settings, rules, checkpoints, audit,
             event_seconds += perf_counter() - started
             started = perf_counter()
             facts[article.id] = extract_evidence(article)
+            lexicon.observe(article)
+            anchors = lexicon.anchors(article)
             evidence_seconds += perf_counter() - started
             for stream in streams:
                 stream.advance(article.seen_at, audit)
-                stream.add(article, vector, predicted, reference, facts[article.id], audit)
+                stream.add(article, vector, predicted, reference, facts[article.id], audit, anchors)
             visible[article.id] = None
             cursor += 1
             if progress and cursor % progress_interval == 0:
