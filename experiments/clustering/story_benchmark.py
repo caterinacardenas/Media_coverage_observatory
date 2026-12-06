@@ -8,12 +8,12 @@ import random
 from time import perf_counter
 
 from observatory.clustering import Cluster
-from observatory.models import ROME, day_start, utc_text
+from observatory.models import ROME, day_start, parse_timestamp, utc_text
 from observatory.story_evidence import extract_evidence
 from .replay import EventReplay
 from .retrieval_metrics import RetrievalMetrics
 from .story_anchors import NameLexicon, episode_facts
-from .story_replay import AnchorTopics, Development, EvidenceTopics, LiveTopics
+from .story_replay import AnchorTopics, Development, EvidenceTopics, LiveTopics, NearTopics
 from .story_score import dashboard_score, gold_stories, primary_bins, snapshot_metrics
 from .story_titles import StoryTitles
 
@@ -32,11 +32,14 @@ class TopicStream:
         self.statuses = defaultdict(Counter)
         if "live" in rules:
             self.rules.append(LiveTopics(settings))
-        base = {k: v for k, v in options.items() if not k.startswith("anchor_")}
+        base = {k: v for k, v in options.items() if not k.startswith(("anchor_", "near_"))}
+        anchored = {k: v for k, v in options.items() if not k.startswith("near_")}
         if "evidence" in rules:
             self.rules.append(EvidenceTopics(settings, dimensions, **base))
         if "evidence_anchor" in rules:
-            self.rules.append(AnchorTopics(settings, dimensions, **options))
+            self.rules.append(AnchorTopics(settings, dimensions, **anchored))
+        if "evidence_near" in rules:
+            self.rules.append(NearTopics(settings, dimensions, **anchored))
         self.retrieval = None
         if "evidence_expanded" in rules:
             self.rules.append(EvidenceTopics(settings, dimensions, distinct_topics=True, **base))
@@ -215,6 +218,13 @@ def run_replay(ordered, vectors, reference, settings, rules, checkpoints, audit,
             article = ordered[cursor]
             vector = vectors[article.id]
             started = perf_counter()
+            loose = None
+            if options.get("near_threshold") is not None and article.language in events.by_language:
+                loose, _ = events.by_language[article.language].match(
+                    vector, parse_timestamp(article.published_at), events.gap, options["near_threshold"],
+                    span=events.span, title=article.title, terms=settings.event_min_shared_terms,
+                    override=options.get("near_override", 0.90),
+                )
             predicted = events.add(article, vector)
             event_seconds += perf_counter() - started
             started = perf_counter()
@@ -225,6 +235,11 @@ def run_replay(ordered, vectors, reference, settings, rules, checkpoints, audit,
             evidence_seconds += perf_counter() - started
             for stream in streams:
                 stream.advance(article.seen_at, audit)
+                if loose is not None and loose.id != predicted and stream.mode == "predicted" \
+                        and ("predicted", predicted) not in stream.event_ids:
+                    for rule in stream.rules:
+                        if isinstance(rule, NearTopics):
+                            rule.near[len(stream.developments) + 1] = stream.event_ids[("predicted", loose.id)]
                 stream.add(article, vector, predicted, reference, facts[article.id], audit, anchors, episode)
             visible[article.id] = None
             cursor += 1

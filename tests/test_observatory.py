@@ -488,7 +488,7 @@ class ArchiveTests(unittest.TestCase):
             ).fetchone()[0], "shared_identifier")
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
-    def anchor_story(self, follow_up, vector):
+    def anchor_story(self, follow_up, vector, rule="anchor"):
         primer = " ".join(["Officials said Leny Yoro and Manchester United spoke."] * 3)
         opening = "Leny Yoro sent off as Manchester United lose at Anfield"
         start = Window.for_day(DAY).start
@@ -499,7 +499,7 @@ class ArchiveTests(unittest.TestCase):
         ]
         items[0]["description"] = primer
         self.embedder.vectors = {f"Club notes\n{primer}": [0, 0, 1], opening: [1, 0, 0], follow_up: vector}
-        worker = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment="anchor")
+        worker = ClusterWorker(self.archive, self.settings, self.embedder, topic_assignment=rule)
         self.stage(items)
         self.assertEqual(worker.process(), 3)
         with self.archive.transaction() as connection:
@@ -523,6 +523,22 @@ class ArchiveTests(unittest.TestCase):
 
     def test_anchor_topic_needs_two_shared_names(self):
         row = self.anchor_story("Manchester United confirm January transfer budget", [0.82, 0.572, 0])
+        self.assertNotEqual(row["topic_id"], row["opening"])
+
+    def near_story(self, vector):
+        self.settings = replace(self.settings, event_threshold=0.879, event_semantic_override=0.95)
+        return self.anchor_story("Fans react to Anfield defeat for Manchester United", vector, rule="near")
+
+    def test_near_rule_links_an_event_a_looser_matcher_would_have_merged(self):
+        row = self.near_story([0.86, 0.5103, 0])
+        self.assertEqual(row["reason"], "near_merge")
+        self.assertEqual(row["topic_id"], row["opening"])
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(DISTINCT event_id) FROM memberships").fetchone()[0], 3)
+            self.assertEqual(tuple(connection.execute("SELECT * FROM story_near_links").fetchone()), (3, 2))
+
+    def test_near_rule_ignores_events_below_the_looser_threshold(self):
+        row = self.near_story([0.84, 0.5426, 0])
         self.assertNotEqual(row["topic_id"], row["opening"])
 
     def test_anchor_mode_rejects_unknown_rule_names(self):

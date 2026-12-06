@@ -16,7 +16,7 @@ from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
 
 BATCH_SIZE = 64
 MAX_INCREMENTAL_ID_SPAN = 4096
-STORY_RULES = ("evidence", "anchor")
+STORY_RULES = ("evidence", "anchor", "near")
 ALGORITHM_REVISION = "topic-first-event-centroid-3"
 LEGACY_ALGORITHM_REVISION = "centroid-anchor-and-title-2"
 VERSION_MISMATCH = "Clustering settings changed. Run recluster to build and activate the new version."
@@ -237,6 +237,10 @@ class Candidates:
             from .topic_assignment import TopicAnchors
 
             self.evidence = TopicAnchors(connection, worker.version, worker.topic_gap, worker.name_lexicon)
+        elif worker.topic_assignment == "near":
+            from .topic_assignment import TopicNear
+
+            self.evidence = TopicNear(connection, worker.version, worker.topic_gap, worker.name_lexicon)
 
     def _recent(self, select, window, gap):
         # Un indice su versione, lingua e ultima attività limita i candidati ai
@@ -267,6 +271,18 @@ class Candidates:
             semantic_override=settings.event_semantic_override,
         )
         created = event is None
+        near = None
+        if created and getattr(self.evidence, "near_threshold", None):
+            # Evento che il matcher avrebbe usato con una soglia più larga: resta
+            # un evento distinto, ma può indicare il topic (regola near).
+            near, _ = _best_match(
+                self.events.values(), vector,
+                utc_text(when - self.worker.event_gap), utc_text(when + self.worker.event_gap),
+                self.evidence.near_threshold,
+                (utc_text(when - self.worker.event_span), utc_text(when + self.worker.event_span)),
+                title=article["title"], min_shared_terms=settings.event_min_shared_terms,
+                semantic_override=self.evidence.near_override,
+            )
         if created:
             topic, topic_score = (None, 1.0) if self.evidence else _best_match(
                 self.topics.values(), vector,
@@ -308,6 +324,8 @@ class Candidates:
             (article["id"], self.worker.version, event.id, score),
         )
         changed_topics = {topic.id}
+        if near is not None:
+            self.evidence.record_near(event.id, near.id)
         if self.evidence:
             moves = self.evidence.observe(event.id, article, utc_now(), created=created)
             if moves:
@@ -346,7 +364,7 @@ class ClusterWorker:
     def __init__(self, archive: Archive, settings: ClusteringSettings, embedder, *, labels=None,
                  topic_assignment="legacy"):
         if topic_assignment not in {"legacy", *STORY_RULES}:
-            raise ValueError("Set OBS_TOPIC_ASSIGNMENT to legacy, evidence or anchor")
+            raise ValueError("Set OBS_TOPIC_ASSIGNMENT to legacy, evidence, anchor or near")
         self.archive = archive
         self.settings = settings
         self.embedder = embedder
@@ -429,7 +447,7 @@ class ClusterWorker:
                 from .topic_assignment import index_anchor_history, index_history, load_lexicon
 
                 index_history(connection, self.version)
-                if self.topic_assignment == "anchor":
+                if self.topic_assignment in ("anchor", "near"):
                     # Ricarichiamo le statistiche a ogni ciclo: una transazione
                     # annullata non lascia conteggi solo in memoria.
                     self.name_lexicon = load_lexicon(connection)

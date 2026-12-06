@@ -23,6 +23,10 @@ ANCHOR_SIMILARITY = 0.80
 ANCHOR_WINDOW = timedelta(days=7)
 ANCHOR_SHARE = 0.3
 ANCHOR_MINIMUM = 2
+# Regola near: collegamento al topic dell'evento in cui il matcher avrebbe messo
+# l'articolo di apertura con soglia 0.85 (replay v364, LIVE_METRICS_V0364.md).
+NEAR_THRESHOLD = 0.85
+NEAR_OVERRIDE = 0.90
 
 
 def index_article(connection, article):
@@ -219,7 +223,7 @@ class TopicEvidence:
         if len(accepted) == 1:
             target, similarity, pair, anchor = accepted[0]
             if anchor:
-                reason = "shared_anchor"
+                reason = "near_merge" if "near_event" in anchor else "shared_anchor"
             else:
                 reason = "concrete_continuation" if pair[0].kind == "ruling" else "shared_identifier"
             move = self._move(source, target, event_id, similarity if similarity is not None else 1.0)
@@ -408,3 +412,38 @@ class TopicAnchors(TopicEvidence):
                 best = {"anchors": sorted(shared), "event": member["id"],
                         "similarity": min(1.0, similarity), "score": score}
         return best
+
+
+class TopicNear(TopicAnchors):
+    """Regola ad ancore più il collegamento all'evento che una soglia più larga avrebbe unito.
+
+    I due eventi restano distinti; il nuovo può entrare nel topic dell'altro. Un
+    identificatore in conflitto mantiene il veto e un link esplicito prevale.
+    """
+
+    near_threshold = NEAR_THRESHOLD
+    near_override = NEAR_OVERRIDE
+
+    def record_near(self, event_id, near_event_id):
+        self.db.execute("INSERT OR REPLACE INTO story_near_links VALUES (?, ?)", (event_id, near_event_id))
+
+    def _near(self, event):
+        return self.db.execute("""
+            SELECT n.near_event_id AS id, e.topic_id, e.vector_sum FROM story_near_links n
+            JOIN events e ON e.id = n.near_event_id WHERE n.event_id = ?
+        """, (event["id"],)).fetchone()
+
+    def _anchor_candidates(self, event, lower):
+        found = super()._anchor_candidates(event, lower)
+        near = self._near(event)
+        if near is not None:
+            found[near["id"]] = near["topic_id"]
+        return found
+
+    def _anchor_support(self, event, topic):
+        near = self._near(event)
+        if near is not None and near["topic_id"] == topic:
+            similarity = float(normalized(read_vector(near["vector_sum"])) @ normalized(read_vector(event["vector_sum"])))
+            return {"anchors": [], "near_event": near["id"], "similarity": min(1.0, similarity),
+                    "score": 100 + similarity}
+        return super()._anchor_support(event, topic)

@@ -194,6 +194,18 @@ Sono stati rimossi sei worktree superati: `event-reconciliation-worktree`, `stor
 
 Le quattro unità systemd puntano allo snapshot del commit di `main` che introduce questa voce. Lo snapshot è in `releases/main-20261206`, che registra il commit in `RELEASE_COMMIT`, con il drop-in `99-zzz-live-main.conf`. Il worker mantiene `OBS_TOPIC_ASSIGNMENT=anchor`. Codice live e `main` coincidono di nuovo.
 
+## 6 dicembre 2026 · Misure del live e collegamento per quasi-fusione
+
+[LIVE_METRICS_V0364.md](LIVE_METRICS_V0364.md) misura su v0364 il codice live con le sue impostazioni: BCubed, con l'elemento stesso escluso e anche limitato ai gruppi annotati di almeno due elementi, e pairwise per articolo → evento, evento → topic e articolo → topic. Durante la misura è emerso che i replay delle storie usavano per il matcher la soglia predefinita `0.835` con override `0.90`, non `0.879` e `0.95` del live. I numeri assoluti di `quality/06` non descrivono quindi il live, anche se il confronto fra regole resta valido.
+
+Portare il matcher a `0.835` aumentava il richiamo dei topic, ma abbassava la precisione articolo → evento dal 71,1% al 58,0%. È stata quindi provata la regola `near`: gli eventi restano a `0.879`, ma un nuovo evento che il matcher avrebbe unito a un evento esistente con soglia più larga entra nel topic di quell'evento.
+- Soglie provate: 0,835, 0,85 e 0,86. È stata scelta **0,85**.
+- Articolo → topic BCubed: da 80,6% / 40,6% a 73,1% / 54,3%.
+- Dieci pagine principali: 524 articoli mancanti invece di 589, 13 di altre storie invece di 2, sviluppo del picco identificabile in 6/10 invece di 3/10.
+- Il limite di circa 10 articoli estranei è superato di poco: 9 sono sulla pagina Manchester United. L'operatore ha deciso di andare in live comunque.
+
+**In produzione dal 6 dicembre 2026.** Prima del passaggio il database è stato copiato con l'API di backup SQLite in `~/.local/share/media-coverage-observatory/backups/near-rule-20261206T180236Z` (`quick_check` superato), insieme al drop-in precedente del worker. La release `main-20261206-near` contiene il commit di `main` che introduce questa voce. Le quattro unità puntano a questa release tramite `99-zzz-live-main.conf`, e il worker usa `OBS_TOPIC_ASSIGNMENT=near`. Le direzioni per proseguire sono in [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md).
+
 ## Mappa delle cartelle del progetto
 
 Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.
@@ -316,7 +328,8 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `5f041336384455a767afd13a463d3ad6ef7d66f4-main` | Snapshot di `main` usato il 5 dicembre sulla dashboard principale, sulla dashboard montata, su `8444` e sul worker. |
 | `21478edb10b139a9071f19be11086061e6d85d91-story-evidence` | Worker con evidenza stretta (`OBS_TOPIC_ASSIGNMENT=evidence`), in uso fino al 6 dicembre. |
 | `3dd9b00526598e75d9cec6bef8fb4a753979ae7f-anchor-rule` | Worker con regola ad ancore, in uso il 6 dicembre fino all’allineamento. |
-| `main-20261206` | Snapshot di `main` in uso su tutte e quattro le unità, con drop-in `99-zzz-live-main.conf`. |
+| `main-20261206` | Snapshot di `main` usato il 6 dicembre fino al passaggio alla regola `near`. |
+| `main-20261206-near` | Snapshot di `main` in uso su tutte e quattro le unità, con drop-in `99-zzz-live-main.conf` e worker in modalità `near`. |
 | `c005827f60d5cdb502b01aa1a91f8a8c15936741` | Snapshot del rinnovo della dashboard del 2 dicembre. |
 | `fc6195b458f83794c2729f52845f83d056533fab` | Snapshot del passaggio al Benchmark A per le nuove assegnazioni ai topic. |
 
@@ -325,6 +338,7 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `~/.local/share/media-coverage-observatory/backups` | Backup locali predisposti in occasione dei deploy. |
 | `~/.local/share/media-coverage-observatory/backups/pre-dedup-47c4520-t3mzkhg4` | Copia verificata del database prima di introdurre gli alias di deduplicazione. |
 | `~/.local/share/media-coverage-observatory/backups/anchor-rule-20261206T151305Z` | Copia del database e drop-in del worker prima della regola ad ancore. |
+| `~/.local/share/media-coverage-observatory/backups/near-rule-20261206T180236Z` | Copia del database e drop-in del worker prima della regola `near`. |
 | `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z` | Archivi, diff e stato dei sei worktree rimossi il 6 dicembre. |
 | `~/.local/share/media-coverage-observatory/rollouts` | Archivio locale delle prove di applicazione della configurazione. |
 | `~/.local/share/media-coverage-observatory/rollouts/event-threshold-0879-20261203` | Backup e copie per verificare la soglia evento `0.879`, inclusi test di avvio e confronti parziali. |

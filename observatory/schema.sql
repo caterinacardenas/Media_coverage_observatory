@@ -177,3 +177,9 @@ CREATE TABLE IF NOT EXISTS story_article_anchors (
     PRIMARY KEY (article_id, anchor)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS story_anchors_by_name ON story_article_anchors(anchor, article_id);
+
+-- Evento che il matcher avrebbe unito a soglia più larga (OBS_TOPIC_ASSIGNMENT=near).
+CREATE TABLE IF NOT EXISTS story_near_links (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    near_event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE
+);

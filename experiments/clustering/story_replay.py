@@ -482,3 +482,32 @@ class AnchorTopics(EvidenceTopics):
             return identified or accepted
         ranked = sorted(accepted, key=lambda topic: -strength[topic][1])
         return ranked[:1] if strength[ranked[0]][1] > strength[ranked[1]][1] else accepted
+
+
+class NearTopics(AnchorTopics):
+    """Anchor rule plus a near-merge link, for replay only.
+
+    ``near`` maps a new event to an earlier event that the article matcher would
+    have merged it into at a looser threshold. The two events stay separate, but
+    the new one may join that event's topic. Identifier conflicts still veto and
+    an identifier link still wins.
+    """
+
+    def __init__(self, settings, dimensions, **options):
+        super().__init__(settings, dimensions, **options)
+        self.name = "evidence_near"
+        self.near = {}
+
+    def _anchor_candidates(self, event, now):
+        found = super()._anchor_candidates(event, now)
+        if event.id in self.near:
+            found.add(self.near[event.id])
+        return found
+
+    def _anchor_support(self, event, topic, now):
+        target = self.near.get(event.id)
+        if target is not None and self.assignments.get(target) == topic:
+            recent = self.recent
+            similarity = float(recent.centroids[recent.positions[target]] @ recent.centroids[recent.positions[event.id]])
+            return {"anchors": [], "near_event": target, "similarity": similarity, "score": 100 + similarity}
+        return super()._anchor_support(event, topic, now)

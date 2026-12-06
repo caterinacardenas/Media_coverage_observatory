@@ -28,7 +28,7 @@ def main():
     parser.add_argument("--cache-revision", help="Revision in the experiment cache")
     parser.add_argument("--reviewed-only", action="store_true", help="Restrict the stream to reviewed articles plus any supplied history")
     parser.add_argument("--output", type=Path, required=True, help="New directory for scores, decisions, and titles")
-    parser.add_argument("--rule", choices=("live", "evidence", "both", "retrieval", "anchor"), default="both")
+    parser.add_argument("--rule", choices=("live", "evidence", "both", "retrieval", "anchor", "near"), default="both")
     parser.add_argument("--at", type=parse_timestamp, action="append", help="Fixed as-of ISO timestamp, repeatable")
     parser.add_argument("--settings", type=Path, help="JSON overrides for repository ClusteringSettings")
     parser.add_argument("--live-label", choices=("opening", "representative"), default="opening")
@@ -42,6 +42,9 @@ def main():
     parser.add_argument("--anchor-days", type=int, default=7, help="Most days since the topic's last article")
     parser.add_argument("--anchor-any", action="store_true", help="Also accept links made only of one-word names")
     parser.add_argument("--anchor-share", type=float, help="Rarity limit as a share of recent events, replacing --anchor-df")
+    parser.add_argument("--near-threshold", type=float, default=0.85,
+                        help="With --rule near: link a new event to the topic of the event this looser matcher would join")
+    parser.add_argument("--near-override", type=float, default=0.90)
     parser.add_argument("--anchor-episodes", action="store_true", help="Block links between different matchups or scores")
     args = parser.parse_args()
     if args.review_hours < 1 or args.neighbors < 1 or not 0 <= args.similarity <= 1:
@@ -68,7 +71,7 @@ def main():
     args.output.mkdir(parents=True)
     rules = {
         "both": ("live", "evidence"), "retrieval": ("evidence", "evidence_expanded"),
-        "anchor": ("evidence", "evidence_anchor"),
+        "anchor": ("evidence", "evidence_anchor"), "near": ("evidence_anchor", "evidence_near"),
     }.get(args.rule, (args.rule,))
 
     def progress(message):
@@ -93,7 +96,8 @@ def main():
                 "review_hours": args.review_hours, "neighbors": args.neighbors, "similarity": args.similarity,
                 **({"anchor_min": args.anchor_min, "anchor_df": args.anchor_df, "anchor_cos": args.anchor_cos,
                     "anchor_days": args.anchor_days, "anchor_specific": not args.anchor_any,
-                    "anchor_share": args.anchor_share, "anchor_episodes": args.anchor_episodes} if args.rule == "anchor" else {}),
+                    "anchor_share": args.anchor_share, "anchor_episodes": args.anchor_episodes} if args.rule in ("anchor", "near") else {}),
+                **({"near_threshold": args.near_threshold, "near_override": args.near_override} if args.rule == "near" else {}),
             },
             live_label=args.live_label, title_seed=args.title_seed, progress=progress,
             retrieval_audit=retrieval_audit if retrieval_files else None,
