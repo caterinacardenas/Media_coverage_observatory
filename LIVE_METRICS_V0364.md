@@ -7,6 +7,25 @@ Misura del 6 dicembre 2026 sul codice live (release `main-20261206-near`, commit
 
 Le colonne "fino al 6 dicembre" riportano la regola ad ancore senza questo collegamento, in uso prima del passaggio.
 
+## Aggiornamento del 7 dicembre 2026: collegamento `near` limitato a 24 ore
+
+Dal 7 dicembre (release `main-20261207-near24h`, commit `08961d9`) il collegamento `near` considera solo eventi attivi nelle ultime 24 ore (`NEAR_GAP` in `observatory/topic_assignment.py`), invece delle 96 ore della finestra degli eventi. Il resto del documento descrive la regola del 6 dicembre, con 96 ore. Misure della regola attuale sullo stesso dataset:
+
+| Misura | `anchor` | `near` 96 h (6 dicembre) | **`near` 24 h (live dal 7 dicembre)** |
+|---|---:|---:|---:|
+| Articolo → evento, BCubed P / R | 71,1 / 54,7 | 71,1 / 54,7 | **71,1 / 54,7** |
+| Evento → topic, eventi del matcher, BCubed P / R | 36,1 / 14,9 | 35,1 / 27,9 | **38,4 / 24,8** |
+| Evento → topic, eventi del matcher, pairwise P / R | 43,3 / 5,7 | 41,2 / 13,1 | **47,1 / 11,6** |
+| Articolo → topic, BCubed P / R | 80,6 / 40,6 | 73,1 / 54,3 | **77,1 / 52,8** |
+| Articolo → topic, pairwise P / R | 83,3 / 12,1 | 70,1 / 24,0 | **76,8 / 22,4** |
+| Dieci pagine: articoli mancanti | 589 | 524 | **527** |
+| Dieci pagine: articoli di altre storie | 2 | 13 | **6** |
+| Dieci pagine: articoli aggiuntivi senza riferimento | 15 | 30 | **26** |
+| Giorno di picco corretto | 6/10 | 7/10 | **7/10** |
+| Precisione per collegamento evento → topic | 73% | 66% | **74%** |
+
+La precisione per collegamento giudica ogni collegamento evento → topic del replay con il topic annotato dell'articolo di apertura degli eventi (`scripts/near_link_precision.py`). Sulla pagina Manchester United gli articoli di altre storie scendono da 9 a 4. Le varianti a 12, 48 e 72 ore sono nel registro degli esperimenti, voce del 7 dicembre.
+
 ## In breve
 
 | Passaggio | Precisione BCubed | Richiamo BCubed | Precisione BCubed, solo gruppi annotati ≥ 2 | Precisione pairwise | Richiamo pairwise |
@@ -190,8 +209,10 @@ OBS_EVENT_GAP_HOURS=96 OBS_EVENT_SPAN_DAYS=14 \
   --snapshot "$D/articles.sqlite3" --gold "$D/clustering-reference/reference.sqlite3" \
   --history "$D/replay-history.sqlite3" \
   --embedding-archive var/experiments/labels-live-1e8078c/before-live-migration.sqlite3 \
-  --near-threshold 0.85 --near-override 0.90 \
-  --output var/experiments/live-metrics-v364/scores-near0.85.json
+  --near-threshold 0.85 --near-override 0.90 --near-gap-hours 24 \
+  --output var/experiments/live-metrics-v364/scores-near0.85-gap24.json
 ```
 
-Senza `--near-threshold` lo script misura la regola ad ancore in uso fino al 6 dicembre. Le metriche delle dieci pagine si ottengono con `scripts/benchmark_stories.py --rule near --near-threshold 0.85 --anchor-df 10 --anchor-cos 0.80 --settings var/experiments/live-settings-20261206.json` e gli stessi file di input (risultati in `var/experiments/near-085-live`). Ogni replay richiede circa 7–10 minuti. Il file JSON prodotto contiene, per ogni riga, anche il numero di gruppi, i gruppi singoli e i conteggi delle coppie.
+Senza `--near-gap-hours` lo script usa la finestra di 96 ore della regola del 6 dicembre (`scores-near0.85.json`).
+
+Senza `--near-threshold` lo script misura la regola ad ancore in uso fino al 6 dicembre. Le metriche delle dieci pagine si ottengono con `scripts/benchmark_stories.py --rule near --near-threshold 0.85 --near-gap-hours 24 --anchor-df 10 --anchor-cos 0.80 --settings var/experiments/live-settings-20261206.json` e gli stessi file di input (risultati in `var/experiments/near-085-gap24`; con 96 ore in `var/experiments/near-085-live`). La precisione per collegamento si ottiene con `scripts/near_link_precision.py <cartella>/decisions.jsonl --gold <reference.sqlite3>`. Ogni replay richiede circa 7–10 minuti. Il file JSON prodotto contiene, per ogni riga, anche il numero di gruppi, i gruppi singoli e i conteggi delle coppie.

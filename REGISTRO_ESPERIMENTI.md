@@ -234,7 +234,7 @@ Portare il matcher a `0.835` aumentava il richiamo dei topic, ma abbassava la pr
 
 ## 7 dicembre 2026 · Finestra temporale del collegamento `near`
 
-Per frenare la concatenazione dei collegamenti `near` (punto 2 di [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md)) il replay accetta `--near-gap-hours`: il matcher a soglia 0,85 cerca l'evento vicino solo fra quelli attivi nelle ultime N ore, invece delle 96 ore della finestra degli eventi. L'opzione è in `scripts/benchmark_stories.py` e `scripts/live_metrics.py`; il worker non è cambiato. Impostazioni live (`var/experiments/live-settings-20261206.json`), benchmark v0364.
+Per frenare la concatenazione dei collegamenti `near` (punto 2 di [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md)) il replay accetta `--near-gap-hours`: il matcher a soglia 0,85 cerca l'evento vicino solo fra quelli attivi nelle ultime N ore, invece delle 96 ore della finestra degli eventi. L'opzione è in `scripts/benchmark_stories.py` e `scripts/live_metrics.py`. Impostazioni live (`var/experiments/live-settings-20261206.json`), benchmark v0364.
 
 **Diagnosi preliminare degli eventi rimasti soli.** Nel replay `near-085-live`, 9.187 eventi annotati restano soli con `insufficient_action_evidence`. Solo per 1.197 un topic corretto era fra i candidati: 771 sviluppi della stessa storia e 426 frammenti dello stesso evento annotato. Collegarli per sola similarità avrebbe precisione fra il 32% (0,80–0,85) e il 67% (≥ 0,90, 60 casi); con un nome raro in comune e similarità ≥ 0,85 il 66%. Una regola per similarità non è quindi utile; la leva resta l'estrattore dei fatti.
 
@@ -251,9 +251,16 @@ Per frenare la concatenazione dei collegamenti `near` (punto 2 di [PROSSIMI_PASS
 
 Articolo → evento non cambia (71,1% / 54,7%). Il giorno di picco corretto resta 7/10 in tutte le varianti. A 24 ore gli articoli di altre storie sulla pagina Manchester United scendono da 9 a 4. A 12 ore la precisione sale ancora, ma il richiamo scende di altri 2 punti e compaiono 4 articoli di altre storie sulla pagina di Las Vegas.
 
-La variante a 24 ore toglie 158 collegamenti sbagliati e 82 giusti, con 3 articoli mancanti in più sulle pagine: è la candidata per il live. Il passaggio richiede una modifica al worker e l'autorizzazione dell'operatore. Risultati in `var/experiments/near-085-gap{12,24,48,72}` e `var/experiments/live-metrics-v364/scores-near0.85-gap{12,24}.json`.
+La variante a 24 ore toglie 158 collegamenti sbagliati e 82 giusti, con 3 articoli mancanti in più sulle pagine. Il giudizio dei collegamenti si ripete con `scripts/near_link_precision.py`. Risultati in `var/experiments/near-085-gap{12,24,48,72}` e `var/experiments/live-metrics-v364/scores-near0.85-gap{12,24}.json`.
 
 Il 7 dicembre il worker è stato fermato su indicazione dell'operatore dalle 14:28 alle 14:34 per lanciare i replay in parallelo; il ciclo 950 ha recuperato le ultime tre ore.
+
+**In produzione dal 7 dicembre 2026, 15:00.** Su decisione dell'operatore il commit `08961d9` ha portato nel worker la costante `NEAR_GAP = 24 ore` (`observatory/topic_assignment.py`), usata dal collegamento in `observatory/clustering.py` e da `scripts/backfill_near_links.py`. Non è un campo di `ClusteringSettings`, quindi la versione di clustering non cambia. Un test verifica che un evento inattivo da 30 ore non riceva il collegamento.
+- Prima del passaggio il worker è stato fermato fra due cicli. Il database è stato copiato con l'API di backup SQLite in `~/.local/share/media-coverage-observatory/backups/near-24h-20261207T135948Z` (`quick_check` superato), insieme al drop-in precedente del worker.
+- La release `main-20261207-near24h` è l'esportazione del commit `08961d9`. Il drop-in `99-zzz-live-main.conf` del solo worker punta a questa release; le tre unità delle dashboard restano su `main-20261206-near`, perché il codice che servono non è cambiato.
+- Il cambio non è retroattivo: i topic uniti con la finestra di 96 ore dal 1° al 7 dicembre restano come sono.
+- Primo ciclo sulla nuova release (951): 111 articoli acquisiti, clustering in 432 secondi come prima, versione di clustering invariata (`dc14d334ef4351d0decb`). Decisioni sui topic: 5 `near_merge`, 1 `shared_anchor`, 85 `insufficient_action_evidence`.
+- Rollback: si ripristina il drop-in salvato nel backup, poi `systemctl --user daemon-reload` e riavvio del worker.
 
 ## Mappa delle cartelle del progetto
 
@@ -378,7 +385,8 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `21478edb10b139a9071f19be11086061e6d85d91-story-evidence` | Worker con evidenza stretta (`OBS_TOPIC_ASSIGNMENT=evidence`), in uso fino al 6 dicembre. |
 | `3dd9b00526598e75d9cec6bef8fb4a753979ae7f-anchor-rule` | Worker con regola ad ancore, in uso il 6 dicembre fino all’allineamento. |
 | `main-20261206` | Snapshot di `main` usato il 6 dicembre fino al passaggio alla regola `near`. |
-| `main-20261206-near` | Snapshot di `main` in uso su tutte e quattro le unità, con drop-in `99-zzz-live-main.conf` e worker in modalità `near`. |
+| `main-20261206-near` | Snapshot di `main` con la regola `near` a 96 ore. Dal 7 dicembre è usato dalle tre unità delle dashboard; il worker lo ha usato fino alle 15:00 del 7 dicembre. |
+| `main-20261207-near24h` | Snapshot del commit `08961d9`, in uso sul worker dal 7 dicembre con la regola `near` limitata a 24 ore (drop-in `99-zzz-live-main.conf`). |
 | `c005827f60d5cdb502b01aa1a91f8a8c15936741` | Snapshot del rinnovo della dashboard del 2 dicembre. |
 | `fc6195b458f83794c2729f52845f83d056533fab` | Snapshot del passaggio al Benchmark A per le nuove assegnazioni ai topic. |
 
@@ -389,6 +397,7 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `~/.local/share/media-coverage-observatory/backups/anchor-rule-20261206T151305Z` | Copia del database e drop-in del worker prima della regola ad ancore. |
 | `~/.local/share/media-coverage-observatory/backups/near-rule-20261206T180236Z` | Copia del database e drop-in del worker prima della regola `near`. |
 | `~/.local/share/media-coverage-observatory/backups/near-backfill-20261206T190640Z` | Copia del database prima dell'applicazione retroattiva della regola `near`. |
+| `~/.local/share/media-coverage-observatory/backups/near-24h-20261207T135948Z` | Copia del database e drop-in del worker prima della finestra di 24 ore per `near`. |
 | `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z` | Archivi, diff e stato dei sei worktree rimossi il 6 dicembre. |
 | `~/.local/share/media-coverage-observatory/rollouts` | Archivio locale delle prove di applicazione della configurazione. |
 | `~/.local/share/media-coverage-observatory/rollouts/event-threshold-0879-20261203` | Backup e copie per verificare la soglia evento `0.879`, inclusi test di avvio e confronti parziali. |
