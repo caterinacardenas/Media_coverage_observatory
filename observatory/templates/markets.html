@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% from "markets_charts.html" import markets_chart %}
+
+{% block title %}Coverage and markets · Media Coverage Observatory{% endblock %}
+
+{% block main %}
+  {% if results and results.mode == 'demo' %}
+    <div class="demo-notice"><span class="status-dot" aria-hidden="true"></span> Example data <span>· Companies, headlines and results are fictional</span></div>
+  {% endif %}
+  <header class="page-head markets-head">
+    <div>
+      <h1>Coverage and markets</h1>
+      <p>When a Dow Jones company makes more news than usual, does its share price also make a bigger move after accounting for the wider market?</p>
+    </div>
+    {% if results and results.mode != 'demo' %}
+      <div class="update markets-updated">
+        <span>{{ ('Official result as of ' ~ (results.official_as_of|day_label('year'))) if results.status == 'official' else 'Provisional, updated daily' }}</span>
+        <strong>Data through {{ results.through|day_label('year') }}</strong>
+      </div>
+    {% endif %}
+  </header>
+
+  {% if results %}
+    <section class="panel markets-summary" aria-label="What we found">
+      <div>
+        <h2>What we found</h2>
+        <p>{{ results.answer }}</p>
+        <p class="markets-period">{{ 'Example period' if results.mode == 'demo' else 'Study period' }} · {{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</p>
+      </div>
+      <div>
+        <dl class="metrics markets-metrics">
+          <div><dt>Days the market was open</dt><dd>{{ results.days }}</dd></div>
+          <div><dt>Companies</dt><dd>{{ results.companies|length }}</dd></div>
+          <div><dt>Big news days</dt><dd>{{ results.peaks }}</dd></div>
+        </dl>
+        <p class="markets-count-note">Big news days are counted per company, leaving out results announcements and the next trading day.</p>
+      </div>
+    </section>
+
+    {% set questions = {
+      'H1': 'Do bigger moves happen on the same day as more news?',
+      'H2': 'Does the news come first?',
+      'H3': 'Does the share price move first?',
+      'H4': 'Do shares do better or worse than the market?'
+    } %}
+    <section class="panel markets-section" aria-labelledby="markets-hypotheses-heading">
+      <header class="panel-head"><h2 id="markets-hypotheses-heading">Four questions, four answers</h2></header>
+      <dl class="markets-answers">
+        {% for item in results.hypotheses %}
+          <div><dt>{{ questions.get(item.id, item.label) }}</dt><dd>{{ item.conclusion }}</dd></div>
+        {% endfor %}
+      </dl>
+      <details class="markets-alternate">
+        <summary>Show estimates, uncertainty and sample sizes</summary>
+        <div class="table-wrap">
+          <table class="markets-hypotheses">
+            <thead>
+              <tr><th scope="col">Hypothesis</th><th scope="col" class="numeric">Estimate</th>
+                <th scope="col">95% confidence interval</th><th scope="col" class="numeric">Observations</th>
+                <th scope="col">Interpretation</th></tr>
+            </thead>
+            <tbody>
+              {% for item in results.hypotheses %}
+                <tr>
+                  <th scope="row"><small>{{ item.id }}</small> {{ item.label }}</th>
+                  <td class="numeric">{{ '%+.2f'|format(item.estimate) if item.estimate is not none else 'Unavailable' }}</td>
+                  <td class="markets-interval">{% if item.interval %}{{ '%+.2f'|format(item.interval[0]) }} to {{ '%+.2f'|format(item.interval[1]) }}{% else %}Unavailable{% endif %}</td>
+                  <td class="numeric">{{ item.n|count }}</td>
+                  <td>{{ item.conclusion }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="markets-panel-note">An uncertainty range that crosses zero leaves the direction of the link unclear.</p>
+      </details>
+    </section>
+
+    <div class="markets-pair markets-section">
+      <section class="panel" aria-labelledby="markets-lag-heading">
+        <header class="panel-head">
+          <div>
+            <h2 id="markets-lag-heading">Which happened first?</h2>
+            <p>Share price moves before, on and after a busier news day</p>
+          </div>
+        </header>
+        {{ markets_chart(charts.lag[0], 'markets-lag-heading') }}
+        <p class="markets-panel-note">Higher dots mean that more news went with bigger price moves. The thin bars show how uncertain each estimate is.</p>
+        {% if charts.lag[1] and charts.lag[1].series %}
+          <details class="markets-alternate">
+            <summary>See whether shares did better or worse than the market</summary>
+            <h3 id="markets-lag-signed-heading">Direction of the move</h3>
+            {{ markets_chart(charts.lag[1], 'markets-lag-signed-heading') }}
+          </details>
+        {% endif %}
+      </section>
+
+      <section class="panel" aria-labelledby="markets-event-heading">
+        <header class="panel-head">
+          <div>
+            <h2 id="markets-event-heading">How big were the moves?</h2>
+            <p>Average difference between a stock’s move and the wider market’s</p>
+          </div>
+        </header>
+        {% set event = charts.event[0] %}
+        {% if event and event.labels|length == 5 and event.series|length == 2 %}
+          <dl class="markets-comparison">
+            {% for series in event.series %}
+              {% set point = series.points[2] %}
+              <div>
+                <dt>{{ 'On big news days' if loop.first else 'On usual news days' }}</dt>
+                <dd>{{ '%.1f'|format(point[0]) ~ event.unit if point else 'Unavailable' }}</dd>
+              </div>
+            {% endfor %}
+          </dl>
+        {% endif %}
+        {{ markets_chart(event, 'markets-event-heading') }}
+        <p class="markets-panel-note">A big news day is one when a company gets much more coverage than it usually did over the previous 20 trading days.</p>
+        <details class="markets-alternate">
+          <summary>See whether shares did better or worse than the market</summary>
+          <h3 id="markets-event-signed-heading">Direction of the move around big news days</h3>
+          {{ markets_chart(charts.event[1], 'markets-event-signed-heading') }}
+        </details>
+        <details class="markets-alternate">
+          <summary>Include days around company results ({{ results.peaks_with_earnings }} big news days)</summary>
+          <h3 id="markets-event-all-heading">Size of the move around big news days</h3>
+          {{ markets_chart(charts.event_all[0], 'markets-event-all-heading') }}
+          <h3 id="markets-event-all-signed-heading">Direction of the move</h3>
+          {{ markets_chart(charts.event_all[1], 'markets-event-all-signed-heading') }}
+        </details>
+      </section>
+    </div>
+
+    <section class="panel markets-section" aria-labelledby="markets-companies-heading">
+      <header class="panel-head"><h2 id="markets-companies-heading">Explore a company</h2></header>
+      <ul class="markets-companies">
+        {% for company in results.companies %}
+          <li><a href="{{ url_for('markets.company', ticker=company.ticker) }}">
+            <span class="markets-ticker">{{ company.ticker }}</span>
+            <strong>{{ company.name }}</strong>
+            <span aria-hidden="true">→</span>
+          </a></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% else %}
+    <section class="panel source-card">
+      <h2>Results pending</h2>
+      <p>The first study results will appear once the news and market data are ready.</p>
+    </section>
+  {% endif %}
+
+  <section class="panel source-card markets-section">
+    <h2>How the comparison works</h2>
+    <p>We use SPY, a fund that tracks large US companies, as a measure of the wider market. For example, if the market rises 1% while a company’s shares fall 2%, the gap is 3 percentage points.</p>
+    <p>GNews gives us an estimated count from a sample of English-language news. Searches can miss relevant stories or pick up unrelated ones. The study also covers a short period.</p>
+    <p>News windows end at 16:00 in New York. Publication times are shown in Rome time.</p>
+    <p>This study measures association, not causation. It does not predict prices.</p>
+  </section>
+{% endblock %}

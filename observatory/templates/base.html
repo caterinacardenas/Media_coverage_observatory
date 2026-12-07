@@ -10,6 +10,9 @@
   {% if request.endpoint == 'home' %}
     <script defer src="{{ url_for('static', filename='dashboard-pagination.js') }}"></script>
   {% endif %}
+  {% if request.blueprint == 'markets' %}
+    <script defer src="{{ url_for('static', filename='markets-chart.js') }}"></script>
+  {% endif %}
 </head>
 <body class="view-{{ request.endpoint or 'unknown' }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -22,6 +25,9 @@
       <nav aria-label="Main">
         <a href="{{ url_for('home', **params) }}" {% if request.endpoint == 'home' %}aria-current="page"{% endif %}>Overview</a>
         <a href="{{ url_for('coverage', **params) }}" {% if request.endpoint == 'coverage' %}aria-current="page"{% endif %}>Data coverage</a>
+        {% if markets_enabled %}
+          <a href="{{ url_for('markets.overview') }}" {% if request.blueprint == 'markets' %}aria-current="page"{% endif %}>Coverage and markets</a>
+        {% endif %}
       </nav>
     </div>
   </header>

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "markets_charts.html" import markets_chart %}
+
+{% block title %}{{ company.name }} · Coverage and markets{% endblock %}
+
+{% block main %}
+  {% if results.mode == 'demo' %}
+    <div class="demo-notice"><span class="status-dot" aria-hidden="true"></span> Example data <span>· Company, prices and headlines are fictional</span></div>
+  {% endif %}
+  <header class="detail-head markets-company-head">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="{{ url_for('markets.overview') }}">Coverage and markets</a>
+      <span aria-hidden="true">/</span><span>{{ company.ticker }}</span>
+    </nav>
+    <h1>{{ company.name }}</h1>
+    <p>{{ results.start|day_label('year') }} – {{ results.through|day_label('year') }} · News windows end at 16:00 in New York</p>
+  </header>
+  <div class="markets-pair">
+    <section class="panel" aria-labelledby="markets-coverage-heading">
+      <header class="panel-head">
+        <div><h2 id="markets-coverage-heading">How much news did the company get?</h2><p>Estimated articles found on each day the market was open</p></div>
+      </header>
+      {% if coverage.labels %}
+        {{ markets_chart(coverage, 'markets-coverage-heading') }}
+        <p class="markets-panel-note">Teal marks a day with much more news than usual. Orange marks a company results announcement. Shading means the article count is missing.</p>
+      {% else %}
+        <p class="empty">No sessions are available for this company.</p>
+      {% endif %}
+    </section>
+    <section class="panel" aria-labelledby="markets-price-heading">
+      <header class="panel-head">
+        <div>
+          <h2 id="markets-price-heading">How did the shares move?</h2>
+          {% if performance %}<p>The company’s shares compared with the wider market</p>{% endif %}
+        </div>
+      </header>
+      {% if performance %}
+        {{ markets_chart(performance, 'markets-price-heading') }}
+        <p class="markets-panel-note">Both lines start at 100. A reading of 105 means a 5% rise from the start. A gap means the closing value is missing.</p>
+      {% else %}
+        <p class="empty">No performance series is available for display.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="markets-pair markets-section">
+    <section class="panel facts" aria-labelledby="markets-company-result">
+      <h2 id="markets-company-result">Did more news go with bigger moves?</h2>
+      {% if company.answer %}<p class="archive-span">{{ company.answer }}</p>{% endif %}
+      <p class="archive-span">This company’s result is a rough guide. The main study combines all companies.</p>
+      {% if company.estimate is not none %}
+        <details class="markets-company-estimate">
+          <summary>Show the company’s estimate and uncertainty</summary>
+          <dl>
+            <div><dt>Spearman correlation</dt><dd>{{ '%+.2f'|format(company.estimate) }}</dd></div>
+            <div><dt>95% confidence interval</dt><dd>{{ '%+.2f'|format(company.interval[0]) }} to {{ '%+.2f'|format(company.interval[1]) }}</dd></div>
+            <div><dt>Days included</dt><dd>{{ company.n|count }}</dd></div>
+          </dl>
+        </details>
+      {% endif %}
+      <p class="archive-span">Association does not establish cause. This study does not predict prices.</p>
+    </section>
+    <section class="panel" aria-labelledby="markets-headlines-heading">
+      <header class="panel-head"><div><h2 id="markets-headlines-heading">Latest headlines</h2><p>Publication times in Rome</p></div></header>
+      {% if articles %}
+        <ul class="article-list">
+          {% for article in articles %}
+            <li>
+              <p>{{ article.publisher }} · {{ article.published_at|local_time }}</p>
+              <a href="{{ article.url }}" rel="noopener noreferrer">{{ article.title }}</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty">No headlines are available for this company.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

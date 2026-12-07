@@ -9,6 +9,7 @@ Il [registro degli esperimenti](REGISTRO_ESPERIMENTI.md) raccoglie i risultati, 
 - [ ] **Qualità del clustering.** Confrontare Snowflake con modelli alternativi usando il riferimento annotato e valutare un cambio se riduce gli errori. [Riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md)
 - [ ] **Raggruppamento evento → topic.** Ridurre la contaminazione introdotta dalla regola `near` e controllare a campione le decisioni `near_merge` e `shared_anchor`. Direzioni e stato di partenza in [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md).
 - [ ] **Articoli in italiano su GNews.** Rilevare giorno per giorno quali articoli e testate restituisce GNews con `lang=it`, quanti articoli unici si ottengono e dove il campionamento limita i risultati.
+- [ ] **Copertura e mercati.** Completare la revisione delle ricerche, lo storico e il protocollo `quality/07_MARKETS_COVERAGE_PROTOCOL.md`, poi attivare `markets-daily` con un timer. Vedi [Copertura e mercati](#copertura-e-mercati-studio-facoltativo).
 - [ ] **Feed RSS.** Verificare se i feed delle testate possono alimentare l'osservatorio, controllando disponibilità, frequenza di aggiornamento e metadati forniti.
 
 ## Avvio locale con dati di prova
@@ -25,6 +26,42 @@ python -m venv .venv
 ```
 
 Apri [la dashboard locale](http://127.0.0.1:8000). Il comando `serve` usa Waitress. Per cambiare porta, aggiungi `--port` al comando.
+
+## Copertura e mercati (studio facoltativo)
+
+Lo studio verifica se, per le aziende del Dow Jones, i giorni di borsa con una copertura GNews insolitamente alta coincidono con movimenti del titolo più ampi del solito, al netto del mercato (SPY). Misura un'associazione, non una causa, e non fa previsioni. Usa un archivio SQLite separato, indicato da `OBS_MARKETS_DB_PATH`. Se la variabile non è impostata, la pagina "Coverage and markets" non compare e il resto del sito non cambia.
+
+Anteprima con dati inventati, senza chiavi:
+
+```bash
+python -m observatory markets-demo --output var/markets/demo.sqlite3
+OBS_MARKETS_DB_PATH=var/markets/demo.sqlite3 python -m observatory serve
+```
+
+Fasi sul server, nell'ordine:
+
+1. `markets-calendar --max-requests 1`: calendario delle sedute da SPY (Twelve Data). Fissa i 20 giorni di preparazione e i 2 mesi di storico.
+2. `markets-review --companies var/markets/candidates.json`: campioni per la verifica manuale della pertinenza delle ricerche, nel periodo di preparazione.
+3. `markets-backfill --companies … --latest-sessions N --max-requests M`: notizie storiche a lotti approvati, dalle sedute più recenti.
+4. `markets-daily --companies …`: dopo la chiusura di Wall Street (dalle 22:30 ora italiana). Aggiorna i prezzi corretti per frazionamenti e dividendi di SPY e delle aziende e aggiunge le nuove sedute. Raccoglie una finestra GNews per azienda per ogni seduta dopo lo storico, con fino a 3 tentativi per le finestre fallite. Una volta a settimana aggiorna le date delle trimestrali dalla SEC, poi ricalcola i risultati. Un secondo avvio nello stesso giorno non ripete le richieste già riuscite.
+5. `markets-analyze --companies …`: ricalcola i risultati senza rete.
+
+| Variabile | Uso |
+| --- | --- |
+| `OBS_MARKETS_DB_PATH` | Archivio dello studio, separato da quello dell'osservatorio. |
+| `GNEWS_API_KEY` o `GNEWS_API_KEY_FILE` | Notizie. Lo studio usa al massimo 80 richieste per giorno UTC, accanto al worker. |
+| `TWELVE_DATA_API_KEY` | Calendario e prezzi giornalieri, circa 31 chiamate al giorno con una pausa di 8 secondi. |
+| `SEC_USER_AGENT` | Nome e contatto richiesti dalla SEC per le date delle trimestrali. Senza questa variabile le trimestrali non vengono aggiornate. |
+| `OBS_MARKETS_OFFICIAL_DATE` | Data di riferimento (`YYYY-MM-DD`). Il risultato calcolato fino a quella data si salva una sola volta in `<db>.official.json`. |
+
+L'analisi scrive `<db>.results.json`, letto dalla pagina, e aggiorna la tabella di visualizzazione con le chiusure ribasate a 100. Definizioni: copertura `C = log(1 + totalArticles)`; copertura anomala rispetto ai 20 giorni di borsa precedenti; `AR` = rendimento logaritmico dell'azienda meno quello di SPY; giorni di trimestrale = giorno del comunicato e seduta successiva. Ipotesi:
+
+- **H1**: copertura anomala e `|AR|` nello stesso giorno;
+- **H2**: la copertura precede il movimento (ritardo +1);
+- **H3**: il movimento precede la copertura (ritardo −1);
+- **H4**: copertura anomala e segno di `AR`.
+
+Le stime sono correlazioni di Spearman su tutte le coppie azienda–giorno, con intervalli al 95% da un bootstrap a blocchi di 5 giorni comuni a tutte le aziende e la correzione di Benjamini–Hochberg. Completano l'analisi l'event study sui picchi di copertura (z > 2), una regressione con effetti fissi per azienda ed errori raggruppati per giorno e la robustezza con le testate uniche.
 
 ## Pilot su Ubuntu con GNews e Ollama
 

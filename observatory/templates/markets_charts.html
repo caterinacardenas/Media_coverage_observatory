@@ -1,0 +1,53 @@
+{% macro markets_chart(chart, heading_id) %}
+{% if chart and chart.labels and chart.series %}
+<div class="chart markets-chart" data-markets-chart>
+  <div class="canvas-wrap">
+    <canvas tabindex="0" aria-labelledby="{{ heading_id }}" aria-describedby="{{ heading_id }}-hint"></canvas>
+    <div class="chart-tooltip" aria-live="polite" hidden></div>
+  </div>
+  <p id="{{ heading_id }}-hint" class="visually-hidden">Use the left and right arrow keys to inspect each value.</p>
+  <ul class="chart-legend markets-legend">
+    {% for series in chart.series %}
+      <li><span class="markets-swatch series-{{ series.color }}{% if series.dashed %} dashed{% endif %}" aria-hidden="true"></span>{{ series.label }}</li>
+    {% endfor %}
+  </ul>
+  <details class="chart-data" open>
+    <summary>Show the numbers behind this chart</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">{{ 'Trading day' if chart.labels[0].day else 'Compared with the news day' }}</th>
+            {% for series in chart.series %}<th scope="col">{{ series.label }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for label in chart.labels %}
+            {% set idx = loop.index0 %}
+            <tr>
+              <th scope="row">
+                {{ label.day|day_label('year') if label.day else label.text }}
+                {% if label.offset is defined %}<small>({{ '%+d'|format(label.offset) if label.offset else '0' }})</small>{% endif %}
+                {% if label.earnings %}<small>• Quarterly results</small>{% endif %}
+                {% if label.peak %}<small>• Big news day</small>{% endif %}
+                {% if label.early_close %}<small>• Early close</small>{% endif %}
+                {% if label.truncated %}<small>• First page capped</small>{% endif %}
+              </th>
+              {% for series in chart.series %}
+                {% set point = series.points[idx] %}
+                <td>{% if point is not none %}
+                  {{ point[0] }}{{ chart.unit }}
+                  {% if point|length == 3 %}<small>({{ point[1] }} to {{ point[2] }})</small>{% endif %}
+                {% else %}Missing{% endif %}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  <script type="application/json">{{ chart|tojson }}</script>
+</div>
+{% else %}
+<p class="empty">There are too few observations to show this chart.</p>
+{% endif %}
+{% endmacro %}

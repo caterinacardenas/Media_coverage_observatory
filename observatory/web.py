@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from flask import Flask, abort, render_template, request, url_for
 
 from . import reports
+from .markets.web import register_markets
 from .models import ROME, parse_timestamp, utc_now
 from .sources import CATEGORIES
 
@@ -91,6 +92,7 @@ def create_app(archive, *, category_view=False, topic_tags_only=False, daily_eve
     app = Flask(__name__)
     app.jinja_env.globals["category_view"] = category_view
     app.jinja_env.globals["categories"] = CATEGORIES
+    register_markets(app)
     app.jinja_env.filters["day_label"] = format_day
     app.jinja_env.filters["local_time"] = format_time
     app.jinja_env.filters["count"] = lambda value: f"{value:,}"

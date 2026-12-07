@@ -128,6 +128,23 @@ Applicando la patch incrementale alla release precedente ho ricostruito tutti i 
 
 **Conservato dopo conferma il 4 dicembre 2026.** Il worktree rimane disponibile con il suo archivio, la revisione provvisoria, i demo, le figure e le patch. La ricerca e la relativa validazione possono riprendere da questa directory.
 
+**Integrato su `main` il 7 dicembre 2026.** Il lavoro del worktree (commit `ffa598e`) è stato portato su `main` e completato con:
+
+- prezzi giornalieri corretti per frazionamenti e dividendi (`adjust=all`);
+- estensione del calendario con le nuove sedute;
+- date delle trimestrali dagli 8-K SEC con Item 2.02. `acceptanceDateTime` è in UTC: i comunicati Apple delle 16:30 di New York risultano alle 20:30Z d'estate e alle 21:30Z d'inverno;
+- analisi H1–H4 con ritardi da −2 a +2, event study, regressione e risultati per azienda;
+- comandi `markets-daily` e `markets-analyze`.
+
+L'ipotesi principale (H1) è che la copertura anomala del giorno `t` sia associata a `|AR|` dello stesso giorno, al netto di SPY. Restano da fare:
+
+- la revisione manuale delle ricerche;
+- lo storico completo;
+- il protocollo congelato `quality/07_MARKETS_COVERAGE_PROTOCOL.md`;
+- il report `quality/08_MARKETS_COVERAGE_ANALYSIS.md`.
+
+Istruzioni nel [README](README.md#copertura-e-mercati-studio-facoltativo).
+
 ## 4 dicembre 2026 · Primo replay delle storie
 
 `story-prototype` è stato aperto alle 14:46. Il prototipo prova a collegare nel tempo gli sviluppi della stessa vicenda. La similarità degli embedding propone i candidati, mentre riferimenti espliciti nei titoli e nelle descrizioni, come un’edizione numerata o un riferimento a una decisione, permettono il collegamento. Il benchmark riproduce le acquisizioni in ordine cronologico, usando a turno eventi annotati e generati dal matcher.

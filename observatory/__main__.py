@@ -15,6 +15,7 @@ from .archive import Archive, get_state, set_default, topic_concept_tags_ready
 from .cleanup import purge_excluded_outlets, purge_technical_articles
 from .clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from .demo import DEMO_TOPIC_THRESHOLD, DemoEmbedder, build_demo
+from .markets import cli as markets_cli
 from .models import ROME, Window, days_between, utc_now, utc_text
 from .sources import GNews, Sampling, bounded_int
 
@@ -53,6 +54,7 @@ def parse_args():
     serve.add_argument("--host", default=os.getenv("OBS_HOST", "127.0.0.1"))
     serve.add_argument("--port", type=int, default=os.getenv("OBS_PORT", "8000"))
     serve.add_argument("--categories", action="store_true", help="Serve the category dashboard in read-only mode")
+    markets_cli.add_commands(commands)
     return parser.parse_args()
 
 
@@ -177,6 +179,9 @@ def probe(args):
 
 
 def run(args):
+    if args.command in markets_cli.COMMANDS:
+        return markets_cli.run(args, gnews_key)
+
     if args.command == "probe":
         return probe(args)
 
