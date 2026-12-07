@@ -8,9 +8,13 @@ Per le aziende del Dow Jones, i giorni di borsa in cui un'azienda riceve una cop
 
 ## Periodi
 
-- **Preparazione**: 20 sedute (4 settembre – 2 ottobre 2026). Servono per verificare le ricerche e come base iniziale per misurare cosa è "più del solito". Non entrano nell'analisi.
-- **Storico**: 5 ottobre – 3 dicembre 2026, gli ultimi 2 mesi di borsa conclusi prima della raccolta.
+Il periodo è stato ridotto il 7 dicembre 2026 con la decisione 4. È una deviazione dichiarata.
+
+- **Preparazione**: 20 sedute, 7 ottobre – 3 novembre 2026. Servono per il secondo controllo delle ricerche e come base iniziale per misurare cosa è "più del solito". Non entrano nell'analisi.
+- **Storico analizzato**: 21 sedute, 4 novembre – 3 dicembre 2026.
 - **Aggiornamento giornaliero**: dalla seduta successiva fino alla data di riferimento ufficiale (`OBS_MARKETS_OFFICIAL_DATE`, da fissare).
+
+La prima revisione delle ricerche usava la preparazione originale (4 settembre – 2 ottobre).
 
 ## Variabili e ipotesi
 
@@ -68,6 +72,20 @@ Il protocollo prevedeva la correzione solo per le aziende con troppi articoli fu
 
 **Perché.** Il 70% (GS) e il 75% (JPM) degli articoli erano la banca che commenta altri titoli, il petrolio o i tassi. È un problema strutturale delle banche d'affari: una ricerca più stretta perderebbe anche le notizie vere. Contare quei commenti come "copertura della banca" falserebbe la misura.
 
+### Decisione 4 · Un mese di storico invece di due, preparazione spostata a ottobre
+
+**Perché.** I risultati servono entro mercoledì 9 dicembre. Con il worker live rallentato a un ciclo ogni 60 minuti per due giorni, lo studio dispone di circa 500 richieste GNews al giorno. Due mesi di storico (~1.630 richieste) non ci stanno, un mese sì.
+
+La preparazione si sposta subito prima del mese analizzato perché la copertura anomala confronta ogni giorno con i 20 giorni di borsa precedenti, che devono essere raccolti e consecutivi. Una base fissa su settembre avrebbe risparmiato poche richieste, ma avrebbe confrontato novembre con un mese diverso, per esempio con il lancio dell'iPhone per Apple.
+
+Costo: meno giorni significa intervalli più larghi e meno picchi di copertura. I risultati per singola azienda sono solo illustrativi.
+
+### Decisione 5 · Escluse subito sei aziende a basso volume
+
+Amgen, American Express, Salesforce, Cisco, Sherwin-Williams e UnitedHealth sono escluse prima del secondo giro.
+
+**Perché.** Nella prima revisione avevano una mediana tra 0 e 3 articoli al giorno con ricerche già ampie, quindi non c'era una correzione possibile. Il controllo completo le avrebbe quasi certamente escluse, e raccoglierle avrebbe consumato circa 250 richieste del budget di decisione 4. Restano 22 aziende.
+
 ### Prima revisione (7 dicembre 2026)
 
 Campione su 10–11 sedute di preparazione su 20, 300 articoli valutati per le 15 aziende con volume sufficiente. Percentuali fuori tema con il criterio largo:
@@ -83,7 +101,7 @@ Su 32 articoli valutati anche nella revisione provvisoria del 4 dicembre, i giud
 
 ### Secondo giro
 
-Partecipano 28 aziende: 18 con ricerca corretta e 10 con ricerca invariata. La raccolta usa `markets-review --round 2`, con un budget separato dal primo giro, sull'intero periodo di preparazione. Per ogni azienda:
+Partecipano 22 aziende: 18 con ricerca corretta e 4 con ricerca invariata (AAPL, DIS, MSFT, NKE). La raccolta usa `markets-review --round 2`, con un budget separato dal primo giro, sui 20 giorni della nuova preparazione. Per ogni azienda:
 
 - nuovo campione di 20 articoli;
 - mediana sui 20 giorni.

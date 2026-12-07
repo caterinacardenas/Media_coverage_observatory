@@ -46,12 +46,15 @@ Fasi sul server, nell'ordine:
 4. `markets-daily --companies …`: dopo la chiusura di Wall Street (dalle 22:30 ora italiana). Aggiorna i prezzi corretti per frazionamenti e dividendi di SPY e delle aziende e aggiunge le nuove sedute. Raccoglie una finestra GNews per azienda per ogni seduta dopo lo storico, con fino a 3 tentativi per le finestre fallite. Una volta a settimana aggiorna le date delle trimestrali dalla SEC, poi ricalcola i risultati. Un secondo avvio nello stesso giorno non ripete le richieste già riuscite.
 5. `markets-analyze --companies …`: ricalcola i risultati senza rete.
 
+`markets-period --history-sessions N` accorcia lo studio alle ultime `N` sedute dello storico e sposta i 20 giorni di preparazione subito prima. Si usa dopo `markets-calendar` e prima di raccogliere le notizie.
+
 | Variabile | Uso |
 | --- | --- |
 | `OBS_MARKETS_DB_PATH` | Archivio dello studio, separato da quello dell'osservatorio. |
 | `GNEWS_API_KEY` o `GNEWS_API_KEY_FILE` | Notizie. Lo studio usa al massimo 80 richieste per giorno UTC, accanto al worker. |
 | `TWELVE_DATA_API_KEY` | Calendario e prezzi giornalieri, circa 31 chiamate al giorno con una pausa di 8 secondi. |
 | `SEC_USER_AGENT` | Nome e contatto richiesti dalla SEC per le date delle trimestrali. Senza questa variabile le trimestrali non vengono aggiornate. |
+| `OBS_MARKETS_GNEWS_DAILY_CAP` | Richieste GNews dello studio per giorno UTC (predefinito 80, massimo 600). Va alzato solo mentre il worker live gira meno spesso. |
 | `OBS_MARKETS_OFFICIAL_DATE` | Data di riferimento (`YYYY-MM-DD`). Il risultato calcolato fino a quella data si salva una sola volta in `<db>.official.json`. |
 
 L'analisi scrive `<db>.results.json`, letto dalla pagina, e aggiorna la tabella di visualizzazione con le chiusure ribasate a 100. Definizioni: copertura `C = log(1 + totalArticles)`; copertura anomala rispetto ai 20 giorni di borsa precedenti; `AR` = rendimento logaritmico dell'azienda meno quello di SPY; giorni di trimestrale = giorno del comunicato e seduta successiva. Ipotesi:

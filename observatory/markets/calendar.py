@@ -117,3 +117,25 @@ def collect_calendar(store, key, *, max_requests, now=None):
                            tuple(day.isoformat() for day in period))
         store.finish(connection, attempt, utc_now())
     return store.period()
+
+
+def shorten_period(store, history_sessions, preparation_sessions=20):
+    """Keep the last `history_sessions` of the historical period and move the preparation
+    period to the sessions right before them, so the 20-day baseline stays contiguous."""
+    period = store.period()
+    if period is None:
+        raise ValueError("Acquire the SPY calendar before changing the study period")
+    with store.transaction() as connection:
+        days = [row[0] for row in connection.execute(
+            "SELECT day FROM sessions WHERE day <= ? ORDER BY day", (period["history_end"],))]
+    # One extra session before the preparation period opens its first news window.
+    if not 1 <= history_sessions <= len(days) - preparation_sessions - 1:
+        raise ValueError("Not enough stored sessions for this history length")
+    history = days[-history_sessions:]
+    preparation = days[-history_sessions - preparation_sessions:-history_sessions]
+    with store.transaction(write=True) as connection:
+        connection.execute(
+            "UPDATE study_period SET prep_start = ?, prep_end = ?, history_start = ?, history_end = ?",
+            (preparation[0], preparation[-1], history[0], history[-1]),
+        )
+    return store.period()

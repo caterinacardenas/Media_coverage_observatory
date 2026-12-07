@@ -260,5 +260,31 @@ class ReviewRoundTests(unittest.TestCase):
         self.assertEqual(store.usage("gnews", "review:round-2", "2026-12-04"), ((len(SESSIONS) - 1) * 3, 0))
 
 
+class PeriodTests(unittest.TestCase):
+    def test_one_month_history_moves_preparation_next_to_it(self):
+        from observatory.markets.calendar import shorten_period
+        from observatory.markets.cli import gnews_daily_cap
+        from observatory.markets.news import study_windows
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = build_store(Path(directory.name) / "markets.sqlite3")
+        period = shorten_period(store, 21)
+        self.assertEqual(period["history_end"], SESSIONS[-1].isoformat())
+        self.assertEqual(period["history_start"], SESSIONS[-21].isoformat())
+        self.assertEqual(period["prep_end"], SESSIONS[-22].isoformat())
+        self.assertEqual(period["prep_start"], SESSIONS[-41].isoformat())
+        self.assertEqual(len(study_windows(store)), 20)
+        self.assertEqual(len(study_windows(store, historical=True)), 21)
+        with self.assertRaises(ValueError):
+            shorten_period(store, len(SESSIONS))
+        results, _ = analyze(store, COMPANIES, repetitions=50)
+        self.assertEqual(results["days"], 21)
+        with patch.dict("os.environ", {"OBS_MARKETS_GNEWS_DAILY_CAP": "500"}):
+            self.assertEqual(gnews_daily_cap(), 500)
+        with patch.dict("os.environ", {"OBS_MARKETS_GNEWS_DAILY_CAP": "900"}), self.assertRaises(ValueError):
+            gnews_daily_cap()
+
+
 if __name__ == "__main__":
     unittest.main()
