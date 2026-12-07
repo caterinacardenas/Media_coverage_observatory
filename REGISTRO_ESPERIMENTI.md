@@ -12,6 +12,7 @@ I percorsi sotto `var/` e nelle directory operative identificano materiali local
 - [Esperimento di assegnazione evento–topic v13](quality/04_EVENT_TO_TOPIC_RULE_EXPERIMENT_V13.md)
 - [Validazione dell’assegnazione evento–topic v0364](quality/05_EVENT_TO_TOPIC_RULE_VALIDATION_V0364.md)
 - [Esperimento sulle ancore nominali v0364](quality/06_EVENT_TO_TOPIC_NAME_ANCHOR_EXPERIMENT_V0364.md)
+- [Protocollo dello studio copertura e mercati (bozza)](quality/07_MARKETS_COVERAGE_PROTOCOL.md)
 - [Replay delle storie (prototipo)](quality/STORY_REPLAY.md)
 - [Recupero dei candidati per le storie](quality/STORY_RETRIEVAL.md)
 - [Verifica testuale dei collegamenti fra storie](quality/STORY_VERIFICATION.md)
@@ -144,6 +145,8 @@ L'ipotesi principale (H1) è che la copertura anomala del giorno `t` sia associa
 - il report `quality/08_MARKETS_COVERAGE_ANALYSIS.md`.
 
 Istruzioni nel [README](README.md#copertura-e-mercati-studio-facoltativo).
+
+Il 7 dicembre la prima revisione delle ricerche ha portato a tre decisioni: criterio largo di pertinenza, una correzione della ricerca anche per le aziende escluse per volume, esclusione di Goldman Sachs e JPMorgan. Le motivazioni sono nel [protocollo](quality/07_MARKETS_COVERAGE_PROTOCOL.md). Segue un secondo giro di controllo su 28 aziende.
 
 ## 4 dicembre 2026 · Primo replay delle storie
 

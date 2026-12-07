@@ -19,7 +19,7 @@ from observatory.markets.analysis import abnormal, analyze, publish
 from observatory.markets.calendar import NYSE_CLOSED_2026, news_window
 from observatory.markets.prices import collect_earnings, collect_prices, parse_earnings, session_day
 from observatory.markets.store import MarketsStore
-from observatory.models import days_between, utc_text
+from observatory.models import days_between, stable_json, utc_text
 from observatory.web import create_app
 
 COMPANIES = {
@@ -71,7 +71,7 @@ def build_store(path, *, coupled=True, seed=7):
                 window_attempt = connection.execute(
                     """INSERT INTO api_attempts (provider, batch, request_key, utc_day, started_at, status)
                        VALUES ('gnews', 'test', ?, '2026-12-04', '2026-12-04T00:00:00+00:00', 'ok')""",
-                    (f"{ticker}:{day}",)).lastrowid
+                    (stable_json([ticker, day.isoformat(), company["query"]]),)).lastrowid
                 missing = index == 40 and number == 0
                 connection.execute(
                     "INSERT INTO news_windows VALUES (?, ?, ?, ?, ?, 24, ?, 25, 10, ?, 1, ?)",
@@ -235,6 +235,29 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(company.status_code, 200)
         for text in (b"Alpha Corp", b"Wider market (SPY)", b"Missing", b"Quarterly results"):
             self.assertIn(text, company.data)
+
+
+class ReviewRoundTests(unittest.TestCase):
+    def test_second_round_has_its_own_budget_and_reuses_windows(self):
+        from argparse import Namespace
+
+        from observatory.markets import cli
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        store = build_store(root / "markets.sqlite3")
+        companies = root / "companies.json"
+        companies.write_text(json.dumps([{"ticker": ticker, "query": company["query"]}
+                                         for ticker, company in COMPANIES.items()]))
+        args = Namespace(command="markets-review", companies=companies, output=root / "round-2",
+                         max_requests=1, plan=False, round=2)
+        with patch.dict("os.environ", {"OBS_MARKETS_DB_PATH": str(store.path)}), \
+                patch("observatory.sources.urlopen") as network, patch("builtins.print"):
+            self.assertEqual(cli.run(args, lambda: "key"), 0)
+        network.assert_not_called()  # Every preparation window already exists for these queries.
+        self.assertTrue((root / "round-2" / "review.csv").is_file())
+        self.assertEqual(store.usage("gnews", "review:round-2", "2026-12-04"), ((len(SESSIONS) - 1) * 3, 0))
 
 
 if __name__ == "__main__":

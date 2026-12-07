@@ -34,6 +34,8 @@ def add_commands(commands):
     review.add_argument("--output", type=Path, default=Path("var/markets"))
     review.add_argument("--max-requests", type=int, default=0, help="Total approved attempts for the initial review")
     review.add_argument("--plan", action="store_true", help="Show progress without requesting news")
+    review.add_argument("--round", type=int, choices=(1, 2), default=1,
+                        help="Review round: 2 rechecks the corrected searches with its own request budget")
 
     backfill = commands.add_parser("markets-backfill", help="Collect historical news, most recent sessions first")
     backfill.add_argument("--companies", type=Path, required=True, help="Company queries for the approved batch")
@@ -73,7 +75,7 @@ def run(args, gnews_key):
 
     queries = load_queries(args.companies)
     historical = args.command == "markets-backfill"
-    batch = BACKFILL_BATCH if historical else REVIEW_BATCH
+    batch = BACKFILL_BATCH if historical else (REVIEW_BATCH if args.round == 1 else f"review:round-{args.round}")
     windows = study_windows(store, historical=historical)
     if len(queries) > MAX_COMPANIES:
         raise ValueError("The study is limited to 30 Dow Jones companies")

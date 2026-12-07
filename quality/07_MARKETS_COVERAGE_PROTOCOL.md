@@ -1,0 +1,95 @@
+# Protocollo dello studio "Coverage and markets"
+
+**Stato: bozza.** Decisioni del 7 dicembre 2026 sulla prima revisione delle ricerche. Il protocollo si congela dopo il secondo giro di controllo. Da quel momento ogni deviazione va dichiarata nel report.
+
+## Domanda
+
+Per le aziende del Dow Jones, i giorni di borsa in cui un'azienda riceve una copertura GNews insolitamente alta coincidono con movimenti del titolo più ampi del solito, al netto del mercato (SPY)? Lo studio misura un'associazione, non una causa, e non fa previsioni.
+
+## Periodi
+
+- **Preparazione**: 20 sedute (4 settembre – 2 ottobre 2026). Servono per verificare le ricerche e come base iniziale per misurare cosa è "più del solito". Non entrano nell'analisi.
+- **Storico**: 5 ottobre – 3 dicembre 2026, gli ultimi 2 mesi di borsa conclusi prima della raccolta.
+- **Aggiornamento giornaliero**: dalla seduta successiva fino alla data di riferimento ufficiale (`OBS_MARKETS_OFFICIAL_DATE`, da fissare).
+
+## Variabili e ipotesi
+
+Le definizioni sono nel [README](../README.md#copertura-e-mercati-studio-facoltativo) e in `observatory/markets/analysis.py`.
+
+- **Copertura**: `C = log(1 + totalArticles)`.
+- **Copertura anomala**: `C` rispetto ai 20 giorni di borsa precedenti.
+- **Rendimento anomalo**: `AR` = rendimento logaritmico dell'azienda meno quello di SPY.
+- **Giorni di trimestrale**: il giorno del comunicato e la seduta successiva.
+
+| Ipotesi | Contenuto | Perché |
+| --- | --- | --- |
+| H1 (principale) | Copertura anomala e `\|AR\|` nello stesso giorno | Verifica se le due cose coincidono. Si usa l'ampiezza perché una notizia importante può far salire o scendere il titolo. |
+| H2 | Copertura di `t` e `\|AR\|` di `t+1` | Verifica se le notizie anticipano il prezzo. Ce lo aspettiamo debole: le finestre vanno da una chiusura all'altra e le grandi aziende reagiscono in fretta. |
+| H3 | `\|AR\|` di `t` e copertura di `t+1` | Verifica se la stampa insegue il mercato. Aiuta a leggere H1. |
+| H4 | Copertura anomala e segno di `AR` | Verifica la direzione. Due spiegazioni opposte, la stampa che privilegia le cattive notizie e l'attenzione che spinge gli acquisti, possono compensarsi. È l'unica cosa che possiamo dire sulla direzione senza leggere il tono degli articoli. |
+
+Ogni analisi si ripete escludendo i giorni di trimestrale. I risultati sono una causa comune sia delle notizie sia del movimento, e da soli potrebbero creare la correlazione. Se il legame resta anche senza di loro, riguarda le notizie in generale. Se sparisce, era dovuto ai risultati trimestrali.
+
+## Controllo delle ricerche
+
+Per ogni azienda si valuta un campione di 20 articoli del periodo di preparazione, scelti con seed fisso `20261204`. Le regole:
+
+- un'azienda con più del 20% di articoli fuori tema ha diritto a una sola correzione della ricerca, poi un nuovo controllo;
+- se resta sopra il 20% è esclusa;
+- è esclusa anche un'azienda con una mediana di `totalArticles` inferiore a 5 al giorno nel periodo di preparazione.
+
+### Decisione 1 · Criterio largo di pertinenza
+
+Un articolo è **pertinente** se l'azienda, i suoi prodotti e servizi, il suo titolo o i suoi dirigenti che agiscono per l'azienda sono un soggetto principale dell'articolo. Sono quindi pertinenti anche:
+
+- offerte e liste dedicate ai prodotti dell'azienda stessa (per esempio gli zaini Nike, una promozione di Microsoft Office);
+- clienti che comprano o usano i suoi prodotti (per esempio un cloud che affitta GPU Nvidia, una compagnia aerea con un problema a un Boeing 787);
+- note di analisti sul titolo dell'azienda stessa;
+- dirigenti che parlano a nome dell'azienda.
+
+È **fuori tema** quando l'azienda è solo:
+
+- un luogo (un fatto di cronaca in un ristorante McDonald's, un palazzetto con il suo nome);
+- una coincidenza di nome (`J&J` che trova gli sportivi J.J., l'Institute of Business Management di Karachi);
+- un analista che commenta altri titoli o l'economia;
+- un negozio che vende prodotti di altri;
+- una voce in una rassegna di molti titoli;
+- un nome citato di passaggio.
+
+**Perché.** Lo studio misura l'attenzione mediatica verso un'azienda, non solo le notizie "societarie". Un articolo sui prodotti o sui clienti di un'azienda fa parte di quell'attenzione e può muovere il titolo. Il criterio stretto escludeva troppo e lasciava solo 2 aziende, rendendo l'analisi complessiva molto debole. Resta però escluso ciò che non riguarda l'azienda, perché aggiungerebbe solo rumore al conteggio.
+
+### Decisione 2 · Una correzione della ricerca anche per il volume
+
+Il protocollo prevedeva la correzione solo per le aziende con troppi articoli fuori tema. La estendiamo, una sola volta, alle aziende escluse per volume. È una **deviazione dichiarata**.
+
+**Perché.** Diverse aziende risultavano con 0 articoli in 7–10 giorni su 10–11 (Home Depot, Visa, Travelers, Caterpillar, Honeywell, 3M, Merck, P&G). Per grandi aziende del Dow Jones non è credibile: il volume basso dipendeva da ricerche troppo strette, non dalla scarsità di notizie. Per le aziende la cui ricerca era già ampia (Amgen, American Express, Salesforce, Cisco, Sherwin-Williams, UnitedHealth) la ricerca resta invariata, e il volume si giudicherà su tutti i 20 giorni.
+
+### Decisione 3 · Escluse Goldman Sachs e JPMorgan
+
+**Perché.** Il 70% (GS) e il 75% (JPM) degli articoli erano la banca che commenta altri titoli, il petrolio o i tassi. È un problema strutturale delle banche d'affari: una ricerca più stretta perderebbe anche le notizie vere. Contare quei commenti come "copertura della banca" falserebbe la misura.
+
+### Prima revisione (7 dicembre 2026)
+
+Campione su 10–11 sedute di preparazione su 20, 300 articoli valutati per le 15 aziende con volume sufficiente. Percentuali fuori tema con il criterio largo:
+
+| Esito | Aziende |
+| --- | --- |
+| Passano | AAPL 5%, NKE 5%, DIS 10%, MSFT 10% |
+| Da correggere | BA 25%, GOOGL 25%, AMZN 30%, IBM 30%, NVDA 35%, KO 40%, MCD 40%, WMT 45%, JNJ 100% |
+| Escluse | GS 70%, JPM 75% |
+| Volume insufficiente | AMGN, AXP, CAT, CRM, CSCO, CVX, HD, HON, MMM, MRK, PG, SHW, TRV, UNH, V (mediana sotto 5) |
+
+Su 32 articoli valutati anche nella revisione provvisoria del 4 dicembre, i giudizi coincidono in 27 casi.
+
+### Secondo giro
+
+Partecipano 28 aziende: 18 con ricerca corretta e 10 con ricerca invariata. La raccolta usa `markets-review --round 2`, con un budget separato dal primo giro, sull'intero periodo di preparazione. Per ogni azienda:
+
+- nuovo campione di 20 articoli;
+- mediana sui 20 giorni.
+
+Le finestre raccolte servono anche come base della copertura anomala: non sono richieste sprecate.
+
+## Contenuto della pagina
+
+È descritto nel README e nei template `observatory/templates/markets*.html`.
