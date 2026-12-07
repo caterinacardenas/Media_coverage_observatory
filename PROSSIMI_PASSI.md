@@ -42,7 +42,7 @@ Nota di ripresa scritta il 6 dicembre 2026, per continuare il lavoro in un'altra
    - Confrontare la quantità con `shared_anchor` e `shared_identifier`.
    - Se gli errori superano circa uno su cinque, tornare ad `anchor` o applicare il punto 2.
 2. **Frenare la concatenazione dei collegamenti `near`.** I 9 articoli estranei sulla pagina Manchester United sono altre partite della squadra. Idee da provare una alla volta in replay, misurando entrambe le metriche:
-   - collegare solo se l'evento vicino è stato attivo negli ultimi 2–3 giorni, invece dei 28 della finestra dei topic;
+   - ~~collegare solo se l'evento vicino è stato attivo di recente~~ **provato il 7 dicembre** (`--near-gap-hours`, vedi `REGISTRO_ESPERIMENTI.md`): a 24 ore gli articoli di altre storie sulle pagine passano da 13 a 6 e la precisione per collegamento dal 66% al 74%, con 3 articoli mancanti in più. È la candidata per il live, da portare nel worker se l'operatore lo approva;
    - collegare solo all'evento più recente del topic, oppure solo se il topic non supera una certa dimensione;
    - bloccare il collegamento con il conflitto di episodio (punteggi o avversari diversi), già scritto in `experiments/clustering/story_anchors.py` (`episode_conflict`). Da solo non aveva effetto sulle ancore, ma qui potrebbe;
    - richiedere, oltre alla quasi-fusione, almeno un nome raro condiviso.

@@ -232,6 +232,29 @@ Portare il matcher a `0.835` aumentava il richiamo dei topic, ma abbassava la pr
 - I topic uniti sono stati rimessi in coda per le etichette, che già contava circa 15.800 topic in attesa.
 - Un campione di 25 unioni contiene alcuni errori del tipo atteso, come le formazioni di partite diverse della stessa squadra.
 
+## 7 dicembre 2026 · Finestra temporale del collegamento `near`
+
+Per frenare la concatenazione dei collegamenti `near` (punto 2 di [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md)) il replay accetta `--near-gap-hours`: il matcher a soglia 0,85 cerca l'evento vicino solo fra quelli attivi nelle ultime N ore, invece delle 96 ore della finestra degli eventi. L'opzione è in `scripts/benchmark_stories.py` e `scripts/live_metrics.py`; il worker non è cambiato. Impostazioni live (`var/experiments/live-settings-20261206.json`), benchmark v0364.
+
+**Diagnosi preliminare degli eventi rimasti soli.** Nel replay `near-085-live`, 9.187 eventi annotati restano soli con `insufficient_action_evidence`. Solo per 1.197 un topic corretto era fra i candidati: 771 sviluppi della stessa storia e 426 frammenti dello stesso evento annotato. Collegarli per sola similarità avrebbe precisione fra il 32% (0,80–0,85) e il 67% (≥ 0,90, 60 casi); con un nome raro in comune e similarità ≥ 0,85 il 66%. Una regola per similarità non è quindi utile; la leva resta l'estrattore dei fatti.
+
+**Precisione per collegamento.** Ogni collegamento evento → topic del replay è stato giudicato con il topic annotato dell'articolo di apertura degli eventi: giusto se il topic di destinazione contiene un evento dello stesso topic annotato, compreso lo stesso evento annotato. Sono esclusi i topic senza articoli annotati. La misura è approssimata ma confrontabile fra regole.
+
+| Regola | Articolo → topic BCubed P / R | Pairwise P / R | Mancanti / altre storie / senza riferimento (10 pagine) | Collegamenti giusti / sbagliati | Precisione per collegamento |
+|---|---|---|---|---|---|
+| `anchor` | 80,6 / 40,6 | 83,3 / 12,1 | 589 / 2 / 15 | 161 / 60 | 73% |
+| `near`, 96 h (live) | 73,1 / 54,3 | 70,1 / 24,0 | 524 / 13 / 30 | 796 / 408 | 66% |
+| `near`, 72 h | n.d. | 69,7 / 23,9 | 526 / 13 / 28 | 787 / 386 | 67% |
+| `near`, 48 h | n.d. | 72,7 / 23,1 | 526 / 11 / 28 | 757 / 344 | 69% |
+| `near`, **24 h** | **77,1 / 52,8** | **76,8 / 22,4** | **527 / 6 / 26** | 714 / 250 | **74%** |
+| `near`, 12 h | 79,4 / 51,0 | 81,6 / 20,7 | 533 / 8 / 15 | 637 / 160 | 80% |
+
+Articolo → evento non cambia (71,1% / 54,7%). Il giorno di picco corretto resta 7/10 in tutte le varianti. A 24 ore gli articoli di altre storie sulla pagina Manchester United scendono da 9 a 4. A 12 ore la precisione sale ancora, ma il richiamo scende di altri 2 punti e compaiono 4 articoli di altre storie sulla pagina di Las Vegas.
+
+La variante a 24 ore toglie 158 collegamenti sbagliati e 82 giusti, con 3 articoli mancanti in più sulle pagine: è la candidata per il live. Il passaggio richiede una modifica al worker e l'autorizzazione dell'operatore. Risultati in `var/experiments/near-085-gap{12,24,48,72}` e `var/experiments/live-metrics-v364/scores-near0.85-gap{12,24}.json`.
+
+Il 7 dicembre il worker è stato fermato su indicazione dell'operatore dalle 14:28 alle 14:34 per lanciare i replay in parallelo; il ciclo 950 ha recuperato le ultime tre ore.
+
 ## Mappa delle cartelle del progetto
 
 Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.

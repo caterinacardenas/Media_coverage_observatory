@@ -213,6 +213,9 @@ def run_replay(ordered, vectors, reference, settings, rules, checkpoints, audit,
     rng = random.Random(title_seed)
     progress_interval = 5000
 
+    # Il collegamento near può guardare solo agli eventi attivi da poco.
+    near_gap = timedelta(hours=options["near_gap_hours"]) if options.get("near_gap_hours") else events.gap
+
     for checkpoint in checkpoints:
         while cursor < len(ordered) and ordered[cursor].seen_at <= checkpoint:
             article = ordered[cursor]
@@ -221,7 +224,7 @@ def run_replay(ordered, vectors, reference, settings, rules, checkpoints, audit,
             loose = None
             if options.get("near_threshold") is not None and article.language in events.by_language:
                 loose, _ = events.by_language[article.language].match(
-                    vector, parse_timestamp(article.published_at), events.gap, options["near_threshold"],
+                    vector, parse_timestamp(article.published_at), near_gap, options["near_threshold"],
                     span=events.span, title=article.title, terms=settings.event_min_shared_terms,
                     override=options.get("near_override", 0.90),
                 )

@@ -9,6 +9,7 @@ the unit itself excluded from its companions) and classic pairwise precision/rec
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import asdict
+from datetime import timedelta
 import json
 from pathlib import Path
 import sys
@@ -92,6 +93,8 @@ def main():
     parser.add_argument("--near-threshold", type=float,
                         help="Also link a new event to the topic of the event a looser matcher would have joined")
     parser.add_argument("--near-override", type=float, default=0.90)
+    parser.add_argument("--near-gap-hours", type=int,
+                        help="Only link to events active in these hours (default: the event gap)")
     args = parser.parse_args()
     settings = ClusteringSettings.from_env()
     paths = {k: getattr(args, k).resolve(strict=True) if getattr(args, k) else None
@@ -108,6 +111,7 @@ def main():
             stream.rules = [NearTopics(settings, dimensions, **options)]
     events, lexicon, predicted_event = EventReplay(settings), NameLexicon(), {}
     near_links = 0
+    near_gap = timedelta(hours=args.near_gap_hours) if args.near_gap_hours else events.gap
 
     def ignore(_):
         return None
@@ -117,7 +121,7 @@ def main():
         loose = None
         if args.near_threshold is not None and article.language in events.by_language:
             loose, _ = events.by_language[article.language].match(
-                vector, parse_timestamp(article.published_at), events.gap, args.near_threshold, span=events.span,
+                vector, parse_timestamp(article.published_at), near_gap, args.near_threshold, span=events.span,
                 title=article.title, terms=settings.event_min_shared_terms, override=args.near_override,
             )
         predicted_event[article.id] = events.add(article, vector)
@@ -154,6 +158,7 @@ def main():
         "settings": {**asdict(settings), **options, "topic_rule": "anchor" if args.near_threshold is None else "near"},
         "reference": reference.metadata, "input": {**metadata, "articles": len(ordered), "scored": len(scored)},
         "results": results, "near": {"threshold": args.near_threshold, "override": args.near_override,
+                                     "gap_hours": args.near_gap_hours,
                                      "new_events_with_near_candidate": near_links},
     }, indent=2) + "\n", encoding="utf-8")
     print(args.output)

@@ -45,6 +45,8 @@ def main():
     parser.add_argument("--near-threshold", type=float, default=0.85,
                         help="With --rule near: link a new event to the topic of the event this looser matcher would join")
     parser.add_argument("--near-override", type=float, default=0.90)
+    parser.add_argument("--near-gap-hours", type=int,
+                        help="With --rule near: only link to events active in these hours (default: the event gap)")
     parser.add_argument("--anchor-episodes", action="store_true", help="Block links between different matchups or scores")
     args = parser.parse_args()
     if args.review_hours < 1 or args.neighbors < 1 or not 0 <= args.similarity <= 1:
@@ -97,7 +99,8 @@ def main():
                 **({"anchor_min": args.anchor_min, "anchor_df": args.anchor_df, "anchor_cos": args.anchor_cos,
                     "anchor_days": args.anchor_days, "anchor_specific": not args.anchor_any,
                     "anchor_share": args.anchor_share, "anchor_episodes": args.anchor_episodes} if args.rule in ("anchor", "near") else {}),
-                **({"near_threshold": args.near_threshold, "near_override": args.near_override} if args.rule == "near" else {}),
+                **({"near_threshold": args.near_threshold, "near_override": args.near_override,
+                    "near_gap_hours": args.near_gap_hours} if args.rule == "near" else {}),
             },
             live_label=args.live_label, title_seed=args.title_seed, progress=progress,
             retrieval_audit=retrieval_audit if retrieval_files else None,
