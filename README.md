@@ -74,8 +74,8 @@ EnvironmentFile=%h/.config/media-coverage-observatory/markets.env
 LoadCredential=gnews:%h/.config/media-coverage-observatory/gnews.key
 LoadCredential=twelve-data:%h/.config/media-coverage-observatory/twelve-data.key
 Environment=GNEWS_API_KEY_FILE=%d/gnews TWELVE_DATA_API_KEY_FILE=%d/twelve-data
-ExecStart=-.venv/bin/python -m observatory markets-backfill --companies observatory/markets/companies.json --latest-sessions 31 --max-requests 682
-ExecStart=.venv/bin/python -m observatory markets-daily --companies observatory/markets/companies.json
+ExecStart=-/home/nicola-rota/projects/Media_coverage_observatory/.venv/bin/python -m observatory markets-backfill --companies observatory/markets/companies.json --latest-sessions 31 --max-requests 682
+ExecStart=/home/nicola-rota/projects/Media_coverage_observatory/.venv/bin/python -m observatory markets-daily --companies observatory/markets/companies.json
 ```
 
 `~/.config/systemd/user/observatory-markets.timer`
