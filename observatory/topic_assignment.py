@@ -27,6 +27,9 @@ ANCHOR_MINIMUM = 2
 # l'articolo di apertura con soglia 0.85 (replay v364, LIVE_METRICS_V0364.md).
 NEAR_THRESHOLD = 0.85
 NEAR_OVERRIDE = 0.90
+# Solo eventi attivi nelle ultime 24 ore: limita le catene fra episodi diversi
+# della stessa squadra o persona (replay v364, REGISTRO_ESPERIMENTI.md, 7 dicembre).
+NEAR_GAP = timedelta(hours=24)
 
 
 def index_article(connection, article):
@@ -423,6 +426,7 @@ class TopicNear(TopicAnchors):
 
     near_threshold = NEAR_THRESHOLD
     near_override = NEAR_OVERRIDE
+    near_gap = NEAR_GAP
 
     def record_near(self, event_id, near_event_id):
         self.db.execute("INSERT OR REPLACE INTO story_near_links VALUES (?, ?)", (event_id, near_event_id))

@@ -275,9 +275,10 @@ class Candidates:
         if created and getattr(self.evidence, "near_threshold", None):
             # Evento che il matcher avrebbe usato con una soglia più larga: resta
             # un evento distinto, ma può indicare il topic (regola near).
+            near_gap = min(self.evidence.near_gap, self.worker.event_gap)
             near, _ = _best_match(
                 self.events.values(), vector,
-                utc_text(when - self.worker.event_gap), utc_text(when + self.worker.event_gap),
+                utc_text(when - near_gap), utc_text(when + near_gap),
                 self.evidence.near_threshold,
                 (utc_text(when - self.worker.event_span), utc_text(when + self.worker.event_span)),
                 title=article["title"], min_shared_terms=settings.event_min_shared_terms,

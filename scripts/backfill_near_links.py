@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observatory.archive import Archive, get_state  # noqa: E402
 from observatory.clustering import Cluster, ClusteringSettings, _rank_matches, read_vector  # noqa: E402
 from observatory.models import parse_timestamp, utc_now, utc_text  # noqa: E402
-from observatory.topic_assignment import NEAR_OVERRIDE, NEAR_THRESHOLD, TopicNear, load_lexicon  # noqa: E402
+from observatory.topic_assignment import NEAR_GAP, NEAR_OVERRIDE, NEAR_THRESHOLD, TopicNear, load_lexicon  # noqa: E402
 
 
 def main():
@@ -68,7 +68,8 @@ def main():
             if opening is None:
                 continue
             when = parse_timestamp(opening["published_at"])
-            lower, upper = utc_text(when - gap), utc_text(when + gap)
+            near_gap = min(NEAR_GAP, gap)
+            lower, upper = utc_text(when - near_gap), utc_text(when + near_gap)
             mask = ((ids < event["id"]) & (language == event["language"]) & (last >= lower) & (first <= upper)
                     & (first >= utc_text(when - span)) & (last <= utc_text(when + span)))
             positions = np.flatnonzero(mask)
