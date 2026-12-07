@@ -265,6 +265,33 @@ Il 7 dicembre il worker è stato fermato su indicazione dell'operatore dalle 14:
 - Primo ciclo sulla nuova release (951): 111 articoli acquisiti, clustering in 432 secondi come prima, versione di clustering invariata (`dc14d334ef4351d0decb`). Decisioni sui topic: 5 `near_merge`, 1 `shared_anchor`, 85 `insufficient_action_evidence`.
 - Rollback: si ripristina il drop-in salvato nel backup, poi `systemctl --user daemon-reload` e riavvio del worker.
 
+## 7 dicembre 2026 · Ricostruzione dei topic dal 1° dicembre
+
+Dopo il passaggio alla finestra di 24 ore le dashboard mescolavano tre regole: `legacy` fino al 5 dicembre, `near` a 96 ore con il backfill dal 1° dicembre e `near` a 24 ore dal 7 dicembre. Su richiesta dell'operatore il passaggio evento → topic è stato rifatto per gli eventi creati dal 1° dicembre (ora di Roma), con la regola live. Una divisione mirata dei soli collegamenti `near` oltre le 24 ore era stata scartata: su un campione di 30, 16 collegamenti tolti erano giusti.
+
+`scripts/rebuild_topics.py` (`observatory/topic_rebuild.py`):
+- ogni evento creato dal taglio (id ≥ 100536) torna in un topic proprio; i topic precedenti perdono gli eventi entrati dopo e ricalcolano date e vettore;
+- le decisioni si ripetono in ordine di creazione con `TopicNear._decide`, dopo aver ricalcolato il collegamento `near`: soglia 0,85, evento vicino con articoli pubblicati nelle 24 ore attorno all'apertura;
+- i vicini per similarità si leggono da una matrice in memoria, equivalente alla query del worker (c'è un test);
+- i topic toccati tornano in coda per le etichette; i titoli presi da articoli non più presenti vengono azzerati;
+- controlli prima del commit: chiavi esterne, nessun topic vuoto, ogni evento post-taglio con una decisione, nessun evento pre-taglio spostato.
+
+**Eseguito sul live il 7 dicembre, 17:55–18:15**, a worker fermo, dopo la prova su una copia (stessa durata, circa 20 minuti). Backup: `~/.local/share/media-coverage-observatory/backups/topic-rebuild-20261207T165451Z` (`quick_check` superato).
+
+| Eventi dal 1° dicembre (27.323) | Prima | Dopo |
+|---|---|---|
+| Topic con più di un evento | 3.661 | 1.705 |
+| Topic con almeno 10 eventi | 219 | 60 |
+| `near_merge` | 2.118 | 2.434 |
+| `shared_anchor` | 52 | 236 |
+| `insufficient_action_evidence` | 16.878 | 24.628 |
+
+I collegamenti `near` crescono perché dal 1° al 5 dicembre gli eventi erano stati assegnati con `legacy`, senza decisioni, e perché la ricostruzione vede gli eventi nel loro stato finale. In un campione di 30 `near_merge` della prova sulla copia circa 25 erano giusti; tra gli errori c'erano partite diverse degli Oilers e "migliori film" con "migliori serie TV". I topic più grandi rimasti sono di novembre: "AI trade" (201 eventi, di cui circa 170 di novembre), Nvidia/Jensen Huang (102), Iran (75), APEC (74). Non sono stati toccati e ricevono eventi nuovi solo se la regola lo consente.
+
+Primo ciclo del worker dopo la ricostruzione (run 957, 18:15): 93 articoli, clustering in 802 s invece dei soliti 420–430 s; 85 decisioni `insufficient_action_evidence` e 10 `near_merge`. La coda delle etichette dei topic è di 15.753 voci: finché non vengono rietichettati, i topic ricalcolati mostrano il titolo del primo articolo.
+
+Limiti: ogni evento è deciso una volta con tutti i suoi articoli, senza ripetere le revisioni di 48 ore; i centroidi sono quelli finali. Rollback: fermare il worker, ripristinare il database dal backup e riavviarlo, entro poche ore.
+
 ## Mappa delle cartelle del progetto
 
 Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.
@@ -401,6 +428,7 @@ Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle 
 | `~/.local/share/media-coverage-observatory/backups/near-rule-20261206T180236Z` | Copia del database e drop-in del worker prima della regola `near`. |
 | `~/.local/share/media-coverage-observatory/backups/near-backfill-20261206T190640Z` | Copia del database prima dell'applicazione retroattiva della regola `near`. |
 | `~/.local/share/media-coverage-observatory/backups/near-24h-20261207T135948Z` | Copia del database e drop-in del worker prima della finestra di 24 ore per `near`. |
+| `~/.local/share/media-coverage-observatory/backups/topic-rebuild-20261207T165451Z` | Copia del database prima della ricostruzione dei topic dal 1° dicembre. |
 | `~/.local/share/media-coverage-observatory/backups/worktrees-20261206T160442Z` | Archivi, diff e stato dei sei worktree rimossi il 6 dicembre. |
 | `~/.local/share/media-coverage-observatory/rollouts` | Archivio locale delle prove di applicazione della configurazione. |
 | `~/.local/share/media-coverage-observatory/rollouts/event-threshold-0879-20261203` | Backup e copie per verificare la soglia evento `0.879`, inclusi test di avvio e confronti parziali. |

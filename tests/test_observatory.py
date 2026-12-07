@@ -544,6 +544,68 @@ class ArchiveTests(unittest.TestCase):
         with self.archive.transaction() as connection:
             self.assertIsNone(connection.execute("SELECT * FROM story_near_links").fetchone())
 
+    def rebuild_from(self, event_id):
+        from observatory.topic_rebuild import rebuild
+
+        with self.archive.transaction(write=True) as connection:
+            version = get_state(connection, "active_clustering")
+            since = connection.execute("SELECT first_at FROM events WHERE id = ?", (event_id,)).fetchone()[0]
+            report = rebuild(connection, version, since, self.settings, utc_now())
+            row = connection.execute("""
+                SELECT d.reason, e.topic_id, (SELECT topic_id FROM events WHERE id = 2) AS opening
+                FROM story_topic_decisions d JOIN events e ON e.id = d.event_id WHERE e.id = 3
+            """).fetchone()
+            return report, row
+
+    def test_rebuild_drops_near_links_outside_the_current_window(self):
+        from observatory.topic_assignment import TopicNear
+
+        with patch.object(TopicNear, "near_gap", timedelta(hours=96)):
+            row = self.near_story([0.86, 0.5103, 0], follow_hours=30)
+        self.assertEqual(row["reason"], "near_merge")
+        report, row = self.rebuild_from(1)
+        self.assertEqual(report["events"], 3)
+        self.assertNotEqual(row["reason"], "near_merge")
+        self.assertNotEqual(row["topic_id"], row["opening"])
+
+    def test_rebuild_keeps_near_links_inside_the_window(self):
+        self.near_story([0.86, 0.5103, 0])
+        report, row = self.rebuild_from(1)
+        self.assertEqual(report["near_links"], 1)
+        self.assertEqual(row["reason"], "near_merge")
+        self.assertEqual(row["topic_id"], row["opening"])
+
+    def test_rebuild_leaves_events_before_the_cut_in_place(self):
+        from observatory.topic_assignment import TopicNear
+
+        with patch.object(TopicNear, "near_gap", timedelta(hours=96)):
+            self.near_story([0.86, 0.5103, 0], follow_hours=30)
+        with self.archive.transaction() as connection:
+            before = connection.execute("SELECT id, topic_id FROM events WHERE id < 3").fetchall()
+        report, row = self.rebuild_from(3)
+        self.assertEqual(report["events"], 1)
+        self.assertNotEqual(row["topic_id"], row["opening"])
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT id, topic_id FROM events WHERE id < 3").fetchall(), before)
+
+    def test_rebuild_shortlist_matches_the_worker_query(self):
+        from observatory.topic_assignment import TopicNear, load_lexicon
+        from observatory.topic_rebuild import EventIndex, RebuildNear
+
+        self.near_story([0.86, 0.5103, 0], follow_hours=30)
+        with self.archive.transaction() as connection:
+            version = get_state(connection, "active_clustering")
+            event = connection.execute("SELECT * FROM events WHERE id = 3").fetchone()
+            lexicon, gap = load_lexicon(connection), timedelta(days=28)
+            lower, upper = "2000-01-01", "2100-01-01"
+            worker = TopicNear(connection, version, gap, lexicon)._shortlist(event, [], lower, upper)
+            fast = RebuildNear(connection, version, gap, lexicon, EventIndex(connection, version))
+            fast = fast._shortlist(event, [], lower, upper)
+            self.assertEqual(worker[1].keys(), fast[1].keys())
+            for key, (topic, score) in worker[1].items():
+                self.assertEqual(fast[1][key][0], topic)
+                self.assertAlmostEqual(fast[1][key][1], score, places=5)
+
     def test_near_rule_ignores_events_below_the_looser_threshold(self):
         row = self.near_story([0.84, 0.5426, 0])
         self.assertNotEqual(row["topic_id"], row["opening"])
