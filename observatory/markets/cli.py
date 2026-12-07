@@ -75,9 +75,9 @@ def run(args, gnews_key):
     if args.command in {"markets-daily", "markets-analyze"}:
         return update(store, args, gnews_key)
     if args.command == "markets-calendar":
-        key = os.getenv("TWELVE_DATA_API_KEY", "").strip()
+        key = twelve_data_key()
         if not key and store.period() is None:
-            raise ValueError("Set TWELVE_DATA_API_KEY before requesting the SPY calendar")
+            raise ValueError("Set TWELVE_DATA_API_KEY or TWELVE_DATA_API_KEY_FILE before requesting the SPY calendar")
         period = collect_calendar(store, key, max_requests=args.max_requests)
         print(json.dumps({key: value for key, value in dict(period).items() if key != "singleton"}))
         return 0
@@ -138,9 +138,9 @@ def update(store, args, gnews_key):
     cutoff = official_date()
     report = {}
     if args.command == "markets-daily":
-        key = os.getenv("TWELVE_DATA_API_KEY", "").strip()
+        key = twelve_data_key()
         if not key:
-            raise ValueError("Set TWELVE_DATA_API_KEY before the daily update")
+            raise ValueError("Set TWELVE_DATA_API_KEY or TWELVE_DATA_API_KEY_FILE before the daily update")
         report["prices"] = collect_prices(store, key, companies)
         if not args.skip_news:
             windows = live_windows(store)
@@ -176,3 +176,14 @@ def gnews_daily_cap():
     if not 1 <= cap <= MAX_GNEWS_DAILY_CAP:
         raise ValueError(f"Set OBS_MARKETS_GNEWS_DAILY_CAP between 1 and {MAX_GNEWS_DAILY_CAP}")
     return cap
+
+
+def twelve_data_key():
+    key = os.getenv("TWELVE_DATA_API_KEY", "").strip()
+    path = os.getenv("TWELVE_DATA_API_KEY_FILE", "").strip()
+    if not key and path:
+        try:
+            key = Path(path).read_text(encoding="utf-8").strip()
+        except OSError:
+            raise ValueError("Unable to read TWELVE_DATA_API_KEY_FILE") from None  # The path stays out of logs.
+    return key
