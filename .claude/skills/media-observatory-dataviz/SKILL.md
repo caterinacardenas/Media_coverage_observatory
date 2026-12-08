@@ -110,6 +110,24 @@ asse y, gauge, rainbow palette, mappe "di calore" con interpolazione sui giorni 
    e scuro.
 9. **Passa la checklist** `references/checklist.md` prima di dichiarare finito.
 
+## Struttura di lettura (decisa)
+
+Ogni grafico o lista segue lo stesso ordine, per separare spiegazione e dato:
+1. **Titolo breve** (`Events · <giorno>`, `Topics over time · <periodo>`): tipo di dato e quando,
+   niente frasi.
+2. **Riquadro di spiegazione** (`explain` in `macros.html`): sopra il grafico, sempre aperto,
+   tinta e bordo sinistro evidenti; una o due frasi su cosa si legge. I dettagli sul metodo
+   (recall, buchi, campione) vanno nel bottoncino info, visibile al passaggio del mouse, al focus
+   o al tocco.
+3. **Riquadro del grafico** (`chart-box`): superficie bianca, solo dati, chiave compatta.
+
+Nomi: i **topic** si mostrano con i loro tag (max 3, `short_topic`) e il titolo completo nel
+`title`; gli **eventi** sempre con il titolo completo, mai troncato. Si mantiene "at least".
+Nelle barre il numero della misura principale sta grande a sinistra della barra, la misura
+secondaria piccola a destra. Nei small multiples dei topic ogni topic ha un colore categoriale
+(5 slot validati, `--viz-cat-0..4`) che si ripete accanto al suo nome nella tabella dei topic;
+il nome resta accanto al colore, perché la palette non regge il confronto tra tutte le coppie.
+
 ## Colore e marche
 
 - Di default le barre sono **neutre** (un solo colore); l'accento serve solo per selezione o

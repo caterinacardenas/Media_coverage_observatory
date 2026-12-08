@@ -71,9 +71,9 @@ class LabelIntegrationTests(unittest.TestCase):
                 self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {table} WHERE label_method IS NULL").fetchone()[0], 0)
         client = create_app(self.archive).test_client()
         topic_page = client.get(f"/topics/{topic['id']}").get_data(as_text=True)
-        self.assertIn(f"<h1>{STORIES[1][1]}</h1>", topic_page)
-        self.assertIn(f'<p class="subtitle">{" · ".join(tags)}</p>', topic_page)
-        self.assertIn(f'href="{source}" target="_blank" rel="noopener noreferrer">Article the title comes from', topic_page)
+        # Titolo breve (tag) in evidenza, titolo completo subito sotto e nel tooltip.
+        self.assertIn(f'<h1 title="{STORIES[1][1]}">{" · ".join(tags[:3])}</h1>', topic_page)
+        self.assertIn(f'<p class="subtitle">{STORIES[1][1]} · <a href="{source}" target="_blank" rel="noopener noreferrer">source article', topic_page)
         event_page = client.get(f"/events/{event['id']}").get_data(as_text=True)
         self.assertIn(f"<h1>{event['label_title']}</h1>", event_page)
         self.assertNotIn(f'<p class="subtitle">{" · ".join(tags)}</p>', event_page)

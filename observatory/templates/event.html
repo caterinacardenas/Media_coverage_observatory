@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import period_label, plural, outlet_rows, pager %}
+{% from "macros.html" import period_label, plural, outlet_rows, pager, explain, topic_link %}
 {% block title %}{{ group.label }} · Media Coverage Observatory{% endblock %}
 {% block scripts %}{% include "chart_scripts.html" %}{% endblock %}
 {% block main %}
@@ -8,35 +8,32 @@
       <a href="{{ url_for('home', **params) }}">Overview</a><span aria-hidden="true">/</span><span>Event</span>
     </nav>
     <h1>{{ group.label }}</h1>
+    {% if group.source_url %}<p class="subtitle"><a href="{{ group.source_url }}" target="_blank" rel="noopener noreferrer">Article the title comes from <span aria-hidden="true">↗</span></a></p>{% endif %}
+    <dl class="kpis detail-kpis">
+      <div><dt>outlets</dt><dd>{{ outlet_count|count }}</dd></div>
+      <div><dt>articles, at least</dt><dd>{{ info.articles|count }}</dd></div>
+    </dl>
     <p class="detail-facts">
       <span>{% if first == last %}Active on {{ first|day_label('year') }}{% else %}Active from {{ first|day_label('year') if first.year != last.year else first|day_label }} to {{ last|day_label('year') }}{% endif %}</span>
-      <span><strong>At least {{ plural(info.articles, 'article') }}</strong> from <strong>{{ plural(outlet_count, 'outlet') }}</strong></span>
+      <span>
+        {% if topic_events > 1 %}
+          Topic: {{ topic_link(url_for('topic', topic_id=related_topic.id, **params), related_topic.tags, related_topic.label) }} ({{ plural(topic_events, 'event') }})
+        {% else %}
+          Not grouped with other events
+        {% endif %}
+      </span>
     </p>
-    <p class="related-topic">
-      {% if topic_events > 1 %}
-        Part of the topic <a href="{{ url_for('topic', topic_id=related_topic.id, **params) }}">{{ related_topic.label }}</a>
-        ({{ plural(topic_events, 'event') }})
-      {% else %}
-        This event is not grouped with other events.
-      {% endif %}
-    </p>
-    {% if group.source_url %}<p class="subtitle"><a href="{{ group.source_url }}" target="_blank" rel="noopener noreferrer">Article the title comes from <span aria-hidden="true">↗</span></a></p>{% endif %}
   </div>
 
   {# Livello: un evento. Un punto per articolo, righe = testate con più articoli, asse x in ora di Roma. #}
-  <section class="section" aria-labelledby="timeline-heading">
-    <header class="section-head">
-      <div>
-        <h2 id="timeline-heading">When each outlet published</h2>
-        <p class="subtitle">
-          One dot per article, Rome time ·
-          {% if outlet_count > dot_outlets %}the {{ dot_outlets }} outlets with the most articles; all articles are listed below
-          {% else %}every outlet{% endif %}
-          · select a dot to open the article
-        </p>
-      </div>
+  <section class="block" aria-labelledby="timeline-heading">
+    <header class="block-head">
+      <h2 id="timeline-heading">Timeline <span class="sep" aria-hidden="true">·</span> <span class="when">Rome time</span></h2>
     </header>
-    <figure class="viz viz-wide-only" data-viz aria-label="Timeline of articles by outlet">
+    {% call explain('timeline-explain', more="Outlets are ordered by their first article. Similar articles from different outlets count separately, also when they reuse the same agency text.") %}
+      <p><strong>When each outlet published.</strong> One dot per article, one row per outlet{% if outlet_count > dot_outlets %} (the {{ dot_outlets }} with the most articles; every article is in the table below){% endif %}. Select a dot to open the article.</p>
+    {% endcall %}
+    <figure class="chart-box viz viz-wide-only" data-viz aria-label="Timeline of articles by outlet">
       <div class="viz-canvas"></div>
       <p class="viz-fallback-note empty">The timeline needs a wider screen. Every article is listed in the table below.</p>
       <script type="application/json">{{ chart|tojson }}</script>
@@ -44,15 +41,15 @@
   </section>
 
   <div class="two-columns">
-    <section class="section" id="articles" aria-labelledby="articles-heading">
-      <header class="section-head">
-        <div>
-          <h2 id="articles-heading">Articles</h2>
-          <p class="subtitle">{{ plural(info.articles, 'article') }} · times in Rome time · links open the original site</p>
-        </div>
+    <section class="block" id="articles" aria-labelledby="articles-heading">
+      <header class="block-head">
+        <h2 id="articles-heading">Articles <span class="sep" aria-hidden="true">·</span> <span class="when">{{ info.articles|count }}</span></h2>
       </header>
+      {% call explain('articles-explain') %}
+        <p><strong>Every article in this event.</strong> Times in Rome time; links open the original site.</p>
+      {% endcall %}
       {% if listing.articles %}
-        <div class="table-wrap">
+        <div class="chart-box table-wrap">
           <table class="article-table">
             <thead>
               <tr>
@@ -93,22 +90,22 @@
     </section>
 
     {# Livello: un evento. Misura: articoli per testata. #}
-    <section class="section" aria-labelledby="outlets-heading">
-      <header class="section-head">
-        <div>
-          <h2 id="outlets-heading">Who covered it</h2>
-          <p class="subtitle">Covered by at least {{ plural(outlet_count, 'outlet') }} · articles per outlet</p>
-        </div>
+    <section class="block" aria-labelledby="outlets-heading">
+      <header class="block-head">
+        <h2 id="outlets-heading">Outlets <span class="sep" aria-hidden="true">·</span> <span class="when">{{ outlet_count|count }}</span></h2>
       </header>
+      {% call explain('outlets-explain') %}
+        <p><strong>Who covered this event.</strong> Articles per outlet.</p>
+      {% endcall %}
       {% if show_all_outlets %}
-        <div class="table-wrap">
+        <div class="chart-box table-wrap">
           <table>
             <thead><tr><th scope="col">Outlet</th><th scope="col" class="numeric">Articles</th></tr></thead>
             <tbody>{% for outlet in info.publishers %}<tr><th scope="row">{{ outlet.name }}</th><td class="numeric">{{ outlet.articles|count }}</td></tr>{% endfor %}</tbody>
           </table>
         </div>
       {% else %}
-        {{ outlet_rows(top_outlets, other_outlets, info.articles) }}
+        <div class="chart-box">{{ outlet_rows(top_outlets, other_outlets, info.articles) }}</div>
         {% if other_outlets %}
           <p class="list-controls"><a href="{{ url_for('event', event_id=group.id, **dict(params, outlets='all')) }}">Show all outlets</a></p>
         {% endif %}

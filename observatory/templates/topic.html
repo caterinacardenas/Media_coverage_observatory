@@ -1,19 +1,20 @@
 {% extends "base.html" %}
-{% from "macros.html" import bar, day_state, state_label, time_legend, outlet_picker, date_input, period_label, plural, outlet_rows %}
-{% block title %}{{ group.label }} · Media Coverage Observatory{% endblock %}
+{% from "macros.html" import bar, day_state, state_label, chart_key, outlet_picker, date_input, period_label, plural, outlet_rows, explain %}
+{% block title %}{{ short_topic(group.tags, group.label) }} · Media Coverage Observatory{% endblock %}
 {% block scripts %}{% include "chart_scripts.html" %}{% endblock %}
 {% block main %}
   <div class="detail-head">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
       <a href="{{ url_for('home', **params) }}">Overview</a><span aria-hidden="true">/</span><span>Topic</span>
     </nav>
-    <h1>{{ group.label }}</h1>
-    {% if group.tags %}<p class="subtitle">{{ group.tags|join(' · ') }}</p>{% endif %}
-    <p class="detail-facts">
-      <span>First article {{ first|day_label('year') }} · latest {{ last|day_label('year') }}</span>
-      <span>In this period: <strong>at least {{ plural(info.articles, 'article') }}</strong> from <strong>{{ plural(outlet_count, 'outlet') }}</strong>, {{ plural(info.events|length, 'event') }}</span>
-    </p>
-    {% if group.source_url %}<p class="subtitle"><a href="{{ group.source_url }}" target="_blank" rel="noopener noreferrer">Article the title comes from <span aria-hidden="true">↗</span></a></p>{% endif %}
+    <h1 title="{{ group.label }}">{{ short_topic(group.tags, group.label) }}</h1>
+    <p class="subtitle">{{ group.label }}{% if group.source_url %} · <a href="{{ group.source_url }}" target="_blank" rel="noopener noreferrer">source article <span aria-hidden="true">↗</span></a>{% endif %}</p>
+    <dl class="kpis detail-kpis">
+      <div><dt>outlets</dt><dd>{{ outlet_count|count }}</dd></div>
+      <div><dt>articles, at least</dt><dd>{{ info.articles|count }}</dd></div>
+      <div><dt>events</dt><dd>{{ info.events|length|count }}</dd></div>
+    </dl>
+    <p class="detail-facts"><span>In {{ period_label(filters.start, filters.end) }} · first article {{ first|day_label('year') }}, latest {{ last|day_label('year') }}</span></p>
   </div>
 
   <form class="filters" method="get" action="{{ url_for('topic', topic_id=group.id) }}" aria-label="Choose period and outlet">
@@ -28,16 +29,16 @@
   </form>
 
   {# Livello: un topic. Misura: articoli al giorno (minimi), con il totale raccolto in una striscia separata. #}
-  <section class="section" aria-labelledby="daily-heading">
-    <header class="section-head">
-      <div>
-        <h2 id="daily-heading">Articles per day, {{ period_label(filters.start, filters.end) }}</h2>
-        <p class="subtitle">Articles collected about this topic each day (minimum counts) · select a day to see which events it contains</p>
-      </div>
+  <section class="block" aria-labelledby="daily-heading">
+    <header class="block-head">
+      <h2 id="daily-heading">Articles per day <span class="sep" aria-hidden="true">·</span> <span class="when">{{ period_label(filters.start, filters.end) }}</span></h2>
     </header>
-    <figure class="viz" data-viz aria-label="Daily articles about this topic, with all articles collected below">
+    {% call explain('daily-explain', more="Articles about one story are sometimes split into separate groups, so every count is a minimum. The lower strip shows all articles collected, on its own scale: when it dips, this topic dips with it for reasons of collection, not of news. Hatched days had no collection.") %}
+      <p><strong>How coverage of this topic changed, day by day.</strong> Each bar is the articles collected about it (“at least”). <strong>Select a day</strong> to see which events it contains, in the list below.</p>
+    {% endcall %}
+    <figure class="chart-box viz" data-viz aria-label="Daily articles about this topic, with all articles collected below">
       <div class="viz-canvas"></div>
-      {{ time_legend('columns', selected=true, context=true) }}
+      {{ chart_key(selected=true, context=true) }}
       <details class="viz-data">
         <summary>View as table</summary>
         <div class="table-wrap">
@@ -62,109 +63,120 @@
   </section>
 
   {# Livello: eventi del topic nel giorno selezionato (causa del picco). Misura: articoli quel giorno. #}
-  <section class="section" id="day-events" aria-labelledby="day-events-heading">
+  <section class="block" id="day-events" aria-labelledby="day-events-heading">
     {% if selected %}
-      <header class="section-head">
-        <div>
-          <h2 id="day-events-heading">
-            Events in this topic on {{ selected|day_label('full') }}
-            {% if selected_default %}<span class="selected-flag">Highest day in this range</span>{% endif %}
-          </h2>
-          <p class="subtitle">Ranked by articles that day · “new on this day” marks events whose first article is from this day</p>
-        </div>
+      <header class="block-head">
+        <h2 id="day-events-heading">
+          Events <span class="sep" aria-hidden="true">·</span> <span class="when">{{ selected|day_label('full') }}</span>
+          {% if selected_default %}<span class="selected-flag">Highest day</span>{% endif %}
+        </h2>
         {% if selected_status %}{{ day_state(selected_status, summary.last_success) }}{% endif %}
       </header>
-      {% if day_events %}
-        {% set maximum = day_events[0].articles %}
-        <ol class="bar-list">
-          {% for event in day_events[:10] %}
-            <li class="bar-row">
-              <div class="bar-text">
-                <a class="bar-title" href="{{ url_for('event', event_id=event.id, **params) }}">{{ event.label }}</a>
-                <p class="bar-meta">
-                  {% if event.first_day == selected %}<span class="tag-new">New on this day</span>
-                  {% else %}<span>First seen {{ event.first_day|day_label }}</span>{% endif %}
-                </p>
-              </div>
-              <div class="bar-value">
-                {{ bar(event.articles, maximum) }}
-                <span class="bar-figures"><strong>at least {{ plural(event.articles, 'article') }}</strong> · {{ plural(event.outlets, 'outlet') }}</span>
-              </div>
-            </li>
-          {% endfor %}
-        </ol>
-        {% if day_events|length > 10 %}
-          <p class="list-controls">and {{ plural(day_events|length - 10, 'more event') }} on this day</p>
+      {% call explain('day-events-explain', more="“New” marks events whose first article was published on this day; the others had already started.") %}
+        <p><strong>The events of this topic on the selected day</strong>{% if selected_default %}, the day with the most articles in this period{% endif %}. Bars show the <strong>articles</strong> that day (“at least”); the second number is the outlets.</p>
+      {% endcall %}
+      <div class="chart-box">
+        {% if day_events %}
+          {% set maximum = day_events[0].articles %}
+          <div class="bar-key" aria-hidden="true"><span>Event</span><span>Articles · outlets</span></div>
+          <ol class="bar-list">
+            {% for event in day_events[:10] %}
+              <li class="bar-row">
+                <div class="bar-text">
+                  <a class="bar-title" href="{{ url_for('event', event_id=event.id, **params) }}">{{ event.label }}</a>
+                  <p class="bar-meta">
+                    {% if event.first_day == selected %}<span class="tag-new">New</span>
+                    {% else %}<span>since {{ event.first_day|day_label }}</span>{% endif %}
+                  </p>
+                </div>
+                <div class="bar-value" aria-label="at least {{ plural(event.articles, 'article') }}, {{ plural(event.outlets, 'outlet') }}">
+                  <span class="bar-number" aria-hidden="true">{{ event.articles|count }}</span>
+                  {{ bar(event.articles, maximum) }}
+                  <span class="bar-second" aria-hidden="true">{{ plural(event.outlets, 'outlet') }}</span>
+                </div>
+              </li>
+            {% endfor %}
+          </ol>
+          {% if day_events|length > 10 %}
+            <p class="list-controls">and {{ plural(day_events|length - 10, 'more event') }} on this day</p>
+          {% endif %}
+        {% elif selected_status and selected_status.status == 'missing' %}
+          <p class="empty">No data was collected on this day.</p>
+        {% else %}
+          <p class="empty">No articles in this topic on this day{{ ' from this outlet' if filters.outlet }}.</p>
         {% endif %}
-      {% elif selected_status and selected_status.status == 'missing' %}
-        <p class="empty">No data was collected on this day.</p>
-      {% else %}
-        <p class="empty">No articles in this topic on this day{{ ' from this outlet' if filters.outlet }}.</p>
-      {% endif %}
+      </div>
     {% else %}
-      <h2 id="day-events-heading">Events by day</h2>
+      <header class="block-head"><h2 id="day-events-heading">Events by day</h2></header>
       <p class="empty">No articles in this topic in the selected period{{ ' from this outlet' if filters.outlet }}.</p>
     {% endif %}
   </section>
 
   <div class="two-columns">
     {# Livello: eventi del topic nel periodo. Misura: testate distinte, a parità articoli. #}
-    <section class="section" aria-labelledby="events-heading">
-      <header class="section-head">
-        <div>
-          <h2 id="events-heading">Events in this period</h2>
-          <p class="subtitle">Ranked by the number of outlets</p>
-        </div>
+    <section class="block" aria-labelledby="events-heading">
+      <header class="block-head">
+        <h2 id="events-heading">Events <span class="sep" aria-hidden="true">·</span> <span class="when">period</span></h2>
       </header>
+      {% call explain('events-explain') %}
+        <p><strong>All events of the topic in the period, ranked by outlets.</strong> Second number: articles, at least.</p>
+      {% endcall %}
+      <div class="chart-box">
+        {% if events_shown %}
+          {% set maximum = info.events[0].outlets %}
+          <ol class="bar-list compact">
+            {% for event in events_shown %}
+              <li class="bar-row">
+                <div class="bar-text">
+                  <a class="bar-title" href="{{ url_for('event', event_id=event.id, **params) }}">{{ event.label }}</a>
+                  <p class="bar-meta"><span>since {{ event.first_day|day_label }}</span></p>
+                </div>
+                <div class="bar-value" aria-label="{{ plural(event.outlets, 'outlet') }}, at least {{ plural(event.articles, 'article') }}">
+                  <span class="bar-number" aria-hidden="true">{{ event.outlets|count }}</span>
+                  {{ bar(event.outlets, maximum) }}
+                  <span class="bar-second" aria-hidden="true">at least {{ event.articles|count }}</span>
+                </div>
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="empty">No events in this period{{ ' from this outlet' if filters.outlet }}.</p>
+        {% endif %}
+      </div>
       {% if events_shown %}
-        {% set maximum = info.events[0].outlets %}
-        <ol class="bar-list compact">
-          {% for event in events_shown %}
-            <li class="bar-row">
-              <div class="bar-text">
-                <a class="bar-title" href="{{ url_for('event', event_id=event.id, **params) }}">{{ event.label }}</a>
-                <p class="bar-meta"><span>First seen {{ event.first_day|day_label }}</span></p>
-              </div>
-              <div class="bar-value">
-                {{ bar(event.outlets, maximum) }}
-                <span class="bar-figures"><strong>{{ plural(event.outlets, 'outlet') }}</strong> · at least {{ plural(event.articles, 'article') }}</span>
-              </div>
-            </li>
-          {% endfor %}
-        </ol>
         <div class="list-controls">
-          <span>Showing {{ events_shown|length|count }} of {{ plural(info.events|length, 'event') }}</span>
+          <span>{{ events_shown|length|count }} of {{ plural(info.events|length, 'event') }}</span>
           {% if events_shown|length < info.events|length %}
             <a href="{{ url_for('topic', topic_id=group.id, **dict(params, events='all', on=chart.selected or '')) }}">Show all events</a>
           {% endif %}
         </div>
-      {% else %}
-        <p class="empty">No events in this period{{ ' from this outlet' if filters.outlet }}.</p>
       {% endif %}
     </section>
 
     {# Livello: topic nel periodo. Misura: articoli per testata. #}
-    <section class="section" aria-labelledby="outlets-heading">
-      <header class="section-head">
-        <div>
-          <h2 id="outlets-heading">Who covered it</h2>
-          <p class="subtitle">Covered by at least {{ plural(outlet_count, 'outlet') }} in this period · articles per outlet</p>
-        </div>
+    <section class="block" aria-labelledby="outlets-heading">
+      <header class="block-head">
+        <h2 id="outlets-heading">Outlets <span class="sep" aria-hidden="true">·</span> <span class="when">{{ outlet_count|count }}</span></h2>
       </header>
-      {% if show_all_outlets %}
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th scope="col">Outlet</th><th scope="col" class="numeric">Articles</th></tr></thead>
-            <tbody>{% for outlet in info.publishers %}<tr><th scope="row">{{ outlet.name }}</th><td class="numeric">{{ outlet.articles|count }}</td></tr>{% endfor %}</tbody>
-          </table>
-        </div>
-      {% elif top_outlets %}
-        {{ outlet_rows(top_outlets, other_outlets, info.articles) }}
-        {% if other_outlets %}
-          <p class="list-controls"><a href="{{ url_for('topic', topic_id=group.id, **dict(params, outlets='all', on=chart.selected or '')) }}">Show all outlets</a></p>
+      {% call explain('outlets-explain') %}
+        <p><strong>Who covered this topic in the period.</strong> Articles per outlet.</p>
+      {% endcall %}
+      <div class="chart-box">
+        {% if show_all_outlets %}
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Outlet</th><th scope="col" class="numeric">Articles</th></tr></thead>
+              <tbody>{% for outlet in info.publishers %}<tr><th scope="row">{{ outlet.name }}</th><td class="numeric">{{ outlet.articles|count }}</td></tr>{% endfor %}</tbody>
+            </table>
+          </div>
+        {% elif top_outlets %}
+          {{ outlet_rows(top_outlets, other_outlets, info.articles) }}
+        {% else %}
+          <p class="empty">No outlets in this period.</p>
         {% endif %}
-      {% else %}
-        <p class="empty">No outlets in this period.</p>
+      </div>
+      {% if not show_all_outlets and other_outlets %}
+        <p class="list-controls"><a href="{{ url_for('topic', topic_id=group.id, **dict(params, outlets='all', on=chart.selected or '')) }}">Show all outlets</a></p>
       {% endif %}
     </section>
   </div>

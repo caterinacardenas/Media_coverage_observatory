@@ -155,6 +155,21 @@
     return Math.max(0, ...values.filter((value) => value !== null));
   }
 
+  function swatch(index) {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("class", "cat-swatch");
+    svg.setAttribute("viewBox", "0 0 10 10");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const rect = document.createElementNS(SVG, "rect");
+    rect.setAttribute("class", `cat-${index}`);
+    rect.setAttribute("width", "10");
+    rect.setAttribute("height", "10");
+    rect.setAttribute("rx", "2");
+    svg.append(rect);
+    return svg;
+  }
+
   function renderMultiples(canvas, data, width) {
     const columns = width >= 860 ? 3 : width >= 520 ? 2 : 1;
     const gap = 20;
@@ -164,21 +179,24 @@
     grid.className = "viz-grid";
     grid.dataset.columns = columns;
     grid.style.setProperty("--columns", columns);
-    for (const series of data.series) {
+    data.series.forEach((series, index) => {
+      // Each topic keeps the color of its slot in the key above the chart; the short name stays
+      // next to the color, so identity never rests on color alone.
+      const color = `var(--viz-cat-${index})`;
       const panel = document.createElement("div");
       panel.className = "viz-panel";
       const heading = document.createElement("h3");
       const link = document.createElement("a");
       link.href = series.url;
-      link.textContent = series.label;
-      link.title = series.label;
+      link.title = series.title || series.label;
+      link.append(swatch(index), document.createTextNode(series.label));
       heading.append(link);
       panel.append(heading, withHatch((hatch) => dailyColumns({
-        days: data.days, points: series.points, width: panelWidth, height: 128, maximum, fill: COLORS.mark, hatch,
-        tip: groupTip, ariaLabel: `Articles per day: ${series.label}`,
+        days: data.days, points: series.points, width: panelWidth, height: 128, maximum, fill: color, hatch,
+        tip: (row) => `${series.label}\n${groupTip(row)}`, ariaLabel: `Articles per day: ${series.title || series.label}`,
       })));
       grid.append(panel);
-    }
+    });
     const context = document.createElement("div");
     context.className = "viz-panel context";
     const heading = document.createElement("h3");

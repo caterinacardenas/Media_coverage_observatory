@@ -70,6 +70,7 @@ def format_moment(value):
 def register_dashboard(app, archive):
     app.jinja_env.filters["rome_clock"] = lambda value: f"{parse_timestamp(value).astimezone(ROME):%H:%M}"
     app.jinja_env.filters["rome_moment"] = format_moment
+    app.jinja_env.globals["short_topic"] = reports.short_topic_name
 
     @app.get("/")
     def home():
@@ -93,6 +94,7 @@ def register_dashboard(app, archive):
             topic_total = topics[0]["topic_total"] if topics else (leading[0]["topic_total"] if leading else 0)
             featured = leading[:reports.FEATURED_TOPICS]
             timeline = reports.topic_timeline(connection, featured, start, end, outlet)
+            featured_tags = {topic["id"]: topic["tags"] for topic in featured}
             collected = reports.collected_by_day(connection, version, start, end, outlet)
 
         params = url_filters(filters)
@@ -103,7 +105,8 @@ def register_dashboard(app, archive):
             "series": [
                 {
                     "id": item["id"],
-                    "label": item["label"],
+                    "label": reports.short_topic_name(featured_tags[item["id"]], item["label"]),
+                    "title": item["label"],
                     "url": url_for("topic", topic_id=item["id"], **params),
                     "points": reports.daily_points(days, item["totals"]),
                 }
@@ -128,7 +131,8 @@ def register_dashboard(app, archive):
             status=data_status(summary, days, start, end), day_status=day_status, overview=overview,
             events_choice=events_choice, limit=limit, chart=chart, topics=topics, topic_total=topic_total,
             all_topics=all_topics, topic_page=min(topic_page, topic_page_count), topic_page_count=topic_page_count,
-            topic_offset=(topic_page - 1) * per_page, topic_max=leading[0]["outlets"] if leading else 0, presets=presets, period_length=period_length,
+            topic_offset=(topic_page - 1) * per_page, topic_max=leading[0]["outlets"] if leading else 0,
+            featured_index={topic["id"]: index for index, topic in enumerate(featured)}, presets=presets, period_length=period_length,
             previous_day=day - timedelta(days=1), next_day=day + timedelta(days=1) if day < today else None,
             last_update=summary["last_success"],
         )

@@ -8,6 +8,7 @@
   <title>{% block title %}Media Coverage Observatory{% endblock %}</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{{ url_for('static', filename='observatory.css') }}">
+  <script defer src="{{ url_for('static', filename='ui.js') }}"></script>
   {% block scripts %}{% endblock %}
 </head>
 <body class="view-{{ request.endpoint or 'unknown' }}">

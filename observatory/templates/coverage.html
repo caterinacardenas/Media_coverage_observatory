@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import date_input, period_label, state_icon %}
+{% from "macros.html" import date_input, period_label, state_icon, explain %}
 {% block title %}Data and gaps · Media Coverage Observatory{% endblock %}
 {% block main %}
   <div class="detail-head">
@@ -19,14 +19,14 @@
   </form>
 
   <div class="two-columns">
-    <section class="section" aria-labelledby="days-heading">
-      <header class="section-head">
-        <div>
-          <h2 id="days-heading">Collection by day</h2>
-          <p class="subtitle">{{ period_label(filters.start, filters.end) }} · articles collected and grouped, by publication day</p>
-        </div>
+    <section class="block" aria-labelledby="days-heading">
+      <header class="block-head">
+        <h2 id="days-heading">Collection by day <span class="sep" aria-hidden="true">·</span> <span class="when">{{ period_label(filters.start, filters.end) }}</span></h2>
       </header>
-      <div class="table-wrap">
+      {% call explain('days-explain', more="A complete day was collected for all its hours. A partial day misses some hours or requests. Days follow Rome time and articles are counted by publication day.") %}
+        <p><strong>Which days have data.</strong> A day without data is a gap in the collection, never zero coverage.</p>
+      {% endcall %}
+      <div class="chart-box table-wrap">
         <table>
           <thead><tr><th scope="col">Day</th><th scope="col">Data</th><th scope="col" class="numeric">Articles collected</th><th scope="col">Notes</th></tr></thead>
           <tbody>

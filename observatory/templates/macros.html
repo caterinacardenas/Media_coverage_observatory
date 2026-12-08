@@ -112,9 +112,9 @@
     {% for outlet in top %}
       <li class="bar-row">
         <div class="bar-text"><span class="bar-title">{{ outlet.name }}</span></div>
-        <div class="bar-value">
+        <div class="bar-value" aria-label="{{ plural(outlet.articles, 'article') }}">
+          <span class="bar-number" aria-hidden="true">{{ outlet.articles|count }}</span>
           {{ bar(outlet.articles, maximum) }}
-          <span class="bar-figures"><strong>{{ plural(outlet.articles, 'article') }}</strong></span>
         </div>
       </li>
     {% endfor %}
@@ -125,4 +125,41 @@
       </li>
     {% endif %}
   </ol>
+{% endmacro %}
+
+{# Riquadro di spiegazione: sta sopra il grafico, sempre aperto, separato dal riquadro dei dati.
+   I dettagli in più stanno nel bottoncino info (al passaggio del mouse o al focus). #}
+{% macro explain(id, more=none) %}
+  <div class="explain" id="{{ id }}">
+    <svg class="explain-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+      <path d="M8 7v4.5M8 4.4v.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path>
+    </svg>
+    <div class="explain-text">{{ caller() }}</div>
+    {% if more %}{{ info(id ~ '-more', more) }}{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro info(id, text) %}
+  <span class="info">
+    <button type="button" aria-label="More information" aria-describedby="{{ id }}" aria-expanded="false">i</button>
+    <span class="info-tip" role="tooltip" id="{{ id }}">{{ text }}</span>
+  </span>
+{% endmacro %}
+
+{# Nome breve di un topic (i suoi tag), con il titolo completo al passaggio del mouse. #}
+{% macro topic_link(url, tags, label, slot=none) -%}
+  <a class="topic-name" href="{{ url }}" title="{{ label }}" aria-label="{{ short_topic(tags, label) }}: {{ label }}">
+    {%- if slot is not none %}<svg class="cat-swatch" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><rect class="cat-{{ slot }}" width="10" height="10" rx="2"></rect></svg>{% endif -%}
+    {{ short_topic(tags, label) }}</a>
+{%- endmacro %}
+
+{% macro chart_key(selected=false, context=false, partial=true) %}
+  <ul class="viz-legend" aria-label="Key">
+    {% if selected %}<li>{{ swatch('accent') }}Selected day</li>{% endif %}
+    {% if context %}<li>{{ swatch('context') }}All articles collected</li>{% endif %}
+    {% if partial %}<li>{{ swatch('partial') }}Partial day</li>{% endif %}
+    <li>{{ hatch_swatch('key-hatch-' ~ (1 if selected else 0) ~ (1 if context else 0)) }}No data</li>
+    <li>{{ swatch('weekend') }}Weekend</li>
+  </ul>
 {% endmacro %}

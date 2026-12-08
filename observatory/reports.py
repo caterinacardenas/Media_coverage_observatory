@@ -502,6 +502,12 @@ def _topic_tags_expression(connection, alias):
     return f"{alias}.label_tags" if has_group_labels(connection) else "'[]'"
 
 
+def short_topic_name(tags, label, limit=3):
+    """Nome breve di un topic: i suoi tag; il titolo completo resta per il passaggio del mouse."""
+    usable = [tag for tag in tags or () if tag != UNRESOLVED_TOPIC_TAG]
+    return " · ".join(usable[:limit]) if usable else label
+
+
 def collected_by_day(connection, version, start, end, outlet=None):
     """Articoli raccolti (e raggruppati nella versione attiva) per giorno di pubblicazione."""
     rows = connection.execute(
