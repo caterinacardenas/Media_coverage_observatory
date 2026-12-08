@@ -1,0 +1,138 @@
+---
+name: media-observatory-dataviz
+description: Use for any chart, view or data UI in Media Coverage Observatory (events, topics, coverage over time, outlets). Applies the product's measure policy, view catalog and data-integrity rules.
+---
+
+# Media Coverage Observatory: data visualization
+
+Questa skill guida la progettazione e l'implementazione di **ogni grafico e vista dati** di
+Media Coverage Observatory. Usala prima di scrivere codice per un grafico, scegliere un tipo
+di grafico, una metrica, dei colori o il numero di elementi da mostrare, e prima di rivedere
+una vista esistente.
+
+L'interfaccia è **in inglese**: tutte le etichette, i titoli e i tooltip che scrivi nel codice
+sono in inglese. Queste istruzioni sono in italiano.
+
+## Il prodotto in 6 righe
+
+- Sito pubblico, senza login. Raccoglie periodicamente articoli (oggi dall'API GNews).
+- Raggruppa gli articoli in due livelli: **Event** (un fatto specifico, di breve durata) e
+  **Topic** (un tema che raccoglie eventi collegati su giorni o settimane).
+- Mostra **come cambia nel tempo la copertura nel corpus raccolto**. Non misura importanza,
+  interesse del pubblico o veridicità.
+- Il pubblico non conosce il clustering: ogni vista deve capirsi senza spiegazioni tecniche.
+- Il clustering ha **recall basso**: una stessa storia è spesso divisa in più gruppi, quindi
+  il conteggio di un gruppo è una **stima per difetto**.
+- I dati sono un **campione** della sorgente, non tutte le notizie.
+
+Contesto completo: `references/product-context.md`.
+
+## Vincoli fermi (non negoziabili)
+
+1. **Un giorno senza dati non è un giorno senza copertura.** Mai zero, mai interpolazione,
+   mai una linea che attraversa il buco. Vedi `references/data-integrity.md`.
+2. **Giorni e periodi in fuso Europe/Rome.** Il bucketing per giorno avviene nel backend in
+   Europe/Rome; il frontend formatta sempre con `timeZone: 'Europe/Rome'`, mai il fuso del
+   browser.
+3. **Articoli simili di testate diverse contano separatamente.** Non deduplicare tra testate
+   (agenzie riprese, testi quasi identici: sono articoli distinti).
+4. **Niente testi generati automaticamente sui grafici** (didascalie, "insight", frasi
+   riassuntive), **niente sentiment**, **niente classifiche "fastest growing" / "trending"**
+   né badge equivalenti ("rising", "hot", frecce di crescita).
+5. **Il campione non deve sembrare la totalità.** Mai "all news", "the media", "most covered
+   story in the world". Si dice "articles collected", "in our sample".
+
+## Politica delle misure (sintesi)
+
+Dettagli e motivazioni: `references/measures.md`.
+
+| Domanda | Misura predefinita | Perché |
+|---|---|---|
+| Confrontare gruppi (classifica del giorno, topic tra loro) | **Distinct outlets** (testate distinte), con articoli come valore secondario | Satura invece di frammentarsi: meno sensibile al recall basso e a una testata che pubblica molto |
+| Andamento di **un** gruppo nel tempo | **Articles per day** (valore minimo) | La forma della serie è affidabile anche se il livello è sottostimato |
+| Confrontare **più** topic nel tempo | **Share of the day's collected articles** (%) | Neutralizza le variazioni di volume della raccolta da un giorno all'altro |
+
+Regole di comunicazione sempre attive:
+- Nomi delle metriche: "Articles collected", "Outlets", "Share of collected articles".
+- Nei tooltip e nelle tabelle il conteggio di un gruppo si legge come minimo: **"at least 42
+  articles"**. Il valore minimo è un concetto di prodotto, non una nota a piè di pagina.
+- Niente rapporti calcolati tra gruppi ("2× more than…"), niente decimali sui conteggi,
+  percentuali arrotondate all'intero (sotto l'1%: "<1%").
+- Non sommare nel frontend i conteggi degli eventi per ottenere quello del topic: usa il
+  valore del backend (un articolo non va contato due volte).
+
+## Livello in primo piano: topic o eventi (proposta predefinita)
+
+**Topic = livello di navigazione; Event = livello di spiegazione.**
+- Panoramica del giorno e confronto nel tempo partono dai **topic**.
+- Gli **eventi** compaiono dentro un topic (drill-down) e come **causa di un picco**.
+- Gli eventi senza topic vanno in un gruppo esplicito "Not grouped into a topic", mai
+  nascosti.
+
+Motivazioni e stato della decisione: `references/open-decisions.md`. Se il team ha deciso
+diversamente, quel file è la fonte di verità: aggiornalo e segui lui.
+
+## Catalogo delle viste (sintesi)
+
+Specifiche complete, quantità iniziali e anti-pattern per vista: `references/views.md`.
+
+| Vista | Forma | Elementi iniziali |
+|---|---|---|
+| Day overview | Barre orizzontali ordinate (topic), righe espandibili agli eventi; strip KPI del giorno; date picker con copertura dati | 10 topic, 3 eventi per topic |
+| Topics over time | Small multiples con asse y condiviso (≤ 8 topic) oppure heatmap topic × giorno (molti topic o periodi lunghi) | 5 topic |
+| Peak & cause | Barre giornaliere del topic + giorno selezionato → eventi che contribuiscono quel giorno, con marcatore "first seen" | Giorno di picco del range selezionato |
+| Outlet distribution | Barre orizzontali ordinate + "Other (N outlets)" | 15 testate |
+| Event detail | Dot timeline articoli × testata + tabella articoli con link originali | Tutti, paginati a 50 |
+| Data status | Componente persistente: fonte, periodo coperto, ultimo aggiornamento, buchi | Sempre visibile |
+
+Forme escluse in tutto il prodotto: torte e donut con più di 3 fette, word cloud, treemap e
+bubble pack per confrontare gruppi, streamgraph e stacked area di topic, grafici 3D, doppio
+asse y, gauge, rainbow palette, mappe "di calore" con interpolazione sui giorni mancanti.
+
+## Procedura per ogni grafico
+
+1. **Identifica la domanda dell'utente** tra le cinque del prodotto (giorno, andamento,
+   causa del picco, dettaglio fino agli articoli, provenienza dei dati). Se non ne serve
+   nessuna, probabilmente il grafico non serve.
+2. **Scegli livello e misura** con le due tabelle sopra. Scrivi nel codice, in un commento
+   accanto alla definizione del grafico, livello e misura scelti.
+3. **Scegli la forma** da `references/views.md`. Se la vista non è nel catalogo, parti dalla
+   forma più semplice che risponde alla domanda (spesso una barra ordinata o una tabella).
+4. **Gestisci i buchi e il giorno parziale** con i pattern di `references/data-integrity.md`
+   prima di occuparti dello stile.
+5. **Colore per ultimo** (regole sotto).
+6. **Interazione**: tooltip su ogni marca, valore minimo esplicito, link al livello sotto.
+7. **Accessibilità**: tabella alternativa, tastiera, identità mai affidata al solo colore.
+8. **Renderizza e guarda** il risultato (screenshot) a 360px, 768px e 1280px, in tema chiaro
+   e scuro.
+9. **Passa la checklist** `references/checklist.md` prima di dichiarare finito.
+
+## Colore e marche
+
+- Di default le barre sono **neutre** (un solo colore); l'accento serve solo per selezione o
+  evidenza attiva dell'utente.
+- Il colore categoriale si usa solo dove servono identità multiple (confronto di topic): al
+  massimo 8 colori, in **ordine fisso**, e il colore **segue il topic**, non la sua posizione.
+  Un topic mantiene il suo colore tra le viste per tutta la sessione.
+- Sequenziale (heatmap): una sola tinta, dal chiaro allo scuro. Nessun colore per lo zero
+  diverso dalla scala; il **no data** ha una texture (tratteggio), non un colore della scala.
+- I colori di stato (warning per "data gap", "partial day") sono riservati e vanno sempre con
+  icona + testo.
+- Valida contrasto e distinguibilità per daltonici con uno strumento (es. un validatore di
+  palette o un simulatore CVD); non decidere a occhio. Target: contrasto testo ≥ 4.5:1,
+  marche ≥ 3:1 sulla superficie, sia in chiaro sia in scuro.
+- Marche sottili: linee 2px, barre con piccolo arrotondamento solo all'estremità dati,
+  griglia e assi recessivi, etichette dirette selettive (mai un numero su ogni punto).
+
+## Scelta della libreria
+
+Libreria e framework non sono ancora decisi. Prima di scrivere codice:
+1. Controlla `package.json` e il codice esistente: se una libreria di grafici è già in uso,
+   usala e non introdurne un'altra.
+2. Se non c'è, non sceglierla da solo: proponi le opzioni di
+   `references/library-choice.md` e chiedi.
+
+## Quando aggiornare questa skill
+
+Se una decisione aperta viene chiusa (livello, misura, set di grafici, numero di elementi),
+aggiorna `references/open-decisions.md` e, se cambia una regola, il riepilogo qui sopra.

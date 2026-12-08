@@ -1,0 +1,112 @@
+# Catalogo delle viste
+
+Ogni vista indica: domanda a cui risponde, livello, misura, forma, elementi iniziali,
+interazioni, forme da evitare. Le quantità iniziali sono proposte (vedi open-decisions.md).
+
+Regola generale per "quanti elementi": la vista iniziale mostra quanto si legge senza
+scorrere su un laptop (~10 righe ordinate, ~5 serie), poi "Show more" / "Show all N".
+Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
+
+---
+
+## 1. Day overview — "Di cosa si parla in questo giorno?"
+
+- **Livello**: topic, con eventi annidati.
+- **Misura**: Outlets (barra) + articoli come testo secondario.
+- **Forma**: lista a barre orizzontali ordinate per Outlets decrescente.
+  - Ogni riga: nome del topic · barra · "23 outlets · 41 articles".
+  - Riga espandibile: i 3 eventi principali del topic in quel giorno, stessa forma ma
+    rientrata e più sottile, + "Show all 7 events".
+  - Ultima riga: "Not grouped into a topic" con gli eventi orfani, stessa forma.
+- **In testa alla vista**: strip KPI del giorno, 3 numeri, senza grafico:
+  "812 articles collected · 164 outlets · 37 topics". Più l'indicatore di stato del giorno
+  (complete / partial / no data).
+- **Elementi iniziali**: 10 topic, 3 eventi per topic espanso.
+- **Interazioni**: date picker con stato dei giorni (vedi data-integrity), frecce giorno
+  precedente/successivo, click sul topic → pagina topic, click sull'evento → event detail.
+- **Evita**: treemap, bubble chart, word cloud, torta (aree difficili da confrontare e
+  aspetto "da totale"); numerazione "#1, #2" in grande (sembra una classifica di importanza).
+
+## 2. Topics over time — "Come evolvono i temi?"
+
+- **Livello**: topic.
+- **Misura**: Share of collected articles (default), toggle opzionale su Articles.
+- **Forma A — small multiples** (fino a 8 topic):
+  - Un piccolo grafico per topic, griglia 2–4 colonne, **stessa scala x e y** per tutti
+    (indispensabile per confrontare); area o colonne giornaliere sottili.
+  - Ordine dei pannelli: per Outlets nel periodo, decrescente (stabile, non per crescita).
+  - Etichetta del topic sopra ogni pannello, niente legenda.
+- **Forma B — heatmap topic × giorno** (più di 8 topic o periodi > 60 giorni):
+  - Righe = topic, colonne = giorni, colore sequenziale a una tinta = share.
+  - Celle No data tratteggiate; legenda con scala e voce "No data".
+  - Ordine righe: per prima attività (cronologico) o per Outlets nel periodo; selezionabile.
+- **Forma C — linee sovrapposte**: solo se l'utente seleziona esplicitamente 2–4 topic da
+  confrontare; colori categoriali in ordine fisso, etichette dirette a fine linea.
+- **Elementi iniziali**: 5 topic (i primi per Outlets nel periodo); periodo predefinito:
+  ultimi 30 giorni.
+- **Interazioni**: selettore periodo (7 / 30 / 90 giorni / custom), aggiungi/rimuovi topic,
+  crosshair con tooltip per giorno, click su un giorno → Peak & cause di quel topic.
+- **Evita**: streamgraph e stacked area (implicano un totale che non esiste, i topic non
+  sommano al corpus, le fasce centrali sono illeggibili); doppio asse y; più di 8 linee in un
+  grafico; smoothing.
+
+## 3. Peak & cause — "Cosa ha causato l'aumento?"
+
+- **Livello**: un topic → i suoi eventi.
+- **Misura**: Articles per day (minimo), con strip "Total articles collected" sotto se il
+  volume di raccolta varia molto nel periodo.
+- **Forma**:
+  1. In alto: colonne giornaliere del topic nel periodo. Il giorno selezionato è evidenziato
+     con il colore accento, gli altri neutri.
+  2. Sotto: per il giorno selezionato, barre orizzontali degli **eventi del topic** ordinate
+     per articoli in quel giorno. Accanto a ogni evento: "First seen: 6 Dec". Gli eventi la
+     cui prima attività coincide con il giorno selezionato hanno un marcatore testuale
+     "New on this day" (fatto verificabile, non un giudizio).
+  3. Opzionale: per ciascun evento, una mini-serie (sparkline) nel periodo, stessa scala.
+- **Giorno selezionato predefinito**: il giorno con più articoli del topic nel range, esclusi
+  i giorni parziali; etichetta neutra "Highest day in this range".
+- **Interazioni**: click su qualsiasi colonna per cambiare giorno; tastiera ← →.
+- **Evita**: rilevamento automatico di "spike" con badge, frecce o percentuali di crescita;
+  testi del tipo "Coverage surged because…"; colonne impilate per evento (troppi colori,
+  eventi frammentati).
+
+## 4. Outlet distribution — "Chi ne ha scritto?"
+
+- **Livello**: un topic o un evento, in un periodo.
+- **Misura**: articoli per testata.
+- **Forma**: barre orizzontali ordinate, 15 testate + riga "Other (42 outlets, 63 articles)".
+  Sopra: "Covered by at least 57 outlets".
+- **Interazioni**: "Show all outlets" apre la tabella completa ordinabile; click su una testata
+  → articoli di quella testata nel gruppo.
+- **Evita**: torte e donut; mappe geografiche se non c'è un dato di paese affidabile; loghi
+  delle testate al posto dei nomi.
+
+## 5. Event detail — "Fammi vedere gli articoli"
+
+- **Livello**: evento (o topic filtrato).
+- **Forma**:
+  1. Header: nome dell'evento, "Active from 5 Dec to 9 Dec", "at least 41 articles from 23
+     outlets", topic di appartenenza (link).
+  2. Dot timeline: righe = testate (prime 15 per articoli), asse x = tempo (giorni o ore in
+     Europe/Rome), un punto per articolo, punti ≥ 8px; hover → titolo + testata + ora;
+     click → articolo originale in nuova scheda.
+  3. Tabella articoli: Published (Rome time) · Outlet · Title (link originale, `rel="noopener
+     noreferrer"`, `target="_blank"`). Ordinabile, paginata a 50.
+- **Evita**: anteprime con testo dell'articolo copiato; riassunti generati.
+
+## 6. Data status — "Da dove vengono questi dati?"
+
+Specifica completa in data-integrity.md. Non è un grafico ma è parte di ogni vista.
+
+---
+
+## Elementi comuni a tutte le viste
+
+- Titolo del grafico come domanda o descrizione neutra ("Topics by number of outlets, Mon 7
+  Dec"), mai una conclusione ("Elections dominate the news").
+- Sottotitolo con misura e periodo: "Outlets with at least one article · Rome time".
+- Tabella alternativa ("View as table") per ogni grafico.
+- Stati: loading (skeleton della forma, non spinner), empty (con motivo: "No data collected"
+  vs "No articles in this topic on this day"), error.
+- Responsive: sotto i 600px le small multiples vanno a una colonna; la dot timeline diventa
+  la sola tabella; le barre orizzontali restano (sono già adatte al mobile).
