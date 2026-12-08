@@ -45,3 +45,29 @@ Aggiorna D5 in open-decisions.md e aggiungi qui sotto una sezione "Pattern di co
 - token di colore (neutro, accento, categoriali in ordine fisso, sequenziale, stati) per tema
   chiaro e scuro;
 - componente tooltip con formato "at least N".
+
+## Pattern di codice (dopo la scelta di Observable Plot, 8 dicembre 2026)
+
+- **File**: `observatory/static/charts.js` (grafici), `observatory/static/observatory.css` (token e
+  stili), `observatory/static/vendor/` (d3 7.9.2 e Plot 0.6.19 UMD, con licenze), template in
+  `observatory/templates/` (la vista per categorie usa ancora `templates/legacy/` e `chart.js`).
+- **Dati**: ogni grafico è un `<figure data-viz>` con un `<script type="application/json">` e una
+  tabella "View as table". Il JSON viene dal backend (`observatory/dashboard.py`): giorni con
+  `status` (covered / partial / missing), `weekend` e `today` già calcolati in Europe/Rome.
+- **Date**: i giorni civili `YYYY-MM-DD` si posizionano a mezzogiorno UTC e si formattano con
+  `timeZone: "UTC"` (nessuno slittamento); gli istanti degli articoli si formattano con
+  `timeZone: "Europe/Rome"`. Le mezzanotti di Roma per le griglie orarie arrivano dal backend
+  (`reports.day_bounds`).
+- **Serie**: `reports.daily_points` restituisce `None` solo per i giorni senza dati; un giorno
+  parziale senza articoli vale 0. Nei grafici: `null` → banda tratteggiata, parziale → barra
+  chiara con bordo tratteggiato.
+- **Texture No data**: pattern SVG a 45° aggiunto a ogni grafico (`withHatch` in `charts.js`);
+  in legenda la stessa texture (`hatch_swatch` in `macros.html`).
+- **Colori**: solo variabili CSS (`--viz-mark`, `--viz-accent`, `--viz-context`, `--viz-hatch`,
+  `--viz-weekend`, ...), passate a Plot come `var(--…)`, così il tema scuro funziona da solo.
+  Valori validati con il validatore della skill dataviz (contrasto ≥ 3:1, separazione CVD).
+- **CSP**: il sito vieta stili inline. Plot inserisce elementi `<style>`: `clean()` li rimuove e
+  le stesse regole sono nella classe `.viz-plot` del CSS. Le barre HTML sono SVG con attributi,
+  non `style="width: …"`.
+- **Tooltip**: `Plot.tip` con `pointerX` (tutta la colonna è area di hover); testo "At least N
+  articles", giorno in corso con ora dell'ultimo aggiornamento.

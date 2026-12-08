@@ -1,78 +1,118 @@
 {% extends "base.html" %}
-{% from "components.html" import outlet_picker, date_input, chart_view, outlet_breakdown, pager, topic_tags %}
+{% from "macros.html" import period_label, plural, outlet_rows, pager %}
 {% block title %}{{ group.label }} · Media Coverage Observatory{% endblock %}
+{% block scripts %}{% include "chart_scripts.html" %}{% endblock %}
 {% block main %}
   <div class="detail-head">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
       <a href="{{ url_for('home', **params) }}">Overview</a><span aria-hidden="true">/</span><span>Event</span>
     </nav>
     <h1>{{ group.label }}</h1>
-    <div class="related-topic">
-      <span>In topic</span>
-      <a href="{{ url_for('topic', topic_id=related_topic.id, **params) }}">
-        {{ related_topic.label }}
-        {{ topic_tags(related_topic.tags) }}
-      </a>
-    </div>
-    {% if group.source_url %}<p class="label-source"><a href="{{ group.source_url }}">Representative article</a></p>{% endif %}
-    {% if group.version != summary.version %}<p>Archived clustering version</p>{% endif %}
+    <p class="detail-facts">
+      <span>{% if first == last %}Active on {{ first|day_label('year') }}{% else %}Active from {{ first|day_label('year') if first.year != last.year else first|day_label }} to {{ last|day_label('year') }}{% endif %}</span>
+      <span><strong>At least {{ plural(info.articles, 'article') }}</strong> from <strong>{{ plural(outlet_count, 'outlet') }}</strong></span>
+    </p>
+    <p class="related-topic">
+      {% if topic_events > 1 %}
+        Part of the topic <a href="{{ url_for('topic', topic_id=related_topic.id, **params) }}">{{ related_topic.label }}</a>
+        ({{ plural(topic_events, 'event') }})
+      {% else %}
+        This event is not grouped with other events.
+      {% endif %}
+    </p>
+    {% if group.source_url %}<p class="subtitle"><a href="{{ group.source_url }}" target="_blank" rel="noopener noreferrer">Article the title comes from <span aria-hidden="true">↗</span></a></p>{% endif %}
   </div>
 
-  <form class="filters compact" method="get" action="{{ url_for('event', event_id=group.id) }}" aria-label="Filter event">
-    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
-    <input type="hidden" name="start" value="{{ filters.start }}">
-    <input type="hidden" name="end" value="{{ filters.end }}">
-    {{ date_input('day', 'Event day', filters.day, filters.today) }}
-    {{ outlet_picker(outlets, filters.outlet) }}
-    <button type="submit">Apply filters</button>
-  </form>
+  {# Livello: un evento. Un punto per articolo, righe = testate con più articoli, asse x in ora di Roma. #}
+  <section class="section" aria-labelledby="timeline-heading">
+    <header class="section-head">
+      <div>
+        <h2 id="timeline-heading">When each outlet published</h2>
+        <p class="subtitle">
+          One dot per article, Rome time ·
+          {% if outlet_count > dot_outlets %}the {{ dot_outlets }} outlets with the most articles; all articles are listed below
+          {% else %}every outlet{% endif %}
+          · select a dot to open the article
+        </p>
+      </div>
+    </header>
+    <figure class="viz viz-wide-only" data-viz aria-label="Timeline of articles by outlet">
+      <div class="viz-canvas"></div>
+      <p class="viz-fallback-note empty">The timeline needs a wider screen. Every article is listed in the table below.</p>
+      <script type="application/json">{{ chart|tojson }}</script>
+    </figure>
+  </section>
 
-  <div class="dashboard-grid">
-    <div class="stack">
-      <section class="panel">
-        <header class="panel-head">
-          <div><h2>Event coverage</h2><p>Daily article count</p></div>
-        </header>
-        {{ chart_view(chart, 'event-chart', params, 'Daily article count for this event.') }}
-      </section>
-      <section class="panel">
-        <header class="panel-head">
-          <div><h2>Articles</h2><p>Articles from {{ filters.day|day_label }} appear first</p></div>
-          <span class="metric-label">{{ info.total|count }} total</span>
-        </header>
-        {% if info.articles %}
-          <ul class="article-list">
-            {% for article in info.articles %}
-              <li>
-                <p>{{ article.publisher }} <span aria-hidden="true">·</span> <time datetime="{{ article.published_at }}">{{ article.published_at|local_time }}</time></p>
-                {% if summary.mode == 'demo' %}
-                  <strong>{{ article.title }}</strong>
-                {% else %}
-                  <a href="{{ article.url }}" target="_blank" rel="noopener noreferrer">{{ article.title }} <span aria-hidden="true">↗</span></a>
-                {% endif %}
-              </li>
-            {% endfor %}
-          </ul>
-          {{ pager(info.page, info.page_count, url_for('event', event_id=group.id, article_page=info.page-1, **params), url_for('event', event_id=group.id, article_page=info.page+1, **params), 'Article pages') }}
-        {% else %}
-          <p class="empty">There are no articles from the selected outlet for this event.</p>
+  <div class="two-columns">
+    <section class="section" id="articles" aria-labelledby="articles-heading">
+      <header class="section-head">
+        <div>
+          <h2 id="articles-heading">Articles</h2>
+          <p class="subtitle">{{ plural(info.articles, 'article') }} · times in Rome time · links open the original site</p>
+        </div>
+      </header>
+      {% if listing.articles %}
+        <div class="table-wrap">
+          <table class="article-table">
+            <thead>
+              <tr>
+                <th scope="col">
+                  {% if sort == 'newest' %}<a class="sort" aria-current="true" href="{{ url_for('event', event_id=group.id, **dict(params, sort='oldest', _anchor='articles')) }}">Published ↓</a>
+                  {% elif sort == 'oldest' %}<a class="sort" aria-current="true" href="{{ url_for('event', event_id=group.id, **dict(params, sort='newest', _anchor='articles')) }}">Published ↑</a>
+                  {% else %}<a class="sort" href="{{ url_for('event', event_id=group.id, **dict(params, sort='newest', _anchor='articles')) }}">Published</a>{% endif %}
+                </th>
+                <th scope="col">
+                  <a class="sort" {% if sort == 'outlet' %}aria-current="true"{% endif %} href="{{ url_for('event', event_id=group.id, **dict(params, sort='outlet', _anchor='articles')) }}">Outlet{{ ' ↓' if sort == 'outlet' }}</a>
+                </th>
+                <th scope="col">Title</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for article in listing.articles %}
+                <tr>
+                  <td><time datetime="{{ article.published_at }}">{{ article.published_at|rome_moment }}</time></td>
+                  <td>{{ article.publisher }}</td>
+                  <td>
+                    {% if summary.mode == 'demo' %}{{ article.title }}
+                    {% else %}<a href="{{ article.url }}" target="_blank" rel="noopener noreferrer">{{ article.title }} <span aria-hidden="true">↗</span></a>{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="list-controls">
+          {{ pager(listing.page, listing.page_count,
+                   url_for('event', event_id=group.id, **dict(params, sort=sort, article_page=listing.page - 1, _anchor='articles')),
+                   url_for('event', event_id=group.id, **dict(params, sort=sort, article_page=listing.page + 1, _anchor='articles')),
+                   'Article pages') }}
+        </div>
+      {% else %}
+        <p class="empty">This event has no articles.</p>
+      {% endif %}
+    </section>
+
+    {# Livello: un evento. Misura: articoli per testata. #}
+    <section class="section" aria-labelledby="outlets-heading">
+      <header class="section-head">
+        <div>
+          <h2 id="outlets-heading">Who covered it</h2>
+          <p class="subtitle">Covered by at least {{ plural(outlet_count, 'outlet') }} · articles per outlet</p>
+        </div>
+      </header>
+      {% if show_all_outlets %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Outlet</th><th scope="col" class="numeric">Articles</th></tr></thead>
+            <tbody>{% for outlet in info.publishers %}<tr><th scope="row">{{ outlet.name }}</th><td class="numeric">{{ outlet.articles|count }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ outlet_rows(top_outlets, other_outlets, info.articles) }}
+        {% if other_outlets %}
+          <p class="list-controls"><a href="{{ url_for('event', event_id=group.id, **dict(params, outlets='all')) }}">Show all outlets</a></p>
         {% endif %}
-      </section>
-    </div>
-    <div class="stack">
-      <section class="panel facts">
-        <h2>At a glance</h2>
-        <dl>
-          <div><dt>First article</dt><dd>{{ first|day_label('year') }}</dd></div>
-          <div><dt>Latest article</dt><dd>{{ last|day_label('year') }}</dd></div>
-          <div><dt>Articles on {{ filters.day|day_label }}</dt><dd>{{ day_count|count if day_count is not none else '—' }}</dd></div>
-          <div><dt>News outlets</dt><dd>{{ info.publishers|length|count }}</dd></div>
-        </dl>
-      </section>
-      <section class="panel facts">
-        <h2>Outlets covering this event</h2>
-        {{ outlet_breakdown(info.publishers, info.total) }}
-      </section>
-    </div>
+      {% endif %}
+    </section>
   </div>
 {% endblock %}

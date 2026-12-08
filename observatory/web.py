@@ -112,16 +112,38 @@ def create_app(archive, *, category_view=False, topic_tags_only=False, daily_eve
         )
         return response
 
+    error_template = "legacy/error.html" if category_view else "error.html"
+
     @app.errorhandler(FilterError)
     def invalid_filter(error):
-        return render_template("error.html", heading="Check your filters", message=str(error), summary={}, params={}), 400
+        return render_template(error_template, heading="Check your filters", message=str(error), summary={}, params={}), 400
 
     @app.errorhandler(404)
     def not_found(_error):
         return render_template(
-            "error.html", heading="Page not found", message="This page is unavailable in the archive.",
+            error_template, heading="Page not found", message="This page is unavailable in the archive.",
             summary={}, params={},
         ), 404
+
+    if category_view:
+        _register_legacy_views(app, archive, display_topic, daily_event_trends=daily_event_trends)
+    else:
+        from .dashboard import register_dashboard
+
+        register_dashboard(app, archive)
+
+    @app.get("/healthz")
+    def health():
+        with archive.transaction() as connection:
+            connection.execute("SELECT key FROM archive_state LIMIT 1").fetchone()
+        return {"status": "ok"}
+
+    return app
+
+
+def _register_legacy_views(app, archive, display_topic, *, daily_event_trends):
+    """Viste della dashboard per categorie GNews, ancora sperimentale: restano come prima."""
+    category_view = True
 
     @app.get("/")
     def home():
@@ -210,7 +232,7 @@ def create_app(archive, *, category_view=False, topic_tags_only=False, daily_eve
                 "previous": url_for("home", **params_for_events, event_page=event_page - 1, _anchor="daily-events"),
                 "next": url_for("home", **params_for_events, event_page=event_page + 1, _anchor="daily-events"),
             }
-        template = f"home_{fragment}.html" if fragment else "home.html"
+        template = f"legacy/home_{fragment}.html" if fragment else "legacy/home.html"
         return render_template(template, summary=summary, outlets=outlets, filters=filters,
                                params=params, all_topics=all_topics, **context)
 
@@ -241,7 +263,7 @@ def create_app(archive, *, category_view=False, topic_tags_only=False, daily_eve
             day_count = 0
         chart = reports.chart_data(days, [{"label": group["label"], "id": group["id"], "totals": info["timeline"]}])
         return render_template(
-            "event.html", summary=summary, group=group, related_topic=related_topic, outlets=outlets,
+            "legacy/event.html", summary=summary, group=group, related_topic=related_topic, outlets=outlets,
             filters=filters, params=url_filters(filters), info=info, chart=chart,
             first=first, last=last, day_count=day_count,
         )
@@ -262,7 +284,7 @@ def create_app(archive, *, category_view=False, topic_tags_only=False, daily_eve
             info = reports.topic_detail(connection, group, start, end, outlet, category=category)
             days = reports.coverage_by_day(connection, start, end, category=category)
         return render_template(
-            "topic.html", summary=summary, group=group, outlets=outlets,
+            "legacy/topic.html", summary=summary, group=group, outlets=outlets,
             filters=filters, params=url_filters(filters), info=info,
             chart=reports.chart_data(days, info["series"]), all_days_covered=all(day["status"] == "covered" for day in days),
         )
@@ -279,14 +301,6 @@ def create_app(archive, *, category_view=False, topic_tags_only=False, daily_eve
                 connection, filters["start"], filters["end"], category=filters["category"],
             )
         return render_template(
-            "coverage.html", summary=summary, filters=filters, params=url_filters(filters),
+            "legacy/coverage.html", summary=summary, filters=filters, params=url_filters(filters),
             methods=methods, recent=recent, days=days,
         )
-
-    @app.get("/healthz")
-    def health():
-        with archive.transaction() as connection:
-            connection.execute("SELECT key FROM archive_state LIMIT 1").fetchone()
-        return {"status": "ok"}
-
-    return app

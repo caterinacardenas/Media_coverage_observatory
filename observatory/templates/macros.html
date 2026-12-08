@@ -1,0 +1,128 @@
+{# Componenti condivisi della dashboard principale. Le barre sono SVG con attributi,
+   perché la Content-Security-Policy del sito non permette stili inline. #}
+
+{% macro bar(value, maximum, extra='') %}
+  {% set width = (100 * value / maximum) if maximum else 0 %}
+  <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <rect class="track" x="0" y="0" width="100" height="10" rx="0"></rect>
+    <rect class="fill {{ extra }}" x="0" y="0" width="{{ '%.2f'|format(width if width > 0.6 or not value else 0.6) }}" height="10"></rect>
+  </svg>
+{% endmacro %}
+
+{% macro state_icon(status) %}
+  <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+    {% if status == 'covered' %}
+      <circle cx="6" cy="6" r="5.5" fill="currentColor"></circle>
+      <path d="M3.4 6.2 5.2 8 8.7 4.2" fill="none" stroke="var(--surface)" stroke-width="1.5"></path>
+    {% elif status == 'partial' %}
+      <circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+      <path d="M6 1a5 5 0 0 1 0 10z" fill="currentColor"></path>
+    {% else %}
+      <circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 1.6"></circle>
+    {% endif %}
+  </svg>
+{% endmacro %}
+
+{% macro day_state(day, last_update=none) %}
+  <span class="day-state {{ day.status }}">
+    {{ state_icon(day.status) }}
+    {% if day.today and day.status != 'missing' %}
+      Today (partial){% if last_update %} · updated {{ last_update|rome_clock }} Rome time{% endif %}
+    {% elif day.status == 'covered' %}Complete day
+    {% elif day.status == 'partial' %}Partial day: some hours were not collected
+    {% else %}No data collected on this day{% endif %}
+  </span>
+{% endmacro %}
+
+{% macro state_label(day) -%}
+  {%- if day.today and day.status != 'missing' -%}Today (partial)
+  {%- elif day.status == 'covered' -%}Complete
+  {%- elif day.status == 'partial' -%}Partial day
+  {%- else -%}No data{%- endif -%}
+{%- endmacro %}
+
+{% macro hatch_swatch(id) %}
+  <svg viewBox="0 0 14 14" class="swatch-hatch" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="{{ id }}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="4"></line>
+      </pattern>
+    </defs>
+    <rect x="0.5" y="0.5" width="13" height="13" fill="url(#{{ id }})"></rect>
+    <rect class="frame" x="0.5" y="0.5" width="13" height="13"></rect>
+  </svg>
+{% endmacro %}
+
+{% macro swatch(kind) %}
+  <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect class="swatch-{{ kind }}" x="1" y="1" width="12" height="12" rx="1"></rect></svg>
+{% endmacro %}
+
+{% macro time_legend(id, selected=false, context=false) %}
+  <ul class="viz-legend">
+    <li>{{ swatch('mark') }}Articles in the group</li>
+    {% if selected %}<li>{{ swatch('accent') }}Selected day</li>{% endif %}
+    {% if context %}<li>{{ swatch('context') }}All articles collected</li>{% endif %}
+    <li>{{ swatch('partial') }}Partial day</li>
+    <li>{{ hatch_swatch(id ~ '-legend-hatch') }}No data collected</li>
+    <li>{{ swatch('weekend') }}Weekend</li>
+  </ul>
+{% endmacro %}
+
+{% macro outlet_picker(outlets, selected) %}
+  <label class="field">
+    <span>News outlet</span>
+    <select name="outlet">
+      <option value="">All outlets</option>
+      {% for outlet in outlets %}
+        <option value="{{ outlet.id }}" {% if outlet.id == selected %}selected{% endif %}>{{ outlet.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+{% endmacro %}
+
+{% macro date_input(name, label, value, today) %}
+  <label class="field">
+    <span>{{ label }}</span>
+    <input required type="date" name="{{ name }}" value="{{ value }}" max="{{ today }}">
+  </label>
+{% endmacro %}
+
+{% macro period_label(start, end) -%}
+  {%- if start == end -%}{{ start|day_label('year') }}
+  {%- else -%}{{ start|day_label('year' if start.year != end.year else 'short') }} – {{ end|day_label('year') }}{%- endif -%}
+{%- endmacro %}
+
+{% macro pager(page, page_count, previous, next, label) %}
+  {% if page_count > 1 %}
+    <nav class="pagination" aria-label="{{ label }}">
+      {% if page > 1 %}<a href="{{ previous }}">Previous</a>{% else %}<span>Previous</span>{% endif %}
+      <span>Page {{ page }} of {{ page_count|count }}</span>
+      {% if page < page_count %}<a href="{{ next }}">Next</a>{% else %}<span>Next</span>{% endif %}
+    </nav>
+  {% endif %}
+{% endmacro %}
+
+{% macro plural(value, singular, many=none) -%}
+  {{ value|count }} {{ singular if value == 1 else (many or singular ~ 's') }}
+{%- endmacro %}
+
+{% macro outlet_rows(top, other, total_articles, link_outlets=none) %}
+  {% set maximum = top[0].articles if top else 0 %}
+  <ol class="bar-list compact">
+    {% for outlet in top %}
+      <li class="bar-row">
+        <div class="bar-text"><span class="bar-title">{{ outlet.name }}</span></div>
+        <div class="bar-value">
+          {{ bar(outlet.articles, maximum) }}
+          <span class="bar-figures"><strong>{{ plural(outlet.articles, 'article') }}</strong></span>
+        </div>
+      </li>
+    {% endfor %}
+    {% if other %}
+      <li class="bar-row other">
+        <div class="bar-text"><span class="bar-title">Other ({{ plural(other.outlets, 'outlet') }})</span></div>
+        <div class="bar-value"><span class="bar-figures">{{ plural(other.articles, 'article') }} in total</span></div>
+      </li>
+    {% endif %}
+  </ol>
+{% endmacro %}

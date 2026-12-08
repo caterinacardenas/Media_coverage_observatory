@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }} · Media Coverage Observatory{% endblock %}
 {% block main %}
-  <div class="detail-head">
+  <section class="section">
     <h1>{{ heading }}</h1>
-    <p>{{ message }}</p>
-    <p><a class="text-link" href="{{ url_for('home') }}">Back to overview <span aria-hidden="true">→</span></a></p>
-  </div>
+    <p class="subtitle">{{ message }}</p>
+    <p class="subtitle"><a href="{{ url_for('home') }}">Back to the overview</a></p>
+  </section>
 {% endblock %}

@@ -1,47 +1,87 @@
 {% extends "base.html" %}
-{% from "components.html" import date_input, status_badge, period_label %}
-{% block title %}Data coverage · Media Coverage Observatory{% endblock %}
+{% from "macros.html" import date_input, period_label, state_icon %}
+{% block title %}Data and gaps · Media Coverage Observatory{% endblock %}
 {% block main %}
   <div class="detail-head">
-    <h1>Data coverage</h1>
-    <p>See which articles the archive could observe, which windows were sampled, and where data is missing.</p>
+    <h1>Data and gaps</h1>
+    <p class="subtitle">Which days were collected, how, and where data is missing. Days follow Rome time (CET/CEST).</p>
   </div>
-  <form class="filters compact" method="get" action="{{ url_for('coverage') }}" aria-label="Filter acquisition days">
-    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+
+  <form class="filters" method="get" action="{{ url_for('coverage') }}" aria-label="Choose period">
     <input type="hidden" name="day" value="{{ filters.day }}">
     {% if filters.outlet %}<input type="hidden" name="outlet" value="{{ filters.outlet }}">{% endif %}
-    <fieldset class="period-fields">
-      <legend>Acquisition period</legend>
+    <fieldset>
+      <legend>Period</legend>
       {{ date_input('start', 'From', filters.start, filters.today) }}
       {{ date_input('end', 'To', filters.end, filters.today) }}
     </fieldset>
-    <button type="submit">Apply filters</button>
+    <button class="button" type="submit">Apply</button>
   </form>
-  <div class="dashboard-grid">
-    <div class="stack">
-      <section class="panel">
-        <header class="panel-head">
-          <div><h2>Acquisition by day</h2><p>{{ period_label(filters.start, filters.end) }} · Europe/Rome</p></div>
-        </header>
-        <div class="table-wrap">
-          <table class="ranking">
-            <thead><tr><th scope="col">Day</th><th scope="col">Availability</th><th scope="col">Sampling</th></tr></thead>
-            <tbody>
-              {% for day in days %}
-                <tr>
-                  <th scope="row"><a href="{{ url_for('home', **dict(params, day=day.day)) }}">{{ day.day|day_label('year') }}</a></th>
-                  <td>{{ status_badge(day) }}</td>
-                  <td>{{ 'Some reported results were unavailable' if day.limited else '—' }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+
+  <div class="two-columns">
+    <section class="section" aria-labelledby="days-heading">
+      <header class="section-head">
+        <div>
+          <h2 id="days-heading">Collection by day</h2>
+          <p class="subtitle">{{ period_label(filters.start, filters.end) }} · articles collected and grouped, by publication day</p>
         </div>
+      </header>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Day</th><th scope="col">Data</th><th scope="col" class="numeric">Articles collected</th><th scope="col">Notes</th></tr></thead>
+          <tbody>
+            {% for day in days %}
+              <tr>
+                <th scope="row"><a href="{{ url_for('home', **dict(params, day=day.day)) }}">{{ day.day|day_label('year') }}</a></th>
+                <td>
+                  <span class="day-state {{ day.status }}">{{ state_icon(day.status) }}
+                    {% if day.today and day.status != 'missing' %}Today (partial){% elif day.status == 'covered' %}Complete{% elif day.status == 'partial' %}Partial{% else %}No data{% endif %}
+                  </span>
+                </td>
+                <td class="numeric">{{ day.articles|count if day.articles is not none else '—' }}</td>
+                <td>{{ 'Some results reported by the source were not returned' if day.limited else '' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div>
+      <section class="section facts stack-gap" aria-labelledby="methods-heading">
+        <h2 id="methods-heading">How articles are collected</h2>
+        {% if summary.first_article_day %}
+          <p class="subtitle">Article dates in the archive: {{ period_label(summary.first_article_day, summary.last_article_day) }}</p>
+        {% endif %}
+        {% for item in methods %}
+          <div class="method">
+            <h3>{{ item.dataset }} · {{ item.method.endpoint }}</h3>
+            <dl>
+              <div><dt>Language</dt><dd>{{ item.method.language or 'Any' }}</dd></div>
+              {% if item.method.country is defined %}<div><dt>Source country</dt><dd>{{ item.method.country or 'Any' }}</dd></div>{% endif %}
+              {% if item.method.query %}<div><dt>Query</dt><dd>{{ item.method.query }}</dd></div>{% endif %}
+              {% if item.method.categories %}<div><dt>GNews sections</dt><dd>{{ item.method.categories|join(', ') }}</dd></div>{% endif %}
+              {% if item.method.pages %}<div><dt>Per section</dt><dd>{{ item.method.pages }} {{ 'page' if item.method.pages == 1 else 'pages' }} of up to {{ item.method.page_size }}</dd></div>{% endif %}
+              {% if item.first_window %}<div><dt>Collection span</dt><dd>{{ item.first_window|local_time }} – {{ item.last_window|local_time }}</dd></div>{% endif %}
+              <div><dt>Latest full update</dt><dd>{{ item.last_success|local_time if item.last_success else 'Awaiting collection' }}</dd></div>
+            </dl>
+          </div>
+        {% else %}
+          <p class="empty">A source will appear here after the first collection attempt.</p>
+        {% endfor %}
       </section>
-      <section class="panel">
-        <header class="panel-head">
-          <div><h2>Recent acquisitions</h2><p>Counts received from the source include repeated articles.</p></div>
-        </header>
+
+      <section class="section text-block stack-gap" aria-labelledby="reading-heading">
+        <h2 id="reading-heading">Reading the numbers</h2>
+        <p><strong>A sample, not all news.</strong> GNews returns a selection of headlines for each section. The number of articles collected changes from day to day for reasons of collection (for example fewer articles at weekends), not only because of the news.</p>
+        <p><strong>Counts are minimums.</strong> Articles are grouped automatically into events and topics. Articles about the same story are sometimes split into separate groups, so a group’s count is at least the number shown. Rankings use the number of distinct outlets, which is less affected by splitting and by outlets that publish many articles on one story.</p>
+        <p><strong>Complete, partial, no data.</strong> A complete day was collected for all its hours. A partial day misses some hours or requests. A day without data is a collection gap: it is shown empty, never as zero coverage.</p>
+        <p><strong>Similar articles count separately.</strong> The same agency text published by two outlets counts as two articles; the same link counts once.</p>
+      </section>
+
+      <section class="section" aria-labelledby="runs-heading">
+        <h2 id="runs-heading">Recent collections</h2>
+        <p class="subtitle">Counts received from the source include repeated articles.</p>
         {% if recent %}
           <ul class="runs">
             {% for run in recent %}
@@ -51,16 +91,15 @@
                     <span>{{ run.finished_at|local_time }} <small>{{ run.dataset }}</small></span>
                     <span>{{ run.status|capitalize if run.processed_at or run.status == 'failed' else 'Processing pending' }} · {{ run.inserted|count }} new</span>
                   </summary>
-                  <p>{{ run.window_start|local_time }} – {{ run.window_end|local_time }}</p>
+                  <p class="subtitle">{{ run.window_start|local_time }} – {{ run.window_end|local_time }}</p>
                   <div class="table-wrap"><table>
-                    <thead><tr><th scope="col">Scope</th><th scope="col">Requests</th><th scope="col">Received</th><th scope="col">Reported</th><th scope="col">Notes</th></tr></thead>
+                    <thead><tr><th scope="col">Section</th><th scope="col" class="numeric">Requests</th><th scope="col" class="numeric">Received</th><th scope="col">Notes</th></tr></thead>
                     <tbody>{% for scope in run.scopes %}
                       <tr>
                         <th scope="row">{{ scope.scope }}</th>
-                        <td>{{ scope.requests|count }}</td>
-                        <td>{{ scope.received|count }}</td>
-                        <td>{{ scope.reported|count if scope.reported is not none else '—' }}</td>
-                        <td>{{ scope.error or ('Some reported results were unavailable' if scope.limited else '—') }}{% if scope.skipped %} · {{ scope.skipped }} unusable{% endif %}{% if scope.filtered %} · {{ scope.filtered }} consent {{ 'page' if scope.filtered == 1 else 'pages' }} filtered{% endif %}</td>
+                        <td class="numeric">{{ scope.requests|count }}</td>
+                        <td class="numeric">{{ scope.received|count }}</td>
+                        <td>{{ scope.error or ('Some reported results were unavailable' if scope.limited else '') }}{% if scope.skipped %} · {{ scope.skipped }} unusable{% endif %}</td>
                       </tr>
                     {% endfor %}</tbody>
                   </table></div>
@@ -69,43 +108,9 @@
             {% endfor %}
           </ul>
         {% else %}
-          <p class="empty">The archive has no acquisition runs yet.</p>
+          <p class="empty">No collections yet.</p>
         {% endif %}
       </section>
-    </div>
-    <div class="stack">
-      <section class="panel facts">
-        <h2>Collection methods</h2>
-        {% if summary.first_article_day %}
-          <p class="archive-span">Article dates in the archive · {{ period_label(summary.first_article_day, summary.last_article_day) }}</p>
-        {% endif %}
-        {% for item in methods %}
-          <div class="method">
-            <h3>{{ item.dataset }} · {{ item.method.endpoint }}</h3>
-            <dl>
-              <div><dt>Language</dt><dd>{{ item.method.language or 'Any' }}</dd></div>
-              {% if item.method.country is defined %}<div><dt>Source country</dt><dd>{{ item.method.country or 'Any' }}</dd></div>{% endif %}
-              {% if item.method.query %}<div><dt>Query</dt><dd>{{ item.method.query }}</dd></div>{% endif %}
-              {% if item.method.categories %}<div><dt>Categories</dt><dd>{{ item.method.categories|join(', ') }}</dd></div>{% endif %}
-              {% if item.method.pages %}<div><dt>Per scope</dt><dd>{{ item.method.pages }} {{ 'page' if item.method.pages == 1 else 'pages' }} of up to {{ item.method.page_size }}</dd></div>{% endif %}
-              {% if item.first_window %}
-                <div><dt>Acquisition span</dt><dd>{{ item.first_window|local_time }} – {{ item.last_window|local_time }}</dd></div>
-              {% endif %}
-              <div><dt>Latest full update</dt><dd>{{ item.last_success|local_time if item.last_success else 'Awaiting acquisition' }}</dd></div>
-            </dl>
-            {% if item.dataset == 'GNews' %}
-              <a class="text-link" href="https://docs.gnews.io/endpoints/{{ 'search' if item.method.endpoint == 'search' else 'top-headlines' }}-endpoint">GNews endpoint documentation <span aria-hidden="true">↗</span></a>
-            {% endif %}
-          </div>
-        {% else %}
-          <p class="empty">A source will appear here after the first acquisition attempt.</p>
-        {% endfor %}
-      </section>
-      <aside class="panel source-card">
-        <h2>Reading the counts</h2>
-        <p><strong>Observed</strong> means successful collection windows span the whole day. <strong>Partial day</strong> means some hours or requests were incomplete. <strong>No data</strong> means an acquisition gap.</p>
-        <p>GNews returns a sample. Limits and overlapping categories affect the number of articles collected. Charts count each unique publication once.</p>
-      </aside>
     </div>
   </div>
 {% endblock %}

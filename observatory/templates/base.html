@@ -1,58 +1,61 @@
+{% from "macros.html" import period_label %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Explore news events and topics in the observed media corpus.">
+  <meta name="description" content="How news coverage changes over time in a sample of articles collected from GNews.">
   <title>{% block title %}Media Coverage Observatory{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
-  <script defer src="{{ url_for('static', filename='chart.js') }}"></script>
-  {% if request.endpoint == 'home' %}
-    <script defer src="{{ url_for('static', filename='dashboard-pagination.js') }}"></script>
-  {% endif %}
-  {% if request.blueprint == 'markets' %}
-    <script defer src="{{ url_for('static', filename='markets-chart.js') }}"></script>
-  {% endif %}
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='observatory.css') }}">
+  {% block scripts %}{% endblock %}
 </head>
 <body class="view-{{ request.endpoint or 'unknown' }}">
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="masthead">
-    <div class="frame masthead-inner">
+  <header class="site-header">
+    <div class="frame">
       <a class="wordmark" href="{{ url_for('home') }}">
-        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>Media Coverage <span class="wordmark-accent">Observatory</span></span>
+        <span class="wordmark-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Media Coverage Observatory</span>
       </a>
-      <nav aria-label="Main">
+      <nav class="site-nav" aria-label="Main">
         <a href="{{ url_for('home', **params) }}" {% if request.endpoint == 'home' %}aria-current="page"{% endif %}>Overview</a>
-        <a href="{{ url_for('coverage', **params) }}" {% if request.endpoint == 'coverage' %}aria-current="page"{% endif %}>Data coverage</a>
-        {% if markets_enabled %}
-          <a href="{{ url_for('markets.overview') }}" {% if request.blueprint == 'markets' %}aria-current="page"{% endif %}>Coverage and markets</a>
-        {% endif %}
+        <a href="{{ url_for('coverage', **params) }}" {% if request.endpoint == 'coverage' %}aria-current="page"{% endif %}>Data and gaps</a>
+        {% if markets_enabled %}<a href="{{ url_for('markets.overview') }}">Coverage and markets</a>{% endif %}
       </nav>
     </div>
   </header>
-  {% if category_view %}
-    <nav class="category-nav" aria-label="GNews categories">
+  {% if status is defined and status %}
+    <section class="data-status" aria-label="About the data">
       <div class="frame">
-        {% set category_filters = dict(day=params.get('day'), start=params.get('start'), end=params.get('end'),
-                                       outlet=params.get('outlet'), topics=params.get('topics')) %}
-        <a href="{{ url_for('home', **category_filters) }}" {% if not params.get('category') %}aria-current="true"{% endif %}>All categories</a>
-        {% for category in categories %}
-          <a href="{{ url_for('home', category=category, **category_filters) }}"
-             {% if params.get('category') == category %}aria-current="true"{% endif %}>{{ category|capitalize }}</a>
-        {% endfor %}
+        <span><strong>Source:</strong> GNews API · articles are a sample collected from GNews; they are not all news published</span>
+        {% if summary.first_article_day %}
+          <span><strong>Archive:</strong> {{ period_label(summary.first_article_day, summary.last_article_day) }}</span>
+        {% endif %}
+        <span><strong>Last update:</strong> {{ status.last_success|local_time if status.last_success else 'none yet' }}{% if status.last_success %} Rome time{% endif %}</span>
+        {% if status.stale %}<span class="stale"><span aria-hidden="true">⚠</span> Data may be out of date</span>{% endif %}
+        {% if status.start %}
+          <span>
+            <strong>This view:</strong> {{ period_label(status.start, status.end) }}
+            {%- if status.missing %} · {{ status.missing }} {{ 'day' if status.missing == 1 else 'days' }} without data{% endif %}
+            {%- if status.partial %} · {{ status.partial }} partial {{ 'day' if status.partial == 1 else 'days' }}{% endif %}
+            {%- if status.today_partial %} · today still in progress{% endif %}
+            {%- if not status.missing and not status.partial %} · every day collected{% endif %}
+            · <a href="{{ url_for('coverage', **dict(params, start=status.start.isoformat(), end=status.end.isoformat())) }}">See gaps</a>
+          </span>
+        {% endif %}
       </div>
-    </nav>
+    </section>
   {% endif %}
   <main class="frame" id="main">
     {% if summary.mode == 'demo' %}
-      <div class="demo-notice"><span class="status-dot" aria-hidden="true"></span> Demo data <span>· Fictional articles and outlets</span></div>
+      <p class="empty">Demo data · fictional articles and outlets</p>
     {% endif %}
     {% block main %}{% endblock %}
   </main>
   <footer class="frame footer">
-    <span>Media Coverage Observatory</span>
-    <a href="{{ url_for('coverage', **params) }}">Coverage and methodology</a>
+    <span>Media Coverage Observatory · days in Rome time (CET/CEST)</span>
+    <a href="{{ url_for('coverage', **params) }}">How the data is collected</a>
   </footer>
 </body>
 </html>

@@ -18,7 +18,9 @@ from observatory.__main__ import archive_for, gnews_key, parse_args, run
 from observatory.cleanup import purge_excluded_outlets, purge_technical_articles
 from observatory.clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from observatory.models import ROME, Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
-from observatory.reports import archive_summary, chart_data, coverage_by_day, event_day, outlet_list
+from observatory.reports import (
+    archive_summary, chart_data, coverage_by_day, daily_points, day_overview, event_day, highest_day, outlet_list,
+)
 from observatory.sources import GNews, Sampling
 from observatory.web import create_app
 
@@ -918,9 +920,9 @@ class ArchiveTests(unittest.TestCase):
         data = re.search(rb'<script type="application/json">(.*?)</script>', home.data).group(1)
         self.assertEqual(json.loads(data)["series"][0]["points"], [1])
         response = client.get(f"/events/{event['id']}" + query)
-        self.assertIn(b'https://two.example/2', response.data)
-        self.assertNotIn(b'https://one.example/1', response.data)
-        self.assertIn(b'Coverage peaks', client.get(f"/topics/{event['topic_id']}" + query).data)
+        self.assertIn(b'href="https://two.example/2" target="_blank" rel="noopener noreferrer"', response.data)
+        self.assertIn(b'https://one.example/1', response.data)
+        self.assertIn(b'Events in this topic on', client.get(f"/topics/{event['topic_id']}" + query).data)
         self.assertIn(b'Article dates in the archive', client.get("/coverage" + query).data)
         self.assertEqual(client.get("/?start=invalid").status_code, 400)
         self.assertEqual(client.get("/events/9999").status_code, 404)
@@ -945,7 +947,72 @@ class ArchiveTests(unittest.TestCase):
             with self.subTest(image=invalid):
                 self.assertIsNone(Article.normalize(dict(first, image=invalid), "en").image_url)
 
-    def test_dashboard_topic_tags_images_and_fragments(self):
+    def test_day_overview_ranks_events_by_outlets_and_reads_counts_as_minimums(self):
+        self.stage([
+            payload("1", "Harbor trial"),
+            payload("2", "Harbor trial", outlet="two"),
+            payload("3", "Research grant"),
+            payload("4", "Research grant", url="https://one.example/4b"),
+            payload("5", "Research grant", url="https://one.example/5b"),
+        ])
+        self.worker.process()
+        with self.archive.transaction() as connection:
+            version = archive_summary(connection)["version"]
+            overview = day_overview(connection, version, DAY, None, limit=5)
+        self.assertEqual([(event["outlets"], event["articles"]) for event in overview["events"]], [(2, 2), (1, 3)])
+        self.assertEqual(overview["stats"]["shared_events"], 1)
+        home = create_app(self.archive).test_client().get(f"/?day={DAY}&start={DAY}&end={DAY}").get_data(as_text=True)
+        self.assertLess(home.index("Harbor trial"), home.index("Research grant"))
+        self.assertIn("at least 3 articles", home)
+        chart = json.loads(re.search(r'<script type="application/json">(.*?)</script>', home, re.S).group(1))
+        self.assertEqual(chart["kind"], "multiples")
+        self.assertEqual(chart["collected"], [5])
+        for invalid in ("/?events=7", "/?topics=some", f"/events/1?sort=random"):
+            with self.subTest(path=invalid):
+                self.assertEqual(create_app(self.archive).test_client().get(invalid).status_code, 400)
+
+    def test_daily_points_keep_gaps_empty_and_partial_days_at_zero(self):
+        days = [
+            {"day": "2025-11-17", "status": "covered"},
+            {"day": "2025-11-18", "status": "partial"},
+            {"day": "2025-11-19", "status": "missing"},
+            {"day": "2025-11-20", "status": "covered"},
+        ]
+        self.assertEqual(daily_points(days, {"2025-11-20": 4}), [0, 0, None, 4])
+
+    def test_highest_day_prefers_complete_days_and_skips_today(self):
+        days = [
+            {"day": "2025-11-17", "status": "covered"},
+            {"day": "2025-11-18", "status": "partial"},
+            {"day": "2025-11-19", "status": "covered"},
+        ]
+        totals = {"2025-11-17": 3, "2025-11-18": 9, "2025-11-19": 3}
+        self.assertEqual(highest_day(days, totals, date(2025, 11, 20)), "2025-11-19")
+        self.assertEqual(highest_day(days, totals, date(2025, 11, 19)), "2025-11-17")
+        self.assertEqual(highest_day(days[1:2], totals, date(2025, 11, 20)), "2025-11-18")
+        self.assertIsNone(highest_day(days, {}, date(2025, 11, 20)))
+
+    def test_topic_and_event_pages_show_the_day_events_and_every_article(self):
+        self.stage([payload("1", "Harbor trial"), payload("2", "Harbor trial", outlet="two")])
+        self.worker.process()
+        with self.archive.transaction() as connection:
+            event = connection.execute("SELECT id, topic_id FROM events").fetchone()
+        client = create_app(self.archive).test_client()
+        query = f"?day={DAY}&start={DAY}&end={DAY}"
+        topic = client.get(f"/topics/{event['topic_id']}" + query).get_data(as_text=True)
+        self.assertIn("Highest day in this range", topic)
+        self.assertIn("New on this day", topic)
+        chart = json.loads(re.search(r'<script type="application/json">(.*?)</script>', topic, re.S).group(1))
+        self.assertEqual((chart["kind"], chart["selected"], chart["points"]), ("columns", DAY.isoformat(), [2]))
+        chosen = client.get(f"/topics/{event['topic_id']}" + query + f"&on={DAY}").get_data(as_text=True)
+        self.assertNotIn("Highest day in this range", chosen)
+        page = client.get(f"/events/{event['id']}" + query + "&sort=outlet").get_data(as_text=True)
+        self.assertLess(page.index("https://one.example/1"), page.index("https://two.example/2"))
+        dots = json.loads(re.search(r'<script type="application/json">(.*?)</script>', page, re.S).group(1))
+        self.assertEqual(len(dots["articles"]), 2)
+        self.assertEqual(len(dots["bounds"]), 2)
+
+    def test_dashboard_topic_tags_and_sections(self):
         self.stage([
             dict(payload("1", "Harbor trial"), image="https://photos.example/trial.jpg"),
             dict(payload("2", "Harbor opening"), image="https://photos.example/opening.jpg"),
@@ -958,20 +1025,15 @@ class ArchiveTests(unittest.TestCase):
                                   label_tags = '["Harbor", "opening"]'
             """)
         client = create_app(self.archive).test_client()
-        query = f"/?day={DAY}&start={DAY}&end={DAY}"
-        home = client.get(query).get_data(as_text=True)
-        self.assertLess(home.index("Topic trends"), home.index('data-dashboard-panel="topics"'))
-        self.assertIn("https://photos.example/trial.jpg", home)
-        self.assertNotIn("https://photos.example/opening.jpg", home)
-        self.assertEqual(home.count("Harbor · opening"), 3)
-        events = client.get(query + "&fragment=events").get_data(as_text=True)
-        self.assertIn('data-dashboard-panel="events"', events)
-        self.assertNotIn('data-dashboard-panel="topics"', events)
-        with self.archive.transaction(write=True) as connection:
-            connection.execute("UPDATE articles SET image_url = NULL WHERE id = 1")
-        topics = client.get(query + "&topics=all&fragment=topics").get_data(as_text=True)
-        self.assertNotIn('data-dashboard-panel="events"', topics)
-        self.assertIn("https://photos.example/opening.jpg", topics)
+        home = client.get(f"/?day={DAY}&start={DAY}&end={DAY}").get_data(as_text=True)
+        self.assertLess(home.index("Events on"), home.index("Topics over time"))
+        self.assertLess(home.index("Topics over time"), home.index("Topics in this period"))
+        self.assertIn("Representative harbor title", home)
+        self.assertIn("Harbor · opening", home)
+        self.assertIn("How to read these numbers", home)
+        self.assertIn("articles are a sample collected from GNews", home)
+        # Le immagini delle testate non vengono caricate dalla dashboard principale.
+        self.assertNotIn("https://photos.example/", home)
 
     def test_dashboard_filters_possessive_duplicates_from_stored_tags(self):
         self.stage([payload("1", "Harbor trial")])
@@ -983,10 +1045,8 @@ class ArchiveTests(unittest.TestCase):
             event = connection.execute("SELECT id, topic_id FROM events").fetchone()
         client = create_app(self.archive).test_client()
         query = f"?day={DAY}&start={DAY}&end={DAY}"
-        home = client.get("/" + query).get_data(as_text=True)
-        chart = re.search(r'<script type="application/json">(.*?)</script>', home).group(1)
-        self.assertEqual(json.loads(chart)["series"][0]["tags"], [tags[0], tags[3]])
-        for path in ("/", f"/topics/{event['topic_id']}", f"/events/{event['id']}"):
+        # La pagina evento non ripete i tag del topic: basta il collegamento al topic.
+        for path in ("/", f"/topics/{event['topic_id']}"):
             with self.subTest(path=path):
                 page = client.get(path + query).get_data(as_text=True)
                 self.assertIn("Huw Edwards · Mauricio Pochettino", page)
@@ -1107,9 +1167,9 @@ class ArchiveTests(unittest.TestCase):
         topic = client.get(f"/topics/{row['topic_id']}" + query + "&category=science").get_data(as_text=True)
         self.assertEqual(chart(topic)["series"][0]["points"], [None, 3])
         self.assertEqual(client.get("/?category=bad").status_code, 400)
-        legacy = create_app(self.archive).test_client().get("/" + query + "&category=science").get_data(as_text=True)
-        self.assertIn("Topic trends", legacy)
-        self.assertIn("Research grant", legacy)
+        main = create_app(self.archive).test_client().get("/" + query + "&category=science").get_data(as_text=True)
+        self.assertIn("Topics over time", main)
+        self.assertIn("Research grant", main)
         with self.archive.transaction(write=True) as connection:
             connection.execute("""
                 INSERT INTO article_categories(category, article_id)
@@ -1213,9 +1273,9 @@ class ArchiveTests(unittest.TestCase):
         topic = client.get(f"/topics/{row['topic_id']}" + query + "&category=science").get_data(as_text=True)
         self.assertEqual(chart(topic)["series"][0]["points"], [None, 3])
         self.assertEqual(client.get("/?category=bad").status_code, 400)
-        legacy = create_app(self.archive).test_client().get("/" + query + "&category=science").get_data(as_text=True)
-        self.assertIn("Topic trends", legacy)
-        self.assertIn("Research grant", legacy)
+        main = create_app(self.archive).test_client().get("/" + query + "&category=science").get_data(as_text=True)
+        self.assertIn("Topics over time", main)
+        self.assertIn("Research grant", main)
         with self.archive.transaction(write=True) as connection:
             connection.execute("""
                 INSERT INTO article_categories(category, article_id)

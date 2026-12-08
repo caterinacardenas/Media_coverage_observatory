@@ -1,0 +1,58 @@
+{% extends "legacy/base.html" %}
+{% from "legacy/components.html" import outlet_picker, date_input, period_label, chart_view %}
+{% block main %}
+  <section class="panel trend-hero" aria-labelledby="trend-heading">
+    <header class="trend-header">
+      <div>
+        {% if category_view %}
+          <h1 id="trend-heading">Event trends</h1>
+          <p>{{ period_label(filters.start, filters.end) }} · {{ 'Top five events each day by article count' if chart.kind == 'daily-events' else 'Articles per day for the top five events' }}</p>
+        {% else %}
+          <h1 id="trend-heading">Topic trends</h1>
+          <p>{{ period_label(filters.start, filters.end) }} · Articles per day for the top five topics</p>
+        {% endif %}
+      </div>
+      <div class="update" aria-label="Archive update">
+        <span class="update-title"><span class="status-dot" aria-hidden="true"></span> Last successful update</span>
+        <strong>{{ summary.last_success|local_time if summary.last_success else 'Awaiting acquisition' }}</strong>
+        {% if summary.recent and (summary.recent.status != 'success' or not summary.recent.processed_at) %}
+          <a href="{{ url_for('coverage', **params) }}">Latest run incomplete</a>
+        {% endif %}
+      </div>
+    </header>
+    {% if chart.kind == 'daily-events' %}
+      {{ chart_view(chart, 'event-trends-chart', params, 'Stacked article counts for each day’s top five events.') }}
+    {% elif category_view %}
+      {{ chart_view(chart, 'event-trends-chart', params, 'Stacked daily article counts for the top five events.', 'event') }}
+    {% else %}
+      {{ chart_view(chart, 'topic-chart', params, 'Articles per day for the top five topics.', 'topic') }}
+    {% endif %}
+  </section>
+
+  <form class="filters" method="get" action="{{ url_for('home') }}" aria-label="Filter coverage">
+    <input type="hidden" name="topics" value="all" {% if not all_topics %}disabled{% endif %}>
+    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+    {{ date_input('day', 'Event day', filters.day, filters.today) }}
+    <fieldset class="period-fields">
+      <legend>Topic period</legend>
+      {{ date_input('start', 'From', filters.start, filters.today) }}
+      {{ date_input('end', 'To', filters.end, filters.today) }}
+    </fieldset>
+    {{ outlet_picker(outlets, filters.outlet) }}
+    <button type="submit">Apply filters</button>
+  </form>
+
+  <p class="visually-hidden" id="dashboard-page-status" role="status"></p>
+  <div class="dashboard-grid home-grid">
+    {% include "legacy/home_topics.html" %}
+
+    <div class="stack home-aside">
+      {% include "legacy/home_events.html" %}
+      <aside class="panel source-card">
+        <h2>About this archive</h2>
+        <p>Counts describe the articles collected from the selected sources. All dates use Europe/Rome.</p>
+        <a class="text-link" href="{{ url_for('coverage', **params) }}">View sources and acquisition gaps <span aria-hidden="true">→</span></a>
+      </aside>
+    </div>
+  </div>
+{% endblock %}

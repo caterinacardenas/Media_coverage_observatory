@@ -1,0 +1,92 @@
+{% extends "legacy/base.html" %}
+{% from "legacy/components.html" import chart_view, date_input, outlet_picker, outlet_breakdown, period_label %}
+{% block title %}{{ group.label }} · Media Coverage Observatory{% endblock %}
+{% block main %}
+  <div class="detail-head">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="{{ url_for('home', **params) }}">Overview</a><span aria-hidden="true">/</span><span>Topic</span>
+    </nav>
+    <h1>{{ group.label }}</h1>
+    {% if group.tags %}<p class="label-tags">{{ group.tags|join(' · ') }}</p>{% endif %}
+    {% if group.source_url %}<p class="label-source"><a href="{{ group.source_url }}">Representative article</a></p>{% endif %}
+    {% if group.version != summary.version %}<p>Archived clustering version</p>{% endif %}
+  </div>
+
+  <form class="filters compact" method="get" action="{{ url_for('topic', topic_id=group.id) }}" aria-label="Filter topic">
+    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+    <input type="hidden" name="day" value="{{ filters.day }}">
+    <fieldset class="period-fields">
+      <legend>Topic period</legend>
+      {{ date_input('start', 'From', filters.start, filters.today) }}
+      {{ date_input('end', 'To', filters.end, filters.today) }}
+    </fieldset>
+    {{ outlet_picker(outlets, filters.outlet) }}
+    <button type="submit">Apply filters</button>
+  </form>
+
+  <div class="dashboard-grid">
+    <div class="stack">
+      <section class="panel">
+        <header class="panel-head">
+          <div><h2>Topic coverage</h2><p>{{ period_label(filters.start, filters.end) }}</p></div>
+          <span class="metric-label">Articles per day</span>
+        </header>
+        {{ chart_view(chart, 'topic-detail-chart', params, 'Daily article count for this topic.') }}
+      </section>
+      <section class="panel">
+        <header class="panel-head">
+          <div><h2>Events in this period</h2><p>Ranked by article count</p></div>
+          <span class="metric-label">{{ info.events|length|count }} events</span>
+        </header>
+        {% if info.events %}
+          <ul class="event-list">
+            {% for event in info.events %}
+              <li>
+                <a href="{{ url_for('event', event_id=event.id, **dict(params, day=event.latest_day)) }}">
+                  <span><strong>{{ event.label }}</strong><small>{{ event.outlets|count }} {{ 'outlet' if event.outlets == 1 else 'outlets' }}</small></span>
+                  <span class="event-count"><b>{{ event.articles|count }}</b><small>{{ 'article' if event.articles == 1 else 'articles' }}</small></span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty">No events match this period and outlet selection.</p>
+        {% endif %}
+      </section>
+    </div>
+    <div class="stack">
+      <section class="panel facts">
+        <h2>In this period</h2>
+        <dl>
+          {% set has_counts = info.total or all_days_covered %}
+          <div><dt>Articles</dt><dd>{{ info.total|count if has_counts else '—' }}</dd></div>
+          <div><dt>Events</dt><dd>{{ info.events|length|count if has_counts else '—' }}</dd></div>
+          <div><dt>News outlets</dt><dd>{{ info.publishers|length|count if has_counts else '—' }}</dd></div>
+        </dl>
+      </section>
+      <section class="panel facts">
+        <h2>Coverage peaks</h2>
+        {% if info.peaks %}
+          <ol class="peaks">
+            {% for peak in info.peaks %}
+              <li>
+                <p><strong>{{ peak.day|day_label }}</strong><span>{{ peak.total|count }} {{ 'article' if peak.total == 1 else 'articles' }}</span></p>
+                <ul>
+                  {% for event in peak.events %}
+                    <li><a href="{{ url_for('event', event_id=event.id, **dict(params, day=peak.day)) }}">{{ event.label }}</a> <span>({{ event.articles|count }})</span></li>
+                  {% endfor %}
+                </ul>
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="empty">No peaks are available for this selection.</p>
+        {% endif %}
+      </section>
+      <section class="panel facts">
+        <h2>Coverage by outlet</h2>
+        {{ outlet_breakdown(info.publishers, info.total) }}
+      </section>
+    </div>
+  </div>
+{% endblock %}

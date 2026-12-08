@@ -1,0 +1,240 @@
+"""Viste della dashboard principale.
+
+Livelli e misure seguono la skill media-observatory-dataviz (open-decisions.md):
+- un giorno si legge per eventi, ordinati per testate distinte e poi per articoli;
+- un periodo si legge per topic, con articoli al giorno e il totale raccolto come contesto;
+- i conteggi dei gruppi sono minimi ("at least"), i giorni senza dati restano vuoti.
+"""
+
+from datetime import date, timedelta
+
+from flask import abort, render_template, request, url_for
+
+from . import reports
+from .models import ROME, parse_timestamp, utc_now
+from .web import FilterError, positive_arg, selection, url_filters
+
+# Il worker tenta un'acquisizione ogni ora: oltre tre ore senza aggiornamenti riusciti
+# la pagina avvisa che i dati potrebbero non essere aggiornati.
+STALE_AFTER = timedelta(hours=3)
+PERIOD_PRESETS = (7, 14, 30)
+
+
+def _choice(name, allowed):
+    value = request.args.get(name)
+    if value is not None and value not in allowed:
+        raise FilterError(f"Invalid {name.replace('_', ' ')}.")
+    return value
+
+
+def _day_arg(name, start, end):
+    raw = request.args.get(name)
+    if not raw:
+        return None
+    try:
+        chosen = date.fromisoformat(raw)
+    except ValueError:
+        raise FilterError("Use valid dates in YYYY-MM-DD format.") from None
+    return chosen if start <= chosen <= end else None
+
+
+def _days(days, today):
+    """Giorni per i grafici: stato di acquisizione, weekend e giorno in corso."""
+    return [
+        dict(day, weekend=date.fromisoformat(day["day"]).weekday() >= 5, today=day["day"] == today.isoformat())
+        for day in days
+    ]
+
+
+def data_status(summary, days=None, start=None, end=None):
+    """Stato dei dati mostrato in ogni pagina: fonte, archivio, aggiornamento e buchi del periodo."""
+    last_success = summary.get("last_success")
+    stale = last_success is None or utc_now() - parse_timestamp(last_success) > STALE_AFTER
+    status = {"last_success": last_success, "stale": stale, "start": start, "end": end}
+    if days is not None:
+        status["missing"] = sum(day["status"] == "missing" for day in days)
+        status["partial"] = sum(day["status"] == "partial" and not day.get("today") for day in days)
+        status["today_partial"] = any(day.get("today") and day["status"] != "covered" for day in days)
+    return status
+
+
+def _clock(value):
+    return f"{parse_timestamp(value).astimezone(ROME):%H:%M}" if value else None
+
+
+def format_moment(value):
+    local = parse_timestamp(value).astimezone(ROME)
+    return f"{local:%b} {local.day}, {local:%H:%M}"
+
+
+def register_dashboard(app, archive):
+    app.jinja_env.filters["rome_clock"] = lambda value: f"{parse_timestamp(value).astimezone(ROME):%H:%M}"
+    app.jinja_env.filters["rome_moment"] = format_moment
+
+    @app.get("/")
+    def home():
+        events_choice = _choice("events", {"10", "all"})
+        limit = None if events_choice == "all" else int(events_choice or reports.DAY_EVENT_LIMITS[0])
+        event_page = positive_arg("event_page", 1) if events_choice == "all" else 1
+        all_topics = _choice("topics", {"all"}) == "all"
+        topic_page = positive_arg("topic_page", 1) if all_topics else 1
+        with archive.transaction() as connection:
+            summary = reports.archive_summary(connection)
+            version = summary["version"]
+            outlets = reports.outlet_list(connection, version)
+            filters = selection(summary, outlets)
+            day, start, end, outlet, today = (filters[key] for key in ("day", "start", "end", "outlet", "today"))
+            day_status = _days(reports.coverage_by_day(connection, day, day), today)[0]
+            overview = reports.day_overview(connection, version, day, outlet, limit=limit, page=event_page)
+            days = _days(reports.coverage_by_day(connection, start, end), today)
+            per_page = reports.PERIOD_TOPICS_PER_PAGE
+            topics = reports.period_topics(connection, version, start, end, outlet, page=topic_page)
+            leading = topics if topic_page == 1 else reports.period_topics(connection, version, start, end, outlet)
+            topic_total = topics[0]["topic_total"] if topics else (leading[0]["topic_total"] if leading else 0)
+            featured = leading[:reports.FEATURED_TOPICS]
+            timeline = reports.topic_timeline(connection, featured, start, end, outlet)
+            collected = reports.collected_by_day(connection, version, start, end, outlet)
+
+        params = url_filters(filters)
+        # Livello: topic. Misura: articoli al giorno (minimi), scala y condivisa fra i pannelli.
+        chart = {
+            "kind": "multiples",
+            "days": days,
+            "series": [
+                {
+                    "id": item["id"],
+                    "label": item["label"],
+                    "url": url_for("topic", topic_id=item["id"], **params),
+                    "points": reports.daily_points(days, item["totals"]),
+                }
+                for item in timeline
+            ],
+            "collected": reports.daily_points(days, collected),
+            "updated": _clock(summary["last_success"]),
+        }
+        period_length = (end - start).days + 1
+        presets = [
+            {
+                "days": length,
+                "current": length == period_length,
+                "url": url_for("home", **dict(params, start=(end - timedelta(days=length - 1)).isoformat()),
+                               _anchor="period"),
+            }
+            for length in PERIOD_PRESETS
+        ]
+        topic_page_count = max(1, (topic_total + per_page - 1) // per_page)
+        return render_template(
+            "home.html", summary=summary, outlets=outlets, filters=filters, params=params,
+            status=data_status(summary, days, start, end), day_status=day_status, overview=overview,
+            events_choice=events_choice, limit=limit, chart=chart, topics=topics, topic_total=topic_total,
+            all_topics=all_topics, topic_page=min(topic_page, topic_page_count), topic_page_count=topic_page_count,
+            topic_offset=(topic_page - 1) * per_page, topic_max=leading[0]["outlets"] if leading else 0, presets=presets, period_length=period_length,
+            previous_day=day - timedelta(days=1), next_day=day + timedelta(days=1) if day < today else None,
+            last_update=summary["last_success"],
+        )
+
+    @app.get("/topics/<int:topic_id>")
+    def topic(topic_id):
+        events_choice = _choice("events", {"all"})
+        outlets_choice = _choice("outlets", {"all"})
+        with archive.transaction() as connection:
+            summary = reports.archive_summary(connection)
+            row = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
+            if row is None:
+                abort(404)
+            group = reports.group_display(connection, row, topic=True)
+            first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
+            outlets = reports.outlet_list(connection, group["version"])
+            filters = selection(summary, outlets, last, first)
+            start, end, outlet, today = (filters[key] for key in ("start", "end", "outlet", "today"))
+            info = reports.topic_period(connection, group, start, end, outlet)
+            days = _days(reports.coverage_by_day(connection, start, end), today)
+            collected = reports.collected_by_day(connection, group["version"], start, end, outlet)
+            chosen = _day_arg("on", start, end)
+            selected = chosen.isoformat() if chosen else reports.highest_day(days, info["totals"], today)
+            day_events = reports.topic_day_events(connection, topic_id, date.fromisoformat(selected), outlet) \
+                if selected else []
+        params = url_filters(filters)
+        selected_status = next((day for day in days if day["day"] == selected), None)
+        # Livello: un topic. Misura: articoli al giorno (minimi), con il totale raccolto sotto.
+        chart = {
+            "kind": "columns",
+            "days": days,
+            "points": reports.daily_points(days, info["totals"]),
+            "collected": reports.daily_points(days, collected),
+            "selected": selected,
+            "updated": _clock(summary["last_success"]),
+            "urls": [
+                url_for("topic", topic_id=topic_id, **dict(params, on=day["day"]), _anchor="day-events")
+                for day in days
+            ],
+        }
+        top_outlets, other_outlets = reports.split_outlets(info["publishers"])
+        return render_template(
+            "topic.html", summary=summary, group=group, outlets=outlets, filters=filters, params=params,
+            status=data_status(summary, days, start, end), info=info, chart=chart, first=first, last=last,
+            selected=date.fromisoformat(selected) if selected else None, selected_status=selected_status,
+            selected_default=chosen is None, day_events=day_events,
+            events_shown=info["events"] if events_choice == "all" else info["events"][:reports.TOPIC_EVENTS_SHOWN],
+            show_all_outlets=outlets_choice == "all", top_outlets=top_outlets, other_outlets=other_outlets,
+            outlet_count=len(info["publishers"]),
+        )
+
+    @app.get("/events/<int:event_id>")
+    def event(event_id):
+        sort = _choice("sort", set(reports.ARTICLE_SORTS)) or "newest"
+        outlets_choice = _choice("outlets", {"all"})
+        with archive.transaction() as connection:
+            summary = reports.archive_summary(connection)
+            row = connection.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+            if row is None:
+                abort(404)
+            group = reports.group_display(connection, row)
+            topic_row = connection.execute("SELECT * FROM topics WHERE id = ?", (group["topic_id"],)).fetchone()
+            related_topic = reports.group_display(connection, topic_row, topic=True)
+            topic_events = connection.execute(
+                "SELECT COUNT(*) FROM events WHERE topic_id = ?", (group["topic_id"],),
+            ).fetchone()[0]
+            first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
+            outlets = reports.outlet_list(connection, group["version"])
+            filters = selection(summary, outlets, last)
+            info = reports.event_overview(connection, group)
+            listing = reports.event_articles(
+                connection, event_id, sort=sort, page=positive_arg("article_page", 1), total=info["articles"],
+            )
+            dots = reports.event_dots(connection, event_id, info["publishers"])
+            days = _days(reports.coverage_by_day(connection, first, last), filters["today"])
+        params = url_filters(filters)
+        # Livello: un evento. Un punto per articolo; righe = testate con più articoli.
+        chart = {
+            "kind": "dots",
+            "articles": dots,
+            "outlets": [row["name"] for row in info["publishers"][:reports.DOT_TIMELINE_OUTLETS]],
+            "bounds": reports.day_bounds(first, last),
+        }
+        top_outlets, other_outlets = reports.split_outlets(info["publishers"])
+        return render_template(
+            "event.html", summary=summary, group=group, related_topic=related_topic, topic_events=topic_events,
+            outlets=outlets, filters=filters, params=params, status=data_status(summary, days, first, last),
+            info=info, listing=listing, sort=sort, chart=chart, first=first, last=last,
+            show_all_outlets=outlets_choice == "all", top_outlets=top_outlets, other_outlets=other_outlets,
+            outlet_count=len(info["publishers"]), dot_outlets=reports.DOT_TIMELINE_OUTLETS,
+        )
+
+    @app.get("/coverage")
+    def coverage():
+        with archive.transaction() as connection:
+            summary = reports.archive_summary(connection)
+            outlets = reports.outlet_list(connection, summary["version"])
+            filters = selection(summary, outlets)
+            methods = reports.collection_methods(connection)
+            recent = reports.recent_runs(connection)
+            days = _days(reports.coverage_by_day(connection, filters["start"], filters["end"]), filters["today"])
+            collected = reports.collected_by_day(connection, summary["version"], filters["start"], filters["end"])
+        for day in days:
+            day["articles"] = collected.get(day["day"])
+        return render_template(
+            "coverage.html", summary=summary, filters=filters, params=url_filters(filters),
+            status=data_status(summary, days, filters["start"], filters["end"]),
+            methods=methods, recent=recent, days=days,
+        )

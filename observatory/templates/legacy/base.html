@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore news events and topics in the observed media corpus.">
+  <title>{% block title %}Media Coverage Observatory{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
+  <script defer src="{{ url_for('static', filename='chart.js') }}"></script>
+  {% if request.endpoint == 'home' %}
+    <script defer src="{{ url_for('static', filename='dashboard-pagination.js') }}"></script>
+  {% endif %}
+  {% if request.blueprint == 'markets' %}
+    <script defer src="{{ url_for('static', filename='markets-chart.js') }}"></script>
+  {% endif %}
+</head>
+<body class="view-{{ request.endpoint or 'unknown' }}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <a class="wordmark" href="{{ url_for('home') }}">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Media Coverage <span class="wordmark-accent">Observatory</span></span>
+      </a>
+      <nav aria-label="Main">
+        <a href="{{ url_for('home', **params) }}" {% if request.endpoint == 'home' %}aria-current="page"{% endif %}>Overview</a>
+        <a href="{{ url_for('coverage', **params) }}" {% if request.endpoint == 'coverage' %}aria-current="page"{% endif %}>Data coverage</a>
+        {% if markets_enabled %}
+          <a href="{{ url_for('markets.overview') }}" {% if request.blueprint == 'markets' %}aria-current="page"{% endif %}>Coverage and markets</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  {% if category_view %}
+    <nav class="category-nav" aria-label="GNews categories">
+      <div class="frame">
+        {% set category_filters = dict(day=params.get('day'), start=params.get('start'), end=params.get('end'),
+                                       outlet=params.get('outlet'), topics=params.get('topics')) %}
+        <a href="{{ url_for('home', **category_filters) }}" {% if not params.get('category') %}aria-current="true"{% endif %}>All categories</a>
+        {% for category in categories %}
+          <a href="{{ url_for('home', category=category, **category_filters) }}"
+             {% if params.get('category') == category %}aria-current="true"{% endif %}>{{ category|capitalize }}</a>
+        {% endfor %}
+      </div>
+    </nav>
+  {% endif %}
+  <main class="frame" id="main">
+    {% if summary.mode == 'demo' %}
+      <div class="demo-notice"><span class="status-dot" aria-hidden="true"></span> Demo data <span>· Fictional articles and outlets</span></div>
+    {% endif %}
+    {% block main %}{% endblock %}
+  </main>
+  <footer class="frame footer">
+    <span>Media Coverage Observatory</span>
+    <a href="{{ url_for('coverage', **params) }}">Coverage and methodology</a>
+  </footer>
+</body>
+</html>

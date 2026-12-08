@@ -72,11 +72,11 @@ class LabelIntegrationTests(unittest.TestCase):
         client = create_app(self.archive).test_client()
         topic_page = client.get(f"/topics/{topic['id']}").get_data(as_text=True)
         self.assertIn(f"<h1>{STORIES[1][1]}</h1>", topic_page)
-        self.assertIn(f'<p class="label-tags">{" · ".join(tags)}</p>', topic_page)
-        self.assertIn(f'href="{source}">Representative article</a>', topic_page)
+        self.assertIn(f'<p class="subtitle">{" · ".join(tags)}</p>', topic_page)
+        self.assertIn(f'href="{source}" target="_blank" rel="noopener noreferrer">Article the title comes from', topic_page)
         event_page = client.get(f"/events/{event['id']}").get_data(as_text=True)
         self.assertIn(f"<h1>{event['label_title']}</h1>", event_page)
-        self.assertNotIn('class="label-tags"', event_page)
+        self.assertNotIn(f'<p class="subtitle">{" · ".join(tags)}</p>', event_page)
         self.assertIn(STORIES[1][1], client.get("/").get_data(as_text=True))
 
     def test_existing_unresolved_topic_is_retried_without_new_ingest(self):

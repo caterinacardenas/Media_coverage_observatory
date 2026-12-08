@@ -475,3 +475,280 @@ def collection_methods(connection):
 def recent_runs(connection):
     rows = connection.execute("SELECT * FROM acquisition_runs ORDER BY id DESC LIMIT 15").fetchall()
     return [dict(row) | {"scopes": json.loads(row["scopes"]), "method": json.loads(row["method"])} for row in rows]
+
+
+# Letture della dashboard principale. Le scelte di livello e misura seguono la skill
+# media-observatory-dataviz: un giorno si legge per eventi ordinati per testate distinte,
+# un periodo per topic con articoli al giorno e il totale raccolto come contesto.
+
+DAY_EVENT_LIMITS = (5, 10)
+DAY_EVENTS_PER_PAGE = 25
+FEATURED_TOPICS = 5
+PERIOD_TOPICS_PER_PAGE = 10
+TOPIC_EVENTS_SHOWN = 10
+DAY_CAUSE_EVENTS_SHOWN = 10
+OUTLETS_SHOWN = 15
+DOT_TIMELINE_OUTLETS = 15
+DOT_TIMELINE_ARTICLES = 1500
+EVENT_ARTICLES_PER_PAGE = 50
+ARTICLE_SORTS = {
+    "newest": "a.published_at DESC, a.id DESC",
+    "oldest": "a.published_at, a.id",
+    "outlet": "p.name COLLATE NOCASE, a.published_at, a.id",
+}
+
+
+def _topic_tags_expression(connection, alias):
+    return f"{alias}.label_tags" if has_group_labels(connection) else "'[]'"
+
+
+def collected_by_day(connection, version, start, end, outlet=None):
+    """Articoli raccolti (e raggruppati nella versione attiva) per giorno di pubblicazione."""
+    rows = connection.execute(
+        """
+        SELECT a.publication_day AS day, COUNT(*) AS articles
+        FROM articles a JOIN memberships m ON m.article_id = a.id
+        WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
+          AND (:outlet IS NULL OR a.publisher_id = :outlet)
+        GROUP BY a.publication_day
+        """,
+        dict(_period(start, end, outlet), version=version),
+    )
+    return {row["day"]: row["articles"] for row in rows}
+
+
+def daily_points(days, totals):
+    """Valori per giorno: None solo se il giorno non ha dati; un giorno parziale senza articoli vale 0."""
+    return [
+        totals[day["day"]] if day["day"] in totals else None if day["status"] == "missing" else 0
+        for day in days
+    ]
+
+
+def day_overview(connection, version, day, outlet, *, limit=None, page=1):
+    """Eventi del giorno ordinati per testate distinte, a parità per articoli."""
+    parameters = {"version": version, "day": day.isoformat(), "outlet": outlet}
+    source = """
+        FROM articles a JOIN memberships m ON m.article_id = a.id
+        WHERE m.version = :version AND a.publication_day = :day
+          AND (:outlet IS NULL OR a.publisher_id = :outlet)
+    """
+    statistics = connection.execute(
+        f"""
+        WITH per_event AS (
+            SELECT m.event_id, COUNT(DISTINCT a.publisher_id) AS outlets {source} GROUP BY m.event_id
+        )
+        SELECT (SELECT COUNT(*) {source}) AS articles,
+               (SELECT COUNT(DISTINCT a.publisher_id) {source}) AS outlets,
+               (SELECT COUNT(*) FROM per_event) AS events,
+               (SELECT COUNT(*) FROM per_event WHERE outlets >= 2) AS shared_events,
+               (SELECT MAX(outlets) FROM per_event) AS max_outlets
+        """,
+        parameters,
+    ).fetchone()
+    per_page = limit or DAY_EVENTS_PER_PAGE
+    page_count = 1 if limit else max(1, (statistics["events"] + per_page - 1) // per_page)
+    page = min(page, page_count)
+    event_label = _label_expression(connection, "e")
+    topic_label = _label_expression(connection, "t")
+    rows = connection.execute(
+        f"""
+        WITH per_event AS (
+            SELECT m.event_id AS id, COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets
+            {source}
+            GROUP BY m.event_id ORDER BY outlets DESC, articles DESC, m.event_id
+            LIMIT :limit OFFSET :offset
+        )
+        SELECT p.id, p.articles, p.outlets, {event_label} AS label, e.first_at, e.topic_id,
+               {topic_label} AS topic_label, {_topic_tags_expression(connection, "t")} AS topic_tags,
+               (SELECT COUNT(*) FROM events other WHERE other.topic_id = e.topic_id) AS topic_events
+        FROM per_event p JOIN events e ON e.id = p.id JOIN topics t ON t.id = e.topic_id
+        ORDER BY p.outlets DESC, p.articles DESC, p.id
+        """,
+        dict(parameters, limit=per_page, offset=(page - 1) * per_page),
+    ).fetchall()
+    events = [
+        dict(row, first_day=local_day(row["first_at"]), topic_tags=_topic_tags(row["topic_tags"]))
+        for row in rows
+    ]
+    return {
+        "stats": dict(statistics),
+        "events": events,
+        "page": page,
+        "page_count": page_count,
+        "offset": (page - 1) * per_page,
+    }
+
+
+def period_topics(connection, version, start, end, outlet, *, page=1, per_page=PERIOD_TOPICS_PER_PAGE):
+    """Topic del periodo ordinati per testate distinte, a parità per articoli."""
+    label = _label_expression(connection, "t")
+    rows = connection.execute(
+        f"""
+        SELECT t.id, {label} AS label, {_topic_tags_expression(connection, "t")} AS label_tags,
+               COUNT(*) OVER () AS topic_total,
+               COUNT(*) AS articles, COUNT(DISTINCT e.id) AS events,
+               COUNT(DISTINCT a.publisher_id) AS outlets
+        FROM articles a
+        JOIN memberships m ON m.article_id = a.id JOIN events e ON e.id = m.event_id
+        JOIN topics t ON t.id = e.topic_id
+        WHERE m.version = :version AND a.publication_day BETWEEN :start AND :end
+          AND (:outlet IS NULL OR a.publisher_id = :outlet)
+        GROUP BY t.id ORDER BY outlets DESC, articles DESC, t.id LIMIT :limit OFFSET :offset
+        """,
+        dict(_period(start, end, outlet), version=version, limit=per_page, offset=(page - 1) * per_page),
+    ).fetchall()
+    return [dict(row, tags=_topic_tags(row["label_tags"])) for row in rows]
+
+
+def split_outlets(publishers, shown=OUTLETS_SHOWN):
+    """Prime testate per articoli e una riga riassuntiva per le altre."""
+    publishers = [dict(row) for row in publishers]
+    rest = publishers[shown:]
+    other = {"outlets": len(rest), "articles": sum(row["articles"] for row in rest)} if rest else None
+    return publishers[:shown], other
+
+
+def _group_publishers(connection, where, parameters):
+    return connection.execute(
+        f"""
+        SELECT p.id, p.name, p.domain, COUNT(*) AS articles
+        FROM events e JOIN memberships m ON m.event_id = e.id
+        JOIN articles a ON a.id = m.article_id JOIN publishers p ON p.id = a.publisher_id
+        WHERE {where}
+        GROUP BY p.id ORDER BY articles DESC, p.name COLLATE NOCASE, p.id
+        """,
+        parameters,
+    ).fetchall()
+
+
+def topic_period(connection, topic, start, end, outlet):
+    parameters = dict(_period(start, end, outlet), topic=topic["id"])
+    label = _label_expression(connection, "e")
+    events = connection.execute(
+        f"""
+        SELECT e.id, {label} AS label, e.first_at, COUNT(*) AS articles,
+               COUNT(DISTINCT a.publisher_id) AS outlets
+        FROM events e JOIN memberships m ON m.event_id = e.id JOIN articles a ON a.id = m.article_id
+        WHERE e.topic_id = :topic AND a.publication_day BETWEEN :start AND :end
+          AND (:outlet IS NULL OR a.publisher_id = :outlet)
+        GROUP BY e.id ORDER BY outlets DESC, articles DESC, e.id
+        """,
+        parameters,
+    ).fetchall()
+    publishers = _group_publishers(
+        connection,
+        """e.topic_id = :topic AND a.publication_day BETWEEN :start AND :end
+           AND (:outlet IS NULL OR a.publisher_id = :outlet)""",
+        parameters,
+    )
+    totals = {
+        row["publication_day"]: row["articles"]
+        for row in connection.execute(
+            """
+            SELECT a.publication_day, COUNT(*) AS articles
+            FROM events e JOIN memberships m ON m.event_id = e.id JOIN articles a ON a.id = m.article_id
+            WHERE e.topic_id = :topic AND a.publication_day BETWEEN :start AND :end
+              AND (:outlet IS NULL OR a.publisher_id = :outlet)
+            GROUP BY a.publication_day
+            """,
+            parameters,
+        )
+    }
+    return {
+        "events": [dict(row, first_day=local_day(row["first_at"])) for row in events],
+        "publishers": publishers,
+        "articles": sum(totals.values()),
+        "totals": totals,
+    }
+
+
+def highest_day(days, totals, today):
+    """Giorno con più articoli fra quelli osservati per intero, escluso oggi; a parità il più recente."""
+    candidates = [
+        day["day"] for day in days
+        if day["status"] == "covered" and day["day"] != today.isoformat() and totals.get(day["day"])
+    ]
+    if not candidates:
+        candidates = [day["day"] for day in days if totals.get(day["day"])]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda day: (totals[day], day))
+
+
+def topic_day_events(connection, topic_id, day, outlet):
+    label = _label_expression(connection, "e")
+    rows = connection.execute(
+        f"""
+        SELECT e.id, {label} AS label, e.first_at, COUNT(*) AS articles,
+               COUNT(DISTINCT a.publisher_id) AS outlets
+        FROM events e JOIN memberships m ON m.event_id = e.id JOIN articles a ON a.id = m.article_id
+        WHERE e.topic_id = :topic AND a.publication_day = :day
+          AND (:outlet IS NULL OR a.publisher_id = :outlet)
+        GROUP BY e.id ORDER BY articles DESC, outlets DESC, e.id
+        """,
+        {"topic": topic_id, "day": day.isoformat(), "outlet": outlet},
+    ).fetchall()
+    return [dict(row, first_day=local_day(row["first_at"])) for row in rows]
+
+
+def event_overview(connection, event):
+    parameters = {"event": event["id"]}
+    publishers = _group_publishers(connection, "e.id = :event", parameters)
+    timeline = {
+        row["publication_day"]: row["articles"]
+        for row in connection.execute(
+            """
+            SELECT a.publication_day, COUNT(*) AS articles
+            FROM memberships m JOIN articles a ON a.id = m.article_id
+            WHERE m.event_id = :event GROUP BY a.publication_day
+            """,
+            parameters,
+        )
+    }
+    return {"publishers": publishers, "articles": sum(timeline.values()), "timeline": timeline}
+
+
+def event_articles(connection, event_id, *, sort="newest", page=1, total=0):
+    page_count = max(1, (total + EVENT_ARTICLES_PER_PAGE - 1) // EVENT_ARTICLES_PER_PAGE)
+    page = min(page, page_count)
+    rows = connection.execute(
+        f"""
+        SELECT a.title, a.url, a.published_at, p.name AS publisher
+        FROM memberships m JOIN articles a ON a.id = m.article_id
+        JOIN publishers p ON p.id = a.publisher_id
+        WHERE m.event_id = :event
+        ORDER BY {ARTICLE_SORTS[sort]}
+        LIMIT :limit OFFSET :offset
+        """,
+        {"event": event_id, "limit": EVENT_ARTICLES_PER_PAGE, "offset": (page - 1) * EVENT_ARTICLES_PER_PAGE},
+    ).fetchall()
+    return {"articles": rows, "page": page, "page_count": page_count}
+
+
+def event_dots(connection, event_id, publishers, *, outlets=DOT_TIMELINE_OUTLETS):
+    """Un punto per articolo delle testate con più articoli, per la timeline dell'evento."""
+    shown = [row["id"] for row in publishers[:outlets]]
+    if not shown:
+        return []
+    placeholders = ", ".join(f":outlet{index}" for index in range(len(shown)))
+    rows = connection.execute(
+        f"""
+        SELECT a.title, a.url, a.published_at, p.name AS publisher
+        FROM memberships m JOIN articles a ON a.id = m.article_id
+        JOIN publishers p ON p.id = a.publisher_id
+        WHERE m.event_id = :event AND a.publisher_id IN ({placeholders})
+        ORDER BY a.published_at, a.id LIMIT :limit
+        """,
+        {"event": event_id, "limit": DOT_TIMELINE_ARTICLES}
+        | {f"outlet{index}": outlet for index, outlet in enumerate(shown)},
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def day_bounds(first, last):
+    """Mezzanotti di Roma (in UTC) dal primo all'ultimo giorno, per le griglie orarie."""
+    return [
+        {"day": day.isoformat(), "start": utc_text(day_start(day))}
+        for day in days_between(first, last + timedelta(days=1))
+    ]
