@@ -1,0 +1,42 @@
+[
+  {
+    "ticker": "AAPL",
+    "name": "Apple",
+    "query": "\"Apple Inc\" OR \"AAPL\" OR \"John Ternus\" OR (\"Apple\" AND (\"iPhone\" OR \"MacBook\" OR \"App Store\"))"
+  },
+  {
+    "ticker": "AMZN",
+    "name": "Amazon",
+    "query": "\"Amazon.com\" OR \"AMZN\" OR \"Andy Jassy\" OR \"Amazon Web Services\""
+  },
+  {
+    "ticker": "BA",
+    "name": "Boeing",
+    "query": "\"Boeing Co\" OR \"NYSE:BA\" OR (\"Boeing\" AND (\"orders\" OR \"deliveries\" OR \"production\" OR \"shares\" OR \"contract\"))"
+  },
+  {
+    "ticker": "DIS",
+    "name": "Walt Disney",
+    "query": "\"Walt Disney Company\" OR \"Disney\" OR \"Disney+\" OR \"NYSE:DIS\""
+  },
+  {
+    "ticker": "GOOGL",
+    "name": "Alphabet (classe A)",
+    "query": "\"Alphabet Inc\" OR \"GOOGL\" OR \"Sundar Pichai\" OR (\"Google\" AND (\"Alphabet\" OR \"antitrust\" OR \"Gemini\" OR \"Pixel\"))"
+  },
+  {
+    "ticker": "MCD",
+    "name": "McDonald’s",
+    "query": "\"McDonald's Corp\" OR \"NYSE:MCD\" OR (\"McDonald's\" AND (\"franchisees\" OR \"menu\" OR \"sales\" OR \"shares\"))"
+  },
+  {
+    "ticker": "MSFT",
+    "name": "Microsoft",
+    "query": "\"Microsoft\" OR \"MSFT\""
+  },
+  {
+    "ticker": "NKE",
+    "name": "Nike",
+    "query": "\"Nike\" OR \"NKE\""
+  }
+]

@@ -146,7 +146,9 @@ L'ipotesi principale (H1) è che la copertura anomala del giorno `t` sia associa
 
 Istruzioni nel [README](README.md#copertura-e-mercati-studio-facoltativo).
 
-Il 7 dicembre la prima revisione delle ricerche ha portato a tre decisioni: criterio largo di pertinenza, una correzione della ricerca anche per le aziende escluse per volume, esclusione di Goldman Sachs e JPMorgan. Le motivazioni sono nel [protocollo](quality/07_MARKETS_COVERAGE_PROTOCOL.md). Segue un secondo giro di controllo su 28 aziende.
+Il 7 dicembre la prima revisione delle ricerche ha portato a tre decisioni: criterio largo di pertinenza, una correzione della ricerca anche per le aziende escluse per volume, esclusione di Goldman Sachs e JPMorgan. Le motivazioni sono nel [protocollo](quality/07_MARKETS_COVERAGE_PROTOCOL.md). Segue un secondo giro di controllo su 22 aziende.
+
+L'8 dicembre il secondo giro ha chiuso la selezione e congelato il protocollo. Restano 8 aziende: AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE (`observatory/markets/companies.json`). Undici sono escluse per volume, NVDA, WMT e V per pertinenza. Per le ricerche invariate i due campioni sono valutati insieme (decisione 6, deviazione dichiarata).
 
 ## 4 dicembre 2026 · Primo replay delle storie
 

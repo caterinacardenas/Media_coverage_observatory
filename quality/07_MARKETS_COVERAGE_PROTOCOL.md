@@ -1,6 +1,6 @@
 # Protocollo dello studio "Coverage and markets"
 
-**Stato: bozza.** Decisioni del 7 dicembre 2026 sulla prima revisione delle ricerche. Il protocollo si congela dopo il secondo giro di controllo. Da quel momento ogni deviazione va dichiarata nel report.
+**Stato: congelato l'8 dicembre 2026**, dopo il secondo giro di controllo. Da qui in poi ogni deviazione va dichiarata nel report. Le aziende analizzate sono in `observatory/markets/companies.json`.
 
 ## Domanda
 
@@ -107,6 +107,41 @@ Partecipano 22 aziende: 18 con ricerca corretta e 4 con ricerca invariata (AAPL,
 - mediana sui 20 giorni.
 
 Le finestre raccolte servono anche come base della copertura anomala: non sono richieste sprecate.
+
+### Decisione 6 · Due campioni insieme per le ricerche invariate
+
+Per AAPL, DIS, MSFT e NKE la ricerca non è cambiata fra i due giri. Il giudizio di pertinenza usa quindi i 40 articoli dei due campioni insieme. Per le ricerche corrette conta solo il secondo campione, perché il primo misurava una ricerca diversa.
+
+**Perché.** Con la stessa ricerca, due campioni di 20 articoli sono una misura sola più precisa: un campione di 20 ha un margine di circa ±18 punti, e un singolo giro può cadere per caso sopra o sotto la soglia. La regola è stata scelta dopo aver visto il secondo campione, ed è una **deviazione dichiarata**: decide l'inclusione di Microsoft (30% fuori tema nel secondo giro, 10% nel primo, 20% insieme). Escludere Microsoft lascerebbe fuori una delle aziende più seguite dalla stampa; il report presenterà anche il risultato senza Microsoft.
+
+### Secondo giro (8 dicembre 2026)
+
+Volume: mediana di `totalArticles` sui 20 giorni della nuova preparazione. Pertinenza: 20 articoli per azienda, criterio largo, giudicati solo per le aziende con volume sufficiente. La soglia di esclusione è "più del 20%" fuori tema, quindi il 20% passa.
+
+| Esito | Azienda | Fuori tema | Mediana articoli |
+| --- | --- | --- | --- |
+| Inclusa | AAPL | 5% (5% su 40) | 63 |
+| Inclusa | AMZN | 20% | 6,5 |
+| Inclusa | BA | 10% | 5,0 |
+| Inclusa | DIS | 20% (15% su 40) | 87,5 |
+| Inclusa | GOOGL | 20% | 44 |
+| Inclusa | MCD | 0% | 5,5 |
+| Inclusa | MSFT | 30% (20% su 40) | — (19 giorni su 20, volume alto) |
+| Inclusa | NKE | 10% (7,5% su 40) | 12,5 |
+| Esclusa per pertinenza | NVDA | 25% | 23 |
+| Esclusa per pertinenza | WMT | 25% | 5,0 |
+| Esclusa per pertinenza | V | 70% | 8,5 |
+| Esclusa per volume | CAT, CVX, HD, HON, IBM, JNJ, KO, MMM, MRK, PG, TRV | — | da 0 a 3 |
+
+Note:
+
+- **NVDA**: gli articoli fuori tema riguardano Jensen Huang come persona (patrimonio, onorificenze, una cena con la CEO di Denny's) e aziende partecipate da Nvidia. Gli interventi di Huang come CEO sull'IA sono pertinenti.
+- **WMT**: richiami di prodotti di altri marchi venduti da Walmart, concorrenti ed ex dirigenti. I richiami del marchio proprio `bettergoods` sono pertinenti.
+- **V**: la parola "visa" trova soprattutto i visti H-1B e le green card.
+- **MSFT**: gli articoli fuori tema sono soprattutto ETF che contengono "MSFT" nel nome, liste di prodotti e citazioni di passaggio. Manca una finestra (6 ottobre, risposta GNews non valida).
+- AMZN, DIS e GOOGL sono esattamente al 20%: un solo articolo giudicato diversamente le escluderebbe. Il report lo segnalerà.
+
+Restano **8 aziende**: AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE. Con 8 aziende e 31 sedute l'analisi complessiva ha circa 250 osservazioni per ritardo. I risultati per singola azienda restano illustrativi.
 
 ## Contenuto della pagina
 
