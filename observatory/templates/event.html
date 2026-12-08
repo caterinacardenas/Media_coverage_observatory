@@ -33,8 +33,8 @@
     {% call explain('timeline-explain', more="Outlets are ordered by their first article. Similar articles from different outlets count separately, also when they reuse the same agency text.") %}
       <p><strong>When each outlet published.</strong> One dot per article, one row per outlet{% if outlet_count > dot_outlets %} (the {{ dot_outlets }} with the most articles; every article is in the table below){% endif %}. Select a dot to open the article.</p>
     {% endcall %}
-    <figure class="chart-box viz viz-wide-only" data-viz aria-label="Timeline of articles by outlet">
-      <div class="viz-canvas"></div>
+    <figure class="viz viz-wide-only" data-viz aria-label="Timeline of articles by outlet">
+      <div class="chart-box"><div class="viz-canvas"></div></div>
       <p class="viz-fallback-note empty">The timeline needs a wider screen. Every article is listed in the table below.</p>
       <script type="application/json">{{ chart|tojson }}</script>
     </figure>

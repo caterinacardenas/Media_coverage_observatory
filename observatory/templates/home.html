@@ -31,8 +31,7 @@
       <p><strong>What happened on this day, by event.</strong> Bars show how many <strong>outlets</strong> covered each event; the second number is the articles, a minimum (“at least”).</p>
     {% endcall %}
 
-    <div class="chart-box">
-      <div class="day-meta">
+    <div class="day-meta">
         {{ day_state(day_status, last_update) }}
         {% if day_status.status != 'missing' or overview.stats.articles %}
           <dl class="kpis">
@@ -41,11 +40,12 @@
             <div><dt>events with 2+ outlets</dt><dd>{{ overview.stats.shared_events|count }}</dd></div>
           </dl>
         {% endif %}
-      </div>
+    </div>
 
-      {% set events = overview.events %}
-      {% if events %}
-        {% set maximum = overview.stats.max_outlets %}
+    {% set events = overview.events %}
+    {% if events %}
+      {% set maximum = overview.stats.max_outlets %}
+      <div class="chart-box">
         <div class="bar-key" aria-hidden="true"><span>Event</span><span>Outlets · articles</span></div>
         <ol class="bar-list" start="{{ overview.offset + 1 }}">
           {% for event in events %}
@@ -67,12 +67,12 @@
             </li>
           {% endfor %}
         </ol>
-      {% elif day_status.status == 'missing' %}
-        <p class="empty">No data was collected on this day. This does not mean that nothing was covered.</p>
-      {% else %}
-        <p class="empty">No events match this day{{ ' and outlet' if filters.outlet }}.</p>
-      {% endif %}
-    </div>
+      </div>
+    {% elif day_status.status == 'missing' %}
+      <p class="empty">No data was collected on this day. This does not mean that nothing was covered.</p>
+    {% else %}
+      <p class="empty">No events match this day{{ ' and outlet' if filters.outlet }}.</p>
+    {% endif %}
 
     {% if events %}
       <div class="list-controls">
@@ -114,8 +114,8 @@
     {% endcall %}
 
     {% if chart.series %}
-      <figure class="chart-box viz" data-viz aria-label="Small charts of articles per day, one per topic">
-        <div class="viz-canvas"></div>
+      <figure class="viz" data-viz aria-label="Small charts of articles per day, one per topic">
+        <div class="chart-box"><div class="viz-canvas"></div></div>
         {{ chart_key(context=true) }}
         <details class="viz-data">
           <summary>View as table</summary>

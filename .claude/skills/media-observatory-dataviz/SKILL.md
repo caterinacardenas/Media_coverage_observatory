@@ -115,11 +115,13 @@ asse y, gauge, rainbow palette, mappe "di calore" con interpolazione sui giorni 
 Ogni grafico o lista segue lo stesso ordine, per separare spiegazione e dato:
 1. **Titolo breve** (`Events · <giorno>`, `Topics over time · <periodo>`): tipo di dato e quando,
    niente frasi.
-2. **Riquadro di spiegazione** (`explain` in `macros.html`): sopra il grafico, sempre aperto,
-   tinta e bordo sinistro evidenti; una o due frasi su cosa si legge. I dettagli sul metodo
-   (recall, buchi, campione) vanno nel bottoncino info, visibile al passaggio del mouse, al focus
-   o al tocco.
-3. **Riquadro del grafico** (`chart-box`): superficie bianca, solo dati, chiave compatta.
+2. **Spiegazione** (`explain` in `macros.html`): testo sullo sfondo normale della pagina, sopra
+   il grafico, sempre visibile, con l'icona "i"; una o due frasi su cosa si legge. I dettagli sul
+   metodo (recall, buchi, campione) vanno nel bottoncino info, visibile al passaggio del mouse,
+   al focus o al tocco. Anche stato del giorno, KPI, legenda, "View as table" e controlli delle
+   liste stanno fuori dal box.
+3. **Box del grafico** (`chart-box`): superficie bianca con **solo il grafico** (barre con le loro
+   etichette, small multiples, timeline, tabelle di dati). Niente testi di spiegazione dentro.
 
 Nomi: i **topic** si mostrano con i loro tag (max 3, `short_topic`) e il titolo completo nel
 `title`; gli **eventi** sempre con il titolo completo, mai troncato. Si mantiene "at least".
