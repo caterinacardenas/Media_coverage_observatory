@@ -11,33 +11,33 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
 
 ## 1. Day overview — "Di cosa si parla in questo giorno?"
 
-- **Livello**: topic, con eventi annidati.
-- **Misura**: Outlets (barra) + articoli come testo secondario.
+- **Livello**: eventi (decisione D1). Ogni evento porta il suo topic come etichetta
+  cliccabile, così due eventi della stessa storia si riconoscono.
+- **Misura**: Outlets (barra), a parità articoli; articoli come testo secondario.
 - **Forma**: lista a barre orizzontali ordinate per Outlets decrescente.
-  - Ogni riga: nome del topic · barra · "23 outlets · 41 articles".
-  - Riga espandibile: i 3 eventi principali del topic in quel giorno, stessa forma ma
-    rientrata e più sottile, + "Show all 7 events".
-  - Ultima riga: "Not grouped into a topic" con gli eventi orfani, stessa forma.
+  - Ogni riga: nome dell'evento · etichetta del topic · barra · "23 outlets · at least 41
+    articles".
 - **In testa alla vista**: strip KPI del giorno, 3 numeri, senza grafico:
-  "812 articles collected · 164 outlets · 37 topics". Più l'indicatore di stato del giorno
-  (complete / partial / no data).
-- **Elementi iniziali**: 10 topic, 3 eventi per topic espanso.
+  "812 articles collected · 164 outlets · 37 events with 2+ outlets" (formulazione da
+  verificare sui dati). Più l'indicatore di stato del giorno (complete / partial / no data).
+- **Elementi iniziali**: 5 eventi, poi "Show 10" / "Show all".
 - **Interazioni**: date picker con stato dei giorni (vedi data-integrity), frecce giorno
-  precedente/successivo, click sul topic → pagina topic, click sull'evento → event detail.
+  precedente/successivo, click sull'etichetta del topic → pagina topic, click sull'evento → event detail.
 - **Evita**: treemap, bubble chart, word cloud, torta (aree difficili da confrontare e
   aspetto "da totale"); numerazione "#1, #2" in grande (sembra una classifica di importanza).
 
 ## 2. Topics over time — "Come evolvono i temi?"
 
 - **Livello**: topic.
-- **Misura**: Share of collected articles (default), toggle opzionale su Articles.
+- **Misura**: Articles per day ("at least"), con la striscia "Total articles collected" sotto
+  (stessa scala x, scala y propria, grigio) e i weekend marcati sull'asse. Share rinviata (D2).
 - **Forma A — small multiples** (fino a 8 topic):
   - Un piccolo grafico per topic, griglia 2–4 colonne, **stessa scala x e y** per tutti
     (indispensabile per confrontare); area o colonne giornaliere sottili.
   - Ordine dei pannelli: per Outlets nel periodo, decrescente (stabile, non per crescita).
   - Etichetta del topic sopra ogni pannello, niente legenda.
 - **Forma B — heatmap topic × giorno** (più di 8 topic o periodi > 60 giorni):
-  - Righe = topic, colonne = giorni, colore sequenziale a una tinta = share.
+  - Righe = topic, colonne = giorni, colore sequenziale a una tinta = articoli al giorno.
   - Celle No data tratteggiate; legenda con scala e voce "No data".
   - Ordine righe: per prima attività (cronologico) o per Outlets nel periodo; selezionabile.
 - **Forma C — linee sovrapposte**: solo se l'utente seleziona esplicitamente 2–4 topic da

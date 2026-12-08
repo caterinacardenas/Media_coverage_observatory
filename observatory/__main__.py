@@ -54,6 +54,10 @@ def parse_args():
     serve.add_argument("--host", default=os.getenv("OBS_HOST", "127.0.0.1"))
     serve.add_argument("--port", type=int, default=os.getenv("OBS_PORT", "8000"))
     serve.add_argument("--categories", action="store_true", help="Serve the category dashboard in read-only mode")
+    serve.add_argument(
+        "--read-only", action="store_true", default=os.getenv("OBS_READ_ONLY") == "1",
+        help="Open the archive read-only, without schema initialization",
+    )
     markets_cli.add_commands(commands)
     return parser.parse_args()
 
@@ -62,8 +66,9 @@ def archive_for(args):
     configured = os.getenv("OBS_DB_PATH")
     default = "var/demo.sqlite3" if args.command == "demo" else "var/observatory.sqlite3"
     category_view = args.command == "serve" and args.categories
-    archive = Archive(args.database or Path(configured or default), read_only=category_view)
-    if not category_view:
+    read_only = category_view or (args.command == "serve" and args.read_only)
+    archive = Archive(args.database or Path(configured or default), read_only=read_only)
+    if not read_only:
         archive.initialize()
     return archive
 

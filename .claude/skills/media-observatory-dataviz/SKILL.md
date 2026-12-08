@@ -50,10 +50,10 @@ Dettagli e motivazioni: `references/measures.md`.
 |---|---|---|
 | Confrontare gruppi (classifica del giorno, topic tra loro) | **Distinct outlets** (testate distinte), con articoli come valore secondario | Satura invece di frammentarsi: meno sensibile al recall basso e a una testata che pubblica molto |
 | Andamento di **un** gruppo nel tempo | **Articles per day** (valore minimo) | La forma della serie è affidabile anche se il livello è sottostimato |
-| Confrontare **più** topic nel tempo | **Share of the day's collected articles** (%) | Neutralizza le variazioni di volume della raccolta da un giorno all'altro |
+| Confrontare **più** topic nel tempo | **Articles per day** (valore minimo) in small multiples a scala condivisa, con la striscia "Total articles collected" sotto e i weekend marcati | Il volume raccolto varia molto (weekend −35/40%): la striscia dà il contesto senza calcolare rapporti. La share è rinviata (decisione D2) |
 
 Regole di comunicazione sempre attive:
-- Nomi delle metriche: "Articles collected", "Outlets", "Share of collected articles".
+- Nomi delle metriche: "Articles collected", "Outlets" ("Share of collected articles" è rinviata).
 - Nei tooltip e nelle tabelle il conteggio di un gruppo si legge come minimo: **"at least 42
   articles"**. Il valore minimo è un concetto di prodotto, non una nota a piè di pagina.
 - Niente rapporti calcolati tra gruppi ("2× more than…"), niente decimali sui conteggi,
@@ -61,13 +61,16 @@ Regole di comunicazione sempre attive:
 - Non sommare nel frontend i conteggi degli eventi per ottenere quello del topic: usa il
   valore del backend (un articolo non va contato due volte).
 
-## Livello in primo piano: topic o eventi (proposta predefinita)
+## Livello in primo piano: eventi per il giorno, topic per il periodo (deciso)
 
-**Topic = livello di navigazione; Event = livello di spiegazione.**
-- Panoramica del giorno e confronto nel tempo partono dai **topic**.
-- Gli **eventi** compaiono dentro un topic (drill-down) e come **causa di un picco**.
-- Gli eventi senza topic vanno in un gruppo esplicito "Not grouped into a topic", mai
-  nascosti.
+- **Un giorno → eventi**: la panoramica del giorno mostra i 5 eventi principali (ordinati per
+  Outlets, a parità per articoli), ciascuno con il proprio topic come etichetta cliccabile,
+  così due eventi della stessa storia si riconoscono senza unirli.
+- **Più giorni → topic**: confronto nel tempo, elenco dei topic, pagina topic.
+- Gli **eventi** spiegano i picchi di un topic (vista Peak & cause).
+- **Categorie GNews**: non si usano nelle viste principali (le categorie sono dei flussi di
+  raccolta, si sovrappongono e i loro volumi dipendono dalla raccolta). Mai confrontare
+  volumi tra categorie.
 
 Motivazioni e stato della decisione: `references/open-decisions.md`. Se il team ha deciso
 diversamente, quel file è la fonte di verità: aggiornalo e segui lui.
@@ -78,7 +81,7 @@ Specifiche complete, quantità iniziali e anti-pattern per vista: `references/vi
 
 | Vista | Forma | Elementi iniziali |
 |---|---|---|
-| Day overview | Barre orizzontali ordinate (topic), righe espandibili agli eventi; strip KPI del giorno; date picker con copertura dati | 10 topic, 3 eventi per topic |
+| Day overview | Barre orizzontali ordinate (eventi, con etichetta del topic); strip KPI del giorno; date picker con copertura dati | 5 eventi |
 | Topics over time | Small multiples con asse y condiviso (≤ 8 topic) oppure heatmap topic × giorno (molti topic o periodi lunghi) | 5 topic |
 | Peak & cause | Barre giornaliere del topic + giorno selezionato → eventi che contribuiscono quel giorno, con marcatore "first seen" | Giorno di picco del range selezionato |
 | Outlet distribution | Barre orizzontali ordinate + "Other (N outlets)" | 15 testate |
@@ -126,11 +129,9 @@ asse y, gauge, rainbow palette, mappe "di calore" con interpolazione sui giorni 
 
 ## Scelta della libreria
 
-Libreria e framework non sono ancora decisi. Prima di scrivere codice:
-1. Controlla `package.json` e il codice esistente: se una libreria di grafici è già in uso,
-   usala e non introdurne un'altra.
-2. Se non c'è, non sceglierla da solo: proponi le opzioni di
-   `references/library-choice.md` e chiedi.
+Deciso: **Observable Plot**, incluso come file statico in `observatory/static/vendor/`
+(con versione e licenza, senza fase di build), dentro i template Flask/Jinja esistenti.
+Usa D3 solo per i pezzi che Plot non copre. Non introdurre altre librerie di grafici.
 
 ## Quando aggiornare questa skill
 

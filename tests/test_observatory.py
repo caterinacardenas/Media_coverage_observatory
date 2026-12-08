@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from observatory.archive import Archive, get_state
-from observatory.__main__ import gnews_key, parse_args, run
+from observatory.__main__ import archive_for, gnews_key, parse_args, run
 from observatory.cleanup import purge_excluded_outlets, purge_technical_articles
 from observatory.clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
 from observatory.models import ROME, Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
@@ -208,6 +208,16 @@ class SourceTests(unittest.TestCase):
             "model": "fixture-model", "input": ["Title\nDescription", "Title only"], "truncate": True,
         })
         self.assertEqual(vector_batch, output["embeddings"])
+
+
+class ServeReadOnlyTests(unittest.TestCase):
+    def test_read_only_serve_does_not_create_the_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "missing.sqlite3"
+            with patch.object(sys, "argv", ["observatory", "--database", str(path), "serve", "--read-only"]):
+                archive = archive_for(parse_args())
+            self.assertTrue(archive.read_only)
+            self.assertFalse(path.exists())
 
 
 class ArchiveTests(unittest.TestCase):
