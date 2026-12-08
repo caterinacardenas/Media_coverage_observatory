@@ -195,12 +195,6 @@ main { padding: 1.6rem 0 1rem; }
 /* Charts */
 .viz { min-width: 0; }
 .viz-canvas { min-height: 40px; }
-.viz-grid { display: grid; grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr)); gap: 1.1rem 1.3rem; }
-.viz-panel { min-width: 0; }
-.viz-panel h3 { font-size: 0.86rem; font-weight: 600; margin-bottom: 0.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.viz-panel h3 a { color: var(--ink); text-decoration: none; }
-.viz-panel h3 a:hover { color: var(--link); text-decoration: underline; }
-.viz-panel.context h3 { color: var(--muted); font-weight: 550; }
 .viz-strip-title { font-size: 0.8rem; color: var(--muted); margin: 0.6rem 0 0.1rem; }
 .viz-plot { display: block; height: auto; max-width: 100%; overflow: visible; --plot-background: var(--surface); color: var(--muted); font-family: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
 .viz-plot text { white-space: pre; }
@@ -209,6 +203,9 @@ main { padding: 1.6rem 0 1rem; }
 .viz-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin: 0.75rem 0 0; padding: 0; list-style: none; font-size: 0.78rem; color: var(--muted); }
 .viz-legend li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .viz-legend svg { width: 14px; height: 14px; flex: none; }
+.viz-legend svg.key-line { width: 22px; height: 12px; }
+.key-line line { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 3; }
+.key-line circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
 .swatch-mark { fill: var(--viz-mark); }
 .swatch-accent { fill: var(--viz-accent); }
 .swatch-context { fill: var(--viz-context); }
@@ -293,17 +290,25 @@ th a.sort[aria-current] { color: var(--ink); text-decoration: none; }
 .topic-name:hover { color: var(--link); text-decoration: underline; }
 .bar-meta .topic-name { color: var(--muted); font-weight: 550; }
 .bar-meta .topic-name::before { content: "Topic:"; font-weight: 400; }
-.cat-swatch { width: 11px; height: 11px; flex: none; }
-.cat-0 { fill: var(--viz-cat-0); }
-.cat-1 { fill: var(--viz-cat-1); }
-.cat-2 { fill: var(--viz-cat-2); }
-.cat-3 { fill: var(--viz-cat-3); }
-.cat-4 { fill: var(--viz-cat-4); }
-.topic-key { display: flex; flex-wrap: wrap; gap: 0.4rem 1.3rem; list-style: none; margin: 0 0 0.9rem; padding: 0 0 0.7rem; border-bottom: 1px solid var(--hairline); font-size: 0.86rem; }
-.topic-key li { display: inline-flex; align-items: center; gap: 0.4rem; }
-.topic-key a { color: var(--ink); font-weight: 600; text-decoration: none; }
-.topic-key a:hover { color: var(--link); text-decoration: underline; }
-.viz-panel h3 a { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; }
+.series-symbol { width: 12px; height: 12px; flex: none; }
+.series-symbol.with-line { width: 22px; }
+.series-symbol line { stroke-width: 2; }
+.sym-0 { fill: var(--viz-cat-0); stroke: var(--viz-cat-0); }
+.sym-1 { fill: var(--viz-cat-1); stroke: var(--viz-cat-1); }
+.sym-2 { fill: var(--viz-cat-2); stroke: var(--viz-cat-2); }
+.sym-3 { fill: var(--viz-cat-3); stroke: var(--viz-cat-3); }
+.sym-4 { fill: var(--viz-cat-4); stroke: var(--viz-cat-4); }
+.series-key { display: flex; flex-wrap: wrap; gap: 0.45rem 1.4rem; list-style: none; margin: 0 0 0.6rem; padding: 0; font-size: 0.88rem; }
+.series-key li { display: inline-flex; align-items: center; gap: 0.45rem; transition: opacity 120ms; }
+.series-key a { color: var(--ink); font-weight: 600; text-decoration: none; }
+.series-key a:hover, .series-key a:focus-visible { text-decoration: underline; }
+.viz-lines :is(.vs0, .vs1, .vs2, .vs3, .vs4) { transition: opacity 120ms; }
+[data-focus="0"] :is(.vs1, .vs2, .vs3, .vs4), [data-focus="1"] :is(.vs0, .vs2, .vs3, .vs4),
+[data-focus="2"] :is(.vs0, .vs1, .vs3, .vs4), [data-focus="3"] :is(.vs0, .vs1, .vs2, .vs4),
+[data-focus="4"] :is(.vs0, .vs1, .vs2, .vs3),
+[data-focus="0"] .series-key li:not([data-series="0"]), [data-focus="1"] .series-key li:not([data-series="1"]),
+[data-focus="2"] .series-key li:not([data-series="2"]), [data-focus="3"] .series-key li:not([data-series="3"]),
+[data-focus="4"] .series-key li:not([data-series="4"]) { opacity: 0.18; }
 
 @media (max-width: 900px) {
   .two-columns { grid-template-columns: minmax(0, 1fr); }

@@ -85,7 +85,7 @@
     return (value) => (Number.isInteger(value) ? count.format(value) : "");
   }
 
-  // Daily columns shared by the small multiples, the topic chart and the context strip.
+  // Daily columns shared by the topic chart and the context strips.
   function dailyColumns({ days, points, width, height, maximum, fill, hatch, selected = null, urls = null,
     tip, ariaLabel, xAxis = true, marginLeft = 40 }) {
     const keys = days.map((day) => day.day);
@@ -155,58 +155,110 @@
     return Math.max(0, ...values.filter((value) => value !== null));
   }
 
-  function swatch(index) {
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("class", "cat-swatch");
-    svg.setAttribute("viewBox", "0 0 10 10");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const rect = document.createElementNS(SVG, "rect");
-    rect.setAttribute("class", `cat-${index}`);
-    rect.setAttribute("width", "10");
-    rect.setAttribute("height", "10");
-    rect.setAttribute("rx", "2");
-    svg.append(rect);
-    return svg;
+  // Topics over time: one line per topic on a shared scale. Identity = color + marker shape,
+  // named only in the key above the chart (the template draws it with the same symbols).
+  const SYMBOLS = ["circle", "square", "triangle", "diamond", "cross"];
+  const GLYPHS = ["●", "■", "▲", "◆", "✚"];
+
+  function linesTip(data, day, index, focus) {
+    const lines = data.series.map((series, slot) => {
+      const value = series.points[index];
+      const amount = value === null ? "no data" : value === 0 ? "no articles" : `at least ${plural(value, "article")}`;
+      return `${slot === focus ? "▸" : " "} ${GLYPHS[slot]} ${series.label}: ${amount}`;
+    });
+    const partial = day.status !== "covered" && !day.today && day.status !== "missing" ? " (partial day)" : "";
+    return `${dayName(day)}${partial}\n${lines.join("\n")}`;
   }
 
-  function renderMultiples(canvas, data, width) {
-    const columns = width >= 860 ? 3 : width >= 520 ? 2 : 1;
-    const gap = 20;
-    const panelWidth = Math.floor((width - gap * (columns - 1)) / columns);
-    const maximum = maxOf(data.series.flatMap((series) => series.points));
-    const grid = document.createElement("div");
-    grid.className = "viz-grid";
-    grid.dataset.columns = columns;
-    grid.style.setProperty("--columns", columns);
-    data.series.forEach((series, index) => {
-      // Each topic keeps the color of its slot in the key above the chart; the short name stays
-      // next to the color, so identity never rests on color alone.
-      const color = `var(--viz-cat-${index})`;
-      const panel = document.createElement("div");
-      panel.className = "viz-panel";
-      const heading = document.createElement("h3");
-      const link = document.createElement("a");
-      link.href = series.url;
-      link.title = series.title || series.label;
-      link.append(swatch(index), document.createTextNode(series.label));
-      heading.append(link);
-      panel.append(heading, withHatch((hatch) => dailyColumns({
-        days: data.days, points: series.points, width: panelWidth, height: 128, maximum, fill: color, hatch,
-        tip: (row) => `${series.label}\n${groupTip(row)}`, ariaLabel: `Articles per day: ${series.title || series.label}`,
-      })));
-      grid.append(panel);
+  function renderLines(canvas, data, width) {
+    const figure = canvas.closest("figure");
+    const keys = data.days.map((day) => day.day);
+    const marginLeft = 40;
+    // The rounded top of the axis, so weekend and no-data bands reach the top of the plot.
+    const top = d3.nice(0, Math.max(1, maxOf(data.series.flatMap((series) => series.points))), 4)[1];
+    const padding = 0.18;
+    const step = (width - marginLeft - 6) / (keys.length + padding);
+    const spread = -(step * padding) / 2 - 0.5;
+    const solidPoint = (day) => day.status === "covered";
+    // withHatch (below) attaches the pattern with this id to the finished SVG.
+    const hatch = `url(#viz-hatch-${patternCount + 1})`;
+    const marks = [
+      Plot.barY(data.days.filter((day) => day.weekend), {
+        x: "day", y: top, fill: COLORS.weekend, insetLeft: spread, insetRight: spread,
+      }),
+      Plot.barY(data.days.filter((day) => day.status === "missing"), {
+        x: "day", y: top, fill: hatch, insetLeft: spread, insetRight: spread,
+      }),
+      Plot.ruleY([0], { stroke: COLORS.axis }),
+    ];
+    const points = [];
+    data.series.forEach((series, slot) => {
+      const color = `var(--viz-cat-${slot})`;
+      const rows = data.days.map((day, index) => ({ ...day, value: series.points[index], slot, index }));
+      // Solid segments join two complete days; a segment touching a partial day (today included)
+      // is dashed. A day without data is NaN, so the line breaks there instead of crossing it.
+      const partialAt = (index) => rows[index] && rows[index].value !== null && !solidPoint(rows[index]);
+      const solid = rows.map((row) => ({ ...row, y: row.value !== null && solidPoint(row) ? row.value : NaN }));
+      const dashed = rows.map((row, index) => ({
+        ...row,
+        y: row.value !== null && (partialAt(index) || partialAt(index - 1) || partialAt(index + 1)) ? row.value : NaN,
+      }));
+      const className = `vs${slot}`;
+      marks.push(
+        Plot.lineY(dashed, { x: "day", y: "y", stroke: color, strokeWidth: 2, strokeDasharray: "4 3", className }),
+        Plot.lineY(solid, { x: "day", y: "y", stroke: color, strokeWidth: 2, className }),
+        Plot.dot(rows.filter((row) => row.value !== null), {
+          x: "day", y: "value", symbol: () => SYMBOLS[slot], r: 3.6, stroke: color, strokeWidth: 1.5,
+          fill: (row) => (solidPoint(row) ? color : COLORS.surface), className,
+        }),
+      );
+      points.push(...rows.filter((row) => row.value !== null));
     });
-    const context = document.createElement("div");
-    context.className = "viz-panel context";
-    const heading = document.createElement("h3");
-    heading.textContent = "All articles collected (own scale)";
-    context.append(heading, withHatch((hatch) => dailyColumns({
-      days: data.days, points: data.collected, width: panelWidth, height: 128, maximum: maxOf(data.collected),
+    let focus = null;
+    marks.push(Plot.tip(points, Plot.pointer({
+      x: "day", y: "value", fontSize: 12, lineWidth: 48, title: (row) => linesTip(data, data.days[row.index], row.index, row.slot),
+    })));
+    const plot = withHatch(() => Plot.plot({
+      width, height: width < 520 ? 230 : 290, marginLeft, marginRight: 6, marginTop: 10, marginBottom: 24,
+      className: "viz-plot",
+      ariaLabel: "Articles per day for each topic, one line per topic",
+      x: { type: "band", domain: keys, padding, label: null, tickSize: 0, tickFormat: tickLabels(keys, width - marginLeft) },
+      y: { domain: [0, top], nice: true, ticks: 4, grid: true, label: null, tickFormat: integerTicks(top) },
+      marks,
+    }));
+    plot.classList.add("viz-lines");
+    // Pointing at a point (or at a name in the key) brings its topic forward and dims the others.
+    plot.addEventListener("input", () => {
+      focus = plot.value ? plot.value.slot : null;
+      setFocus(figure, focus);
+    });
+    canvas.append(plot);
+    const title = document.createElement("p");
+    title.className = "viz-strip-title";
+    title.textContent = "All articles collected per day (own scale), for reference";
+    canvas.append(title, withHatch((hatch) => dailyColumns({
+      days: data.days, points: data.collected, width, height: 78, maximum: maxOf(data.collected),
       fill: COLORS.context, hatch, tip: collectedTip, ariaLabel: "All articles collected per day",
     })));
-    grid.append(context);
-    canvas.append(grid);
+    bindKey(figure);
+  }
+
+  function setFocus(figure, slot) {
+    if (!figure) return;
+    if (slot === null || slot === undefined) delete figure.dataset.focus;
+    else figure.dataset.focus = String(slot);
+  }
+
+  function bindKey(figure) {
+    if (!figure || figure.dataset.keyBound) return;
+    figure.dataset.keyBound = "1";
+    for (const item of figure.querySelectorAll("[data-series]")) {
+      const slot = Number(item.dataset.series);
+      item.addEventListener("mouseenter", () => setFocus(figure, slot));
+      item.addEventListener("mouseleave", () => setFocus(figure, null));
+      item.addEventListener("focusin", () => setFocus(figure, slot));
+      item.addEventListener("focusout", () => setFocus(figure, null));
+    }
   }
 
   function renderColumns(canvas, data, width) {
@@ -268,7 +320,7 @@
     canvas.append(plot);
   }
 
-  const renderers = { multiples: renderMultiples, columns: renderColumns, dots: renderDots };
+  const renderers = { lines: renderLines, columns: renderColumns, dots: renderDots };
 
   function render(figure) {
     const data = JSON.parse(figure.querySelector('script[type="application/json"]').textContent);

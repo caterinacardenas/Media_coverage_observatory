@@ -965,7 +965,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertLess(home.index("Harbor trial"), home.index("Research grant"))
         self.assertIn("at least 3 articles", home)
         chart = json.loads(re.search(r'<script type="application/json">(.*?)</script>', home, re.S).group(1))
-        self.assertEqual(chart["kind"], "multiples")
+        self.assertEqual(chart["kind"], "lines")
         self.assertEqual(chart["collected"], [5])
         for invalid in ("/?events=7", "/?topics=some", f"/events/1?sort=random"):
             with self.subTest(path=invalid):

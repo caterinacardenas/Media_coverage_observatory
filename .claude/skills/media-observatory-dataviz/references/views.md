@@ -40,8 +40,19 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
   - Righe = topic, colonne = giorni, colore sequenziale a una tinta = articoli al giorno.
   - Celle No data tratteggiate; legenda con scala e voce "No data".
   - Ordine righe: per prima attività (cronologico) o per Outlets nel periodo; selezionabile.
-- **Forma C — linee sovrapposte**: solo se l'utente seleziona esplicitamente 2–4 topic da
-  confrontare; colori categoriali in ordine fisso, etichette dirette a fine linea.
+- **Forma C — linee sovrapposte (decisa e in uso, dicembre 2026)**: una linea per topic,
+  **un punto al giorno** (i conteggi orari sono troppo piccoli e diventerebbero rumore),
+  **scala condivisa in articoli "at least"** (scelta A: niente indicizzazione al picco).
+  - Segmenti diritti, **niente smoothing** (sposta i picchi e inventa valori); un marcatore
+    per giorno con **forma diversa per topic** (cerchio, quadrato, triangolo, rombo, croce),
+    così l'identità non dipende solo dal colore.
+  - Giorno senza dati: la linea si interrompe e il giorno è tratteggiato sullo sfondo. Giorno
+    parziale (oggi compreso): segmento tratteggiato e marcatore vuoto.
+  - **Nomi solo nella legenda** sopra il grafico (decisione del team: niente etichette sulle
+    linee); legenda con linea + marcatore + nome breve (tag), titolo completo nel tooltip.
+  - Passando su un punto o su un nome della legenda il topic resta pieno e gli altri sbiadiscono;
+    il tooltip elenca i valori di tutti e cinque i topic in quel giorno.
+  - Sotto, la striscia "All articles collected" con stessa x e scala propria (mai secondo asse).
 - **Elementi iniziali**: 5 topic (i primi per Outlets nel periodo); periodo predefinito:
   ultimi 30 giorni.
 - **Interazioni**: selettore periodo (7 / 30 / 90 giorni / custom), aggiungi/rimuovi topic,

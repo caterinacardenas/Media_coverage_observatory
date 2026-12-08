@@ -147,18 +147,31 @@
   </span>
 {% endmacro %}
 
+{# Simbolo di un topic nel grafico a linee: colore + forma del marcatore (identità mai solo colore). #}
+{% macro series_symbol(slot, line=true) -%}
+  <svg class="series-symbol{{ ' with-line' if line }} sym-{{ slot }}" viewBox="{{ '0 0 22 12' if line else '5 0 12 12' }}" aria-hidden="true" focusable="false">
+    {%- if line %}<line x1="0" y1="6" x2="22" y2="6"></line>{% endif -%}
+    {%- if slot == 0 %}<circle cx="11" cy="6" r="3.6"></circle>
+    {%- elif slot == 1 %}<rect x="7.8" y="2.8" width="6.4" height="6.4"></rect>
+    {%- elif slot == 2 %}<path d="M11 1.8 15 9.4H7z"></path>
+    {%- elif slot == 3 %}<path d="M11 1.6 15.4 6 11 10.4 6.6 6z"></path>
+    {%- else %}<path d="M9.6 2h2.8v2.6H15v2.8h-2.6V10H9.6V7.4H7V4.6h2.6z"></path>{% endif -%}
+  </svg>
+{%- endmacro %}
+
 {# Nome breve di un topic (i suoi tag), con il titolo completo al passaggio del mouse. #}
 {% macro topic_link(url, tags, label, slot=none) -%}
   <a class="topic-name" href="{{ url }}" title="{{ label }}" aria-label="{{ short_topic(tags, label) }}: {{ label }}">
-    {%- if slot is not none %}<svg class="cat-swatch" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><rect class="cat-{{ slot }}" width="10" height="10" rx="2"></rect></svg>{% endif -%}
+    {%- if slot is not none %}{{ series_symbol(slot, line=false) }}{% endif -%}
     {{ short_topic(tags, label) }}</a>
 {%- endmacro %}
 
-{% macro chart_key(selected=false, context=false, partial=true) %}
+{% macro chart_key(selected=false, context=false, partial=true, lines=false) %}
   <ul class="viz-legend" aria-label="Key">
     {% if selected %}<li>{{ swatch('accent') }}Selected day</li>{% endif %}
     {% if context %}<li>{{ swatch('context') }}All articles collected</li>{% endif %}
-    {% if partial %}<li>{{ swatch('partial') }}Partial day</li>{% endif %}
+    {% if partial and lines %}<li><svg class="key-line" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="0" y1="6" x2="17" y2="6"></line><circle cx="17" cy="6" r="3.4"></circle></svg>Partial day (dashed, hollow marker)</li>
+    {% elif partial %}<li>{{ swatch('partial') }}Partial day</li>{% endif %}
     <li>{{ hatch_swatch('key-hatch-' ~ (1 if selected else 0) ~ (1 if context else 0)) }}No data</li>
     <li>{{ swatch('weekend') }}Weekend</li>
   </ul>

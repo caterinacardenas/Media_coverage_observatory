@@ -100,7 +100,7 @@ def register_dashboard(app, archive):
         params = url_filters(filters)
         # Livello: topic. Misura: articoli al giorno (minimi), scala y condivisa fra i pannelli.
         chart = {
-            "kind": "multiples",
+            "kind": "lines",
             "days": days,
             "series": [
                 {
