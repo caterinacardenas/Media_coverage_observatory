@@ -34,6 +34,72 @@ PUZZLE_TITLE = re.compile(
 )
 HOROSCOPE_TITLE = re.compile(r"\bhoroscopes?\b|\bzodiac signs?\b")
 FILM_LISTING_PATH = re.compile(r"/en/(?:movies|series)/\d+/(?:shots|posters|credits)/?")
+# Sport: pagine di servizio (risultati, tabellini, streaming, scommesse) e dirette
+# che raccontano un'intera giornata di più partite. Le dirette di una sola partita restano.
+SPORT_LEAGUE = (
+    r"(?:premier league|championship|champions league|europa league|conference league|la liga|serie a"
+    r"|bundesliga|ligue 1|scottish premiership|wsl|efl|a-league|nfl|nba|nhl|mlb)"
+)
+SPORT_ROUNDUP_TITLE = re.compile(
+    rf"\b{SPORT_LEAGUE} live\b.*\b(?:from across|other games?|all the action|every game)\b"
+    r"|^follow \w+'s .*\bgames live$|\bmatchday live$"
+    rf"|^{SPORT_LEAGUE} predictions\b"
+)
+# Una diretta che elenca più partite ("Newcastle vs Brighton, Sunderland vs Tottenham…",
+# "… and more"); non basta ripetere la stessa partita ("India vs New Zealand… IND vs NZ").
+MATCH_LIST = re.compile(
+    r"\w \bv(?:s\.?)? [\w .'-]+?(?:,| &| before| and) [\w .'-]+? \bv(?:s\.?)? \w|\bv(?:s\.?)? [\w .'-]+ and more\b"
+)
+SPORT_SERVICE_TITLE = re.compile(
+    r"\bbetting tips\b|\bprediction,? (?:betting tips|odds|picks)\b|\bodds,? (?:expert )?(?:\w+ )?picks\b"
+    r"|\btips and (?:super 6 )?predictions\b"
+    r"|^how to watch\b.*(?:\bvs?\b|\bstream|\btv\b|\bchannel\b|kick-?off|start time|\blive\b|\d{4}$)"
+    r"|^where to watch\b|\btv channel,? (?:and )?(?:live )?stream"
+    r"|live score and stats$|box score & stats$|^ball by ball commentary\b|^playing xi - "
+)
+# Pagine sportive dal vivo, anche di una sola partita: lo dice la sezione dell'URL o il sito.
+# Il solo titolo non basta ("Cop31 live: … final day", "Israel Election Live Updates").
+# "live" come verbo o in "live TV" non conta: serve il segno della diretta ("LIVE", "live updates", "– live").
+LIVE_TITLE = re.compile(
+    r"^live\b|\blive$|\blive ?[:|]|[-–:|] live\b|\blive (?:updates?|blog|scores?|scorecard|text|commentary|reaction"
+    r"|discussion|results|grades|coverage|streams?|streaming|now|audio commentary)\b|\bwatch live\b|as it happened|clockwatch"
+    r"|minute-by-minute|play-by-play|^(?:f1|formula (?:one|1)|motogp) live\b"
+)
+LIVE_MARK = re.compile(r"\bLIVE\b")
+SPORT_PATH = re.compile(
+    r"/(?:sports?|football|soccer|nfl|nba|nhl|mlb|ncaa[a-z]*|college-(?:football|basketball)|cricket|rugby(?:-union|-league)?"
+    r"|formula-?1|f1(?:-autosport)?|motogp|motorsport|tennis|golf|boxing|ufc|mma|wwe|wrestling|afl|nrl|cycling|athletics"
+    r"|snooker|darts|hockey|basketball|baseball|live-scores?|gameday)(?:/|-|$)"
+)
+SPORT_HOSTS = (
+    "skysports.com", "espn.com", "espn.co.uk", "espn.com.au", "espn.ph", "cbssports.com", "si.com", "theathletic.com",
+    "talksport.com", "cricbuzz.com", "cricinfo.com", "espncricinfo.com", "crictracker.com", "foxsports.com",
+    "nbcsports.com", "vavel.com", "sportingnews.com", "autosport.com", "formula1.com", "motorsport.com", "crash.net",
+    "racingnews365.com", "the-race.com", "nfl.com", "nba.com", "mlb.com", "nhl.com", "bleacherreport.com", "90min.com",
+    "football.london", "planetfootball.com", "rugbypass.com", "3downnation.com", "barcablaugranes.com", "fourfourtwo.com",
+)
+# Informazioni sui biglietti, non notizie sui biglietti ("ticket touts", lotterie, "NPP ticket").
+TICKET_INFO_TITLE = re.compile(
+    r"^get your tickets\b|\btickets? (?:for [^:]+ )?(?:are |go |goes )?on (?:general sale|sale now)\b|^ticket allocation\b"
+    r"|where to buy tickets|how to (?:get|buy) [^:]*\btickets\b|\bticket information\b|: tickets for\b"
+    r"|\btickets (?:&|and) parking\b|\bopening night tickets$"
+)
+# Schede prepartita e fantacalcio: formazioni, "team news", rapporti sugli infortuni.
+SPORT_PREVIEW_TITLE = re.compile(
+    r"predicted (?:line-?ups?|xi)\b|confirmed line-?ups?\b|\bxi vs\.? |(?:preview|prediction)[,:&]? [^|]*\bteam news\b"
+    r"|\bteam news[,:&]? (?:[^|]*\b)?(?:prediction|line-?ups?|odds|how to watch|stats)\b|team injury news"
+    r"|injury report: \d{4} week|\binjury report$|\b(?:fpl|fantasy football)\b.*\b(?:tips|picks|rankings|captain)"
+)
+SPORT_SERVICE_PATHS = {
+    "cbssports.com": re.compile(r"/[^/]+/gametracker/"),
+    "cricbuzz.com": re.compile(r"/(?:live-cricket-scores?|live-cricket-scorecard|player-match-performance|cricket-match-facts|cricket-match-highlights)/"),
+    "cricinfo.com": re.compile(r"/(?:full-scorecard|match-playing-xi|ball-by-ball-commentary|live-cricket-score)/?$"),
+    "espncricinfo.com": re.compile(r"/(?:full-scorecard|match-playing-xi|ball-by-ball-commentary|live-cricket-score)/?$"),
+    "flashscore.com": re.compile(r"/match/"),
+    "livescore.com": re.compile(r"/en/(?:football|cricket|tennis|basketball|hockey)/"),
+    "sportinglife.com": re.compile(r"/racing/(?:results|racecards|fast-results)/"),
+    "sportsgambler.com": re.compile(r"/betting-tips/"),
+}
 
 
 def utc_now() -> datetime:
@@ -141,7 +207,29 @@ def non_news_reason(title: str, url: str, publisher: str = "", domain: str = "")
         return None
     if host == "kinoafisha.info" and FILM_LISTING_PATH.fullmatch(parsed.path):
         return "listing_page"
+    if SPORT_ROUNDUP_TITLE.search(normalized_title) or (
+        re.search(r"\blive\b", normalized_title) and MATCH_LIST.search(normalized_title)
+    ):
+        return "sport_roundup"
+    if SPORT_SERVICE_TITLE.search(normalized_title):
+        return "sport_service"
+    site = next((name for name in SPORT_SERVICE_PATHS if host == name or host.endswith("." + name)), None)
+    if site and SPORT_SERVICE_PATHS[site].search(parsed.path):
+        return "sport_service"
+    if SPORT_PREVIEW_TITLE.search(normalized_title):
+        return "sport_service"
+    if TICKET_INFO_TITLE.search(normalized_title):
+        return "ticket_info"
+    if (LIVE_TITLE.search(normalized_title) or LIVE_MARK.search(title)) and _is_sport_page(host, domain, parsed.path):
+        return "sport_live"
     return None
+
+
+def _is_sport_page(host: str, domain: str, path: str) -> bool:
+    hosts = {host, clean_text(domain).casefold().removeprefix("www.")}
+    if any(h.startswith(("sport.", "sports.")) or h == name or h.endswith("." + name) for h in hosts for name in SPORT_HOSTS):
+        return True
+    return SPORT_PATH.search(path.casefold()) is not None
 
 
 def is_technical_article(title: str, url: str, publisher: str = "", domain: str = "") -> bool:
@@ -150,7 +238,8 @@ def is_technical_article(title: str, url: str, publisher: str = "", domain: str 
 
 # Testate escluse con i sottodomini. chosun.com e mk.co.kr: GNews taglia i titoli
 # al trattino dei nomi coreani ("Lee Byung-hun" → "hun …") in più di metà degli articoli.
-EXCLUDED_OUTLETS = ("goal.com", "chosun.com", "mk.co.kr")
+# flohockey.tv è una piattaforma di streaming: pubblica solo pagine "How to Watch" e repliche.
+EXCLUDED_OUTLETS = ("goal.com", "chosun.com", "mk.co.kr", "flohockey.tv")
 
 
 def is_excluded_outlet(domain: str, url: str) -> bool:

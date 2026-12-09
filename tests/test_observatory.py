@@ -128,6 +128,66 @@ class NonNewsPageTests(unittest.TestCase):
             "Harbor premiere draws crowds", "https://www.kinoafisha.info/en/news/123/", "Kinoafisha", "kinoafisha.info",
         ))
 
+    def test_sport_roundups_and_service_pages_are_recognized(self):
+        cases = [
+            ("Premier League LIVE: Build-up, team news, live text, radio & score updates as it happens from across the Premier League", "https://www.bbc.com/sport/live/x", "BBC", "bbc.com", "sport_roundup"),
+            ("Premier League LIVE: Newcastle vs Brighton, Sunderland vs Tottenham, Fulham vs Bournemouth", "https://www.bbc.co.uk/sport/live/x", "BBC", "bbc.co.uk", "sport_roundup"),
+            ("Follow Wednesday's Premier League games live", "https://sports.yahoo.com/x", "Yahoo Sports", "sports.yahoo.com", "sport_roundup"),
+            ("North London derby awaits and Newcastle v Sunderland buildup - matchday live", "https://www.theguardian.com/x", "The Guardian", "theguardian.com", "sport_roundup"),
+            ("Club Brugge v Liverpool, Lille v Bayern Munich and more: Champions League clockwatch - live", "https://www.theguardian.com/x", "The Guardian", "theguardian.com", "sport_roundup"),
+            ("College football live updates, scores: LSU vs. Tennessee, UCLA vs. Michigan and more", "https://sports.yahoo.com/x", "Yahoo Sports", "sports.yahoo.com", "sport_roundup"),
+            ("Detroit Lions vs. Atlanta Falcons Live Score and Stats", "https://www.cbssports.com/nfl/gametracker/recap/NFL_20261206_DET@ATL/", "CBS Sports", "cbssports.com", "sport_service"),
+            ("Colorado Avalanche vs. Utah Mammoth", "https://www.cbssports.com/nhl/gametracker/boxscore/NHL_20261205_COL@UTA/", "CBS Sports", "cbssports.com", "sport_service"),
+            ("NZ vs IND, 1st Test, India tour of New Zealand 2026", "https://m.cricbuzz.com/player-match-performance/match/1/player/2/batting", "Cricbuzz", "m.cricbuzz.com", "sport_service"),
+            ("Weatherbys Stallion Book Handicap Hurdle", "https://www.sportinglife.com/racing/results/2026-12-03/wincanton/951554/x", "Sporting Life", "sportinglife.com", "sport_service"),
+            ("Chelsea vs Liverpool Prediction, Betting Tips, Lineups & Odds | 05 Dec 2026", "https://www.sportsgambler.com/betting-tips/football/x/", "SportsGambler", "sportsgambler.com", "sport_service"),
+            ("How to watch Liverpool vs Man United: TV channel and streaming details", "https://sports.yahoo.com/x", "Yahoo Sports", "sports.yahoo.com", "sport_service"),
+        ]
+        for title, url, publisher, domain, reason in cases:
+            with self.subTest(title=title):
+                self.assertEqual(non_news_reason(title, url, publisher, domain), reason)
+
+    def test_sport_live_previews_and_ticket_pages_are_recognized(self):
+        cases = [
+            ("Newcastle vs Sunderland live updates: Tyne-Wear derby takes center stage", "https://www.nbcsports.com/soccer/live/x", "nbcsports.com", "sport_live"),
+            ("Newcastle United v Manchester United: Premier League - live", "https://www.theguardian.com/football/live/2026/dec/02/x", "theguardian.com", "sport_live"),
+            ("India vs New Zealand Live Score, 1st Test: IND 159/1 vs NZ trail by 209 runs in Wellington", "https://indianexpress.com/article/sports/cricket/x/", "indianexpress.com", "sport_live"),
+            ("Man United news LIVE: Pochettino backed up in row as club take Man City charges action", "https://www.manchestereveningnews.co.uk/sport/football/x", "manchestereveningnews.co.uk", "sport_live"),
+            ("Hearts 3 Celtic 1 as it happened - Josh McPake stunner", "https://www.dailyrecord.co.uk/sport/football/x", "dailyrecord.co.uk", "sport_live"),
+            ("LIVE: F1 Abu Dhabi GP updates - Norris quickest from Russell in final practice", "https://www.autosport.com/f1/live-text/x/", "autosport.com", "sport_live"),
+            ("Liverpool FC XI vs Chelsea: Predicted lineup, confirmed team news, injury latest for Premier League", "https://www.standard.co.uk/sport/football/x", "standard.co.uk", "sport_service"),
+            ("Man Utd vs Brentford Preview: Team News & Prediction", "https://thestatszone.com/x", "thestatszone.com", "sport_service"),
+            ("Saints Wednesday Injury Report: 2026 Week 10 vs. Carolina Panthers", "https://www.neworleanssaints.com/news/x", "neworleanssaints.com", "sport_service"),
+            ("FPL Gameweek 14 Captain Picks: 3 Top Options", "https://sports.yahoo.com/x", "sports.yahoo.com", "sport_service"),
+            ("Get your tickets to watch New York Knicks vs Utah Jazz", "https://www.marca.com/en/basketball/x", "marca.com", "ticket_info"),
+            ("Tickets for Celtic v St Johnstone on general sale now", "https://sports.yahoo.com/x", "sports.yahoo.com", "ticket_info"),
+            ("Ticket allocation: Hearts v Celtic", "https://sports.yahoo.com/x", "sports.yahoo.com", "ticket_info"),
+        ]
+        for title, url, domain, reason in cases:
+            with self.subTest(title=title):
+                self.assertEqual(non_news_reason(title, url, "Outlet", domain), reason)
+
+    def test_sport_news_and_other_live_pages_are_kept(self):
+        cases = [
+            ("Sunderland inflict fresh derby defeat on Newcastle", "https://www.bbc.com/sport/football/x", "bbc.com"),
+            ("Duckett delivers hundred down under to power England to 328", "https://www.cricinfo.com/series/x/australia-vs-england-1st-odi-123/match-report", "cricinfo.com"),
+            ("Tyson Fury dismisses Anthony Joshua threat with crushing knockout prediction", "https://www.theguardian.com/sport/x", "theguardian.com"),
+            ("Jayden Daniels: I live for 'high pressure' moments like Commanders' comeback win over Bengals", "https://www.nfl.com/news/x", "nfl.com"),
+            ("Couple breaks up on live TV as icy footage goes viral before big twist", "https://www.news.com.au/sport/sports-life/x", "news.com.au"),
+            ("Pietuszewski not in Porto's starting lineup against Sporting", "https://ua.news/en/world/x", "ua.news"),
+            ("Victorian election live: One Nation has 'no desire' for coalition with Liberals and Nationals", "https://www.abc.net.au/news/x", "abc.net.au"),
+            ("Cop31 live: crunch time as deeply divided climate talks enter final day", "https://www.theguardian.com/world/live/2026/nov/20/x", "theguardian.com"),
+            ("Israel Election 2026 Live Updates: Eisenkot, Netanyahu race to build government", "https://www.jpost.com/israel-election-2026/x", "jpost.com"),
+            ("ECRL tickets on sale from Dec 5, 30% discount for 1st month", "https://www.freemalaysiatoday.com/category/nation/x", "freemalaysiatoday.com"),
+            ("Tauranga man wins $1 million Lotto prize after spotting ticket in his car", "https://www.nzherald.co.nz/nz/x", "nzherald.co.nz"),
+            ("Ticket resale websites to face huge fines as Burnham fast-tracks touting legislation", "https://www.theguardian.com/money/x", "theguardian.com"),
+            ("Xi, Trump and Putin hold unprecedented trilateral talks", "https://www.channelnewsasia.com/east-asia/x", "channelnewsasia.com"),
+            ("Genome-wide association analysis and genomics-assisted prediction of seed productivity traits", "https://www.nature.com/x", "nature.com"),
+        ]
+        for title, url, domain in cases:
+            with self.subTest(title=title):
+                self.assertIsNone(non_news_reason(title, url, "Outlet", domain))
+
     def test_collection_filters_pages_named_after_the_outlet(self):
         homepage = payload("home", "Harbor Times", outlet="harbor-times")  # Testata "Harbor-Times".
         article = payload("article", "Harbor trial", outlet="harbor-times")
