@@ -26,6 +26,35 @@ Dal 7 dicembre (release `main-20261207-near24h`, commit `08961d9`) il collegamen
 
 La precisione per collegamento giudica ogni collegamento evento → topic del replay con il topic annotato dell'articolo di apertura degli eventi (`scripts/near_link_precision.py`). Sulla pagina Manchester United gli articoli di altre storie scendono da 9 a 4. Le varianti a 12, 48 e 72 ore sono nel registro degli esperimenti, voce del 7 dicembre.
 
+## Aggiornamento del 9 dicembre 2026: unione giornaliera degli eventi
+
+Dal 9 dicembre (release `main-20261209-daymerge2`, commit `b92a8af`, `OBS_EVENT_DAY_MERGE=0.88`) la vista giornaliera conta come una sola storia gli eventi dello stesso giorno e della stessa lingua con similarità ≥ 0,88 e almeno un termine del titolo in comune (`observatory/event_merges.py`). L'unione è solo di visualizzazione: le appartenenze articolo → evento e i topic non cambiano, quindi tutte le righe della sezione precedente restano identiche (verificato sul replay).
+
+Per misurare la vista giornaliera ogni articolo è assegnato alla coppia (giorno di pubblicazione, evento), sia nel riferimento sia nel replay: è ciò che mostra il cruscotto per un giorno. Gli eventi uniti ad un altro nei cinque giorni sono 825.
+
+| Articolo → evento, vista giornaliera | Senza unione | **Con unione a 0,88 (live)** |
+|---|---:|---:|
+| Tutti gli articoli, BCubed P / R | 83,5 / 56,6 | **78,4 / 69,4** |
+| Tutti gli articoli, pairwise P / R | 82,8 / 38,7 | **60,0 / 65,4** |
+| Gruppi annotati di almeno due, BCubed P / R | 95,9 / 56,6 | **92,5 / 69,4** |
+| Gruppi annotati di almeno due, pairwise P / R | 92,7 / 38,7 | **73,3 / 65,4** |
+| Coppie corrette / coppie previste | 2.736 / 3.303 | **4.629 / 7.710** |
+
+Il richiamo per coppie quasi raddoppia (38,7 → 65,4), ma la precisione per coppie scende molto più che sull'insieme annotato dell'8 dicembre (0,965 → 0,978 lì, 82,8 → 60,0 qui). Le due misure non sono in contraddizione: il riferimento v0364 separa eventi a grana fine (la partita e i commenti del giorno dopo, la reintegrazione di Huang e le reazioni del Congresso, il crollo della COP31 e le richieste di riforma), mentre l'insieme dell'8 dicembre annota storie. Delle 2.514 coppie sbagliate aggiunte dall'unione, 2.008 (80%) uniscono articoli che il riferimento mette nello stesso topic; contandole come corrette la precisione per coppie sarebbe 86,1%. Le restanti 506 sono soprattutto mercati: il 24 e il 25 novembre la storia Nvidia/Huang si unisce ai pezzi sui listini asiatici e sul calo dei titoli AI.
+
+Storie unite con più coppie sbagliate (campo `worst_joined_stories` del JSON):
+
+| Giorno | Storia | Articoli | Coppie sbagliate aggiunte | Di cui stesso topic |
+|---|---|---:|---:|---:|
+| 24 nov | Huang torna in Nvidia, Congresso, borse | 33 | 477 | 340 |
+| 22 nov | Liverpool 4-0 Manchester United e commenti | 45 | 437 | 437 |
+| 23 nov | Reintegrazione di Huang | 30 | 321 | 192 |
+| 25 nov | Vendite sui titoli AI, dazi | 25 | 205 | 86 |
+| 22 nov | Crollo della COP31 | 21 | 115 | 115 |
+| 22 nov | Gran Premio di Las Vegas | 18 | 83 | 83 |
+
+Lettura: 0,88 è sicura a livello di storia, non a livello di evento annotato. Il punto da controllare sono le storie di mercato, dove titoli diversi condividono parole come Nvidia, AI e stocks.
+
 ## In breve
 
 | Passaggio | Precisione BCubed | Richiamo BCubed | Precisione BCubed, solo gruppi annotati ≥ 2 | Precisione pairwise | Richiamo pairwise |
@@ -212,6 +241,8 @@ OBS_EVENT_GAP_HOURS=96 OBS_EVENT_SPAN_DAYS=14 \
   --near-threshold 0.85 --near-override 0.90 --near-gap-hours 24 \
   --output var/experiments/live-metrics-v364/scores-near0.85-gap24.json
 ```
+
+Con `--day-merge 0.88` lo script aggiunge le righe della vista giornaliera (`article_event_by_day`, `article_event_by_day_merged`) e l'elenco `day_merge.worst_joined_stories` (`scores-near0.85-gap24-daymerge0.88.json`).
 
 Senza `--near-gap-hours` lo script usa la finestra di 96 ore della regola del 6 dicembre (`scores-near0.85.json`).
 

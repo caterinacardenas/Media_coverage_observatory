@@ -22,6 +22,7 @@ from experiments.clustering.story_benchmark import TopicStream  # noqa: E402
 from experiments.clustering.story_replay import NearTopics  # noqa: E402
 from experiments.clustering.story_input import load_reference, load_stream  # noqa: E402
 from observatory.clustering import ClusteringSettings  # noqa: E402
+from observatory.event_merges import day_groups  # noqa: E402
 from observatory.models import parse_timestamp  # noqa: E402
 from observatory.story_evidence import extract_evidence  # noqa: E402
 
@@ -83,6 +84,52 @@ def topic_of_gold_events(reference, stream, rule):
     return gold, predicted
 
 
+def daily_view(ordered, vectors, predicted_event, gold_events, gold_topics, threshold):
+    """Score each day as the dashboard shows it: (day, event) before and (day, story) after the day merge."""
+    rows = defaultdict(list)
+    for article in ordered:
+        rows[article.publication_day].append((predicted_event[article.id], article.language, article.title,
+                                              article.publisher_id, vectors[article.id]))
+    story, merged_events = {}, 0
+    for day, day_rows in rows.items():
+        groups = day_groups(day_rows, threshold)
+        merged_events += len(groups)
+        story.update({(day, event): (day, groups[event][0] if event in groups else event)
+                      for event in {row[0] for row in day_rows}})
+    day_of = {article.id: article.publication_day for article in ordered}
+    gold = {a: (day_of[a], e) for a, e in gold_events.items()}
+    plain = {a: (day_of[a], predicted_event[a]) for a in gold}
+    merged = {a: story[plain[a]] for a in gold}
+    return {"article_event_by_day": both(gold, plain), "article_event_by_day_merged": both(gold, merged),
+            "day_merge": {"threshold": threshold, "events_joined_to_another": merged_events,
+                          "worst_joined_stories": worst_stories(ordered, gold, plain, merged, gold_topics)}}
+
+
+def worst_stories(ordered, gold, plain, merged, topics, limit=15):
+    """Joined stories with the most wrong pairs that the day merge added, with a few titles each."""
+    title = {article.id: article.title for article in ordered}
+    members = defaultdict(list)
+    for article, story in merged.items():
+        members[story].append(article)
+    worst = []
+    for story, articles in members.items():
+        if len({plain[a] for a in articles}) < 2:
+            continue
+        added = [(a, b) for i, a in enumerate(articles) for b in articles[i + 1:] if plain[a] != plain[b]]
+        wrong_pairs = [(a, b) for a, b in added if gold[a] != gold[b]]
+        wrong = len(wrong_pairs)
+        same_topic = sum(a in topics and b in topics and topics[a] == topics[b] for a, b in wrong_pairs)
+        gold_sizes = Counter(gold[a] for a in articles)
+        worst.append({"day": story[0], "articles": len(articles), "events": len({plain[a] for a in articles}),
+                      "added_pairs": len(added), "wrong_added_pairs": wrong, "wrong_same_gold_topic": same_topic,
+                      "gold_events": len(gold_sizes),
+                      "titles": sorted({title[a] for a in articles})[:8]})
+    worst.sort(key=lambda row: -row["wrong_added_pairs"])
+    total = sum(row["wrong_added_pairs"] for row in worst)
+    same = sum(row["wrong_same_gold_topic"] for row in worst)
+    return {"wrong_added_pairs": total, "wrong_same_gold_topic": same, "stories": worst[:limit]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, required=True)
@@ -95,6 +142,8 @@ def main():
     parser.add_argument("--near-override", type=float, default=0.90)
     parser.add_argument("--near-gap-hours", type=int,
                         help="Only link to events active in these hours (default: the event gap)")
+    parser.add_argument("--day-merge", type=float,
+                        help="Also score the daily view with same-day events joined at this similarity")
     args = parser.parse_args()
     settings = ClusteringSettings.from_env()
     paths = {k: getattr(args, k).resolve(strict=True) if getattr(args, k) else None
@@ -145,6 +194,8 @@ def main():
     scored = {article.id for article in ordered if article.scored}
     gold_events = {a: e for a, e in reference.events.items() if a in scored}
     results = {"article_event": both(gold_events, predicted_event)}
+    if args.day_merge is not None:
+        results.update(daily_view(ordered, vectors, predicted_event, gold_events, reference.topics, args.day_merge))
     for stream in streams:
         rule = stream.rules[0]
         gold, predicted = topic_of_gold_events(reference, stream, rule)
