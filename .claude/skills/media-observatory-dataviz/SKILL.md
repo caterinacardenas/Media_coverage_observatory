@@ -116,7 +116,7 @@ Ogni grafico o lista segue lo stesso ordine, per separare spiegazione e dato:
 1. **Titolo breve** (`Events · <giorno>`, `Topics over time · <periodo>`): tipo di dato e quando,
    niente frasi.
 2. **Spiegazione** (`explain` in `macros.html`): testo sullo sfondo normale della pagina, sopra
-   il grafico, sempre visibile, con l'icona "i"; una o due frasi su cosa si legge. I dettagli sul
+   il grafico, sempre visibile, senza icone decorative; una o due frasi su cosa si legge. I dettagli sul
    metodo (recall, buchi, campione) vanno nel bottoncino info, visibile al passaggio del mouse,
    al focus o al tocco. Anche stato del giorno, KPI, legenda, "View as table" e controlli delle
    liste stanno fuori dal box.
