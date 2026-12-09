@@ -20,7 +20,8 @@ MAX_COMPANIES = 30
 LIVE_RETRIES = 3
 LOG = logging.getLogger("observatory.markets")
 COMMANDS = {"markets-demo", "markets-calendar", "markets-period", "markets-review", "markets-backfill",
-            "markets-daily", "markets-analyze", "markets-report"}
+            "markets-daily", "markets-analyze", "markets-report",
+            "markets-prices"}
 
 
 def add_commands(commands):
@@ -55,6 +56,11 @@ def add_commands(commands):
     analyze = commands.add_parser("markets-analyze", help="Recompute the results from stored data, offline")
     analyze.add_argument("--companies", type=Path, required=True, help="Company list fixed in the protocol")
 
+    prices = commands.add_parser("markets-prices",
+                                 help="Only refresh prices and results dates, without news or results")
+    prices.add_argument("--companies", type=Path, required=True,
+                        help="Companies whose prices are needed, for example the sensitivity variants")
+
     report = commands.add_parser("markets-report", help="Print the official result and its declared variants, offline")
     report.add_argument("--companies", type=Path, required=True, help="Company list fixed in the protocol")
     report.add_argument("--extra-companies", type=Path,
@@ -80,6 +86,19 @@ def run(args, gnews_key):
         return 0
     if args.command in {"markets-daily", "markets-analyze"}:
         return update(store, args, gnews_key)
+    if args.command == "markets-prices":
+        from .prices import collect_earnings, collect_prices
+
+        companies = load_companies(args.companies)
+        key = twelve_data_key()
+        if not key:
+            raise ValueError("Set TWELVE_DATA_API_KEY or TWELVE_DATA_API_KEY_FILE before requesting prices")
+        output = {"prices": collect_prices(store, key, companies)}
+        agent = os.getenv("SEC_USER_AGENT", "").strip()
+        if agent:
+            output["results_dates"] = collect_earnings(store, agent, companies)
+        print(json.dumps(output))
+        return 0
     if args.command == "markets-report":
         from .report import report
 

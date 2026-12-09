@@ -255,6 +255,11 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(output["threshold_15"]["companies"], ["NKE"])
         self.assertEqual(output["threshold_25"]["companies"], ["MSFT", "NKE", "NVDA"])
         self.assertEqual(output["main"]["status"], "official")
+        # The fixture stores prices under AAA, BBB and CCC, so the renamed companies have none.
+        self.assertEqual(output["main"]["without_prices"], ["MSFT", "NKE"])
+        direct = report(store, COMPANIES, repetitions=50)
+        self.assertEqual(direct["main"]["without_prices"], [])
+        self.assertIsNone(direct["threshold_25"])
         self.assertEqual([item["id"] for item in output["main"]["hypotheses"]], ["H1", "H2", "H3", "H4"])
         self.assertIn("by_company", output["main"])
         self.assertNotIn("by_company", output["threshold_15"])

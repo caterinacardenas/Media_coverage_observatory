@@ -23,6 +23,8 @@ def summary(results, *, details=False):
         "companies": [company["ticker"] for company in results["companies"]],
         "status": results["status"], "start": results["start"], "through": results["through"],
         "days": results["days"], "windows": results["windows"], "earnings_days": results["earnings_days"],
+        # Companies without prices add news but no price moves: the variant would not be valid.
+        "without_prices": [company["ticker"] for company in results["companies"] if company["n"] == 0],
         "peaks": results["peaks"], "peaks_with_earnings": results["peaks_with_earnings"],
         "hypotheses": [{key: item[key] for key in ("id", "estimate", "interval", "p", "q", "n", "without_earnings")}
                        for item in results["hypotheses"]],
