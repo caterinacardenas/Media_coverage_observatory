@@ -4,6 +4,7 @@ import json
 from datetime import date, timedelta
 
 from .archive import get_state, has_article_images, has_group_labels
+from .event_merges import merges_ready
 from .labels import deduplicate_possessive_tags
 from .models import ROME, day_start, days_between, parse_timestamp, utc_text
 from .topic_concepts import UNRESOLVED_TOPIC_TAG
@@ -534,15 +535,23 @@ def daily_points(days, totals):
 def day_overview(connection, version, day, outlet, *, limit=None, page=1):
     """Eventi del giorno ordinati per testate distinte, a parità per articoli."""
     parameters = {"version": version, "day": day.isoformat(), "outlet": outlet}
-    source = """
-        FROM articles a JOIN memberships m ON m.article_id = a.id
+    # Con event_merges gli eventi uniti nello stesso giorno contano come una storia,
+    # sotto l'evento rappresentativo (observatory/event_merges.py).
+    merges = merges_ready(connection)
+    story = "COALESCE(em.story_id, m.event_id)" if merges else "m.event_id"
+    join_merges = """
+        LEFT JOIN event_merges em
+          ON em.version = m.version AND em.day = a.publication_day AND em.event_id = m.event_id
+    """ if merges else ""
+    source = f"""
+        FROM articles a JOIN memberships m ON m.article_id = a.id {join_merges}
         WHERE m.version = :version AND a.publication_day = :day
           AND (:outlet IS NULL OR a.publisher_id = :outlet)
     """
     statistics = connection.execute(
         f"""
         WITH per_event AS (
-            SELECT m.event_id, COUNT(DISTINCT a.publisher_id) AS outlets {source} GROUP BY m.event_id
+            SELECT {story} AS event_id, COUNT(DISTINCT a.publisher_id) AS outlets {source} GROUP BY 1
         )
         SELECT (SELECT COUNT(*) {source}) AS articles,
                (SELECT COUNT(DISTINCT a.publisher_id) {source}) AS outlets,
@@ -560,12 +569,13 @@ def day_overview(connection, version, day, outlet, *, limit=None, page=1):
     rows = connection.execute(
         f"""
         WITH per_event AS (
-            SELECT m.event_id AS id, COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets
+            SELECT {story} AS id, COUNT(*) AS articles, COUNT(DISTINCT a.publisher_id) AS outlets,
+                   COUNT(DISTINCT m.event_id) AS parts
             {source}
-            GROUP BY m.event_id ORDER BY outlets DESC, articles DESC, m.event_id
+            GROUP BY 1 ORDER BY outlets DESC, articles DESC, 1
             LIMIT :limit OFFSET :offset
         )
-        SELECT p.id, p.articles, p.outlets, {event_label} AS label, e.first_at, e.topic_id,
+        SELECT p.id, p.articles, p.outlets, p.parts, {event_label} AS label, e.first_at, e.topic_id,
                {topic_label} AS topic_label, {_topic_tags_expression(connection, "t")} AS topic_tags,
                (SELECT COUNT(*) FROM events other WHERE other.topic_id = e.topic_id) AS topic_events
         FROM per_event p JOIN events e ON e.id = p.id JOIN topics t ON t.id = e.topic_id
@@ -698,16 +708,23 @@ def topic_day_events(connection, topic_id, day, outlet):
     return [dict(row, first_day=local_day(row["first_at"])) for row in rows]
 
 
-def event_overview(connection, event):
-    parameters = {"event": event["id"]}
-    publishers = _group_publishers(connection, "e.id = :event", parameters)
+def _event_ids(event_ids):
+    """Uno o più eventi (storia con eventi uniti): clausola IN e parametri."""
+    ids = [event_ids] if isinstance(event_ids, int) else list(event_ids)
+    placeholders = ", ".join(f":event{index}" for index in range(len(ids)))
+    return placeholders, {f"event{index}": value for index, value in enumerate(ids)}
+
+
+def event_overview(connection, event, event_ids=None):
+    placeholders, parameters = _event_ids(event_ids or event["id"])
+    publishers = _group_publishers(connection, f"e.id IN ({placeholders})", parameters)
     timeline = {
         row["publication_day"]: row["articles"]
         for row in connection.execute(
-            """
+            f"""
             SELECT a.publication_day, COUNT(*) AS articles
             FROM memberships m JOIN articles a ON a.id = m.article_id
-            WHERE m.event_id = :event GROUP BY a.publication_day
+            WHERE m.event_id IN ({placeholders}) GROUP BY a.publication_day
             """,
             parameters,
         )
@@ -718,16 +735,17 @@ def event_overview(connection, event):
 def event_articles(connection, event_id, *, sort="newest", page=1, total=0):
     page_count = max(1, (total + EVENT_ARTICLES_PER_PAGE - 1) // EVENT_ARTICLES_PER_PAGE)
     page = min(page, page_count)
+    placeholders, parameters = _event_ids(event_id)
     rows = connection.execute(
         f"""
         SELECT a.title, a.url, a.published_at, p.name AS publisher
         FROM memberships m JOIN articles a ON a.id = m.article_id
         JOIN publishers p ON p.id = a.publisher_id
-        WHERE m.event_id = :event
+        WHERE m.event_id IN ({placeholders})
         ORDER BY {ARTICLE_SORTS[sort]}
         LIMIT :limit OFFSET :offset
         """,
-        {"event": event_id, "limit": EVENT_ARTICLES_PER_PAGE, "offset": (page - 1) * EVENT_ARTICLES_PER_PAGE},
+        parameters | {"limit": EVENT_ARTICLES_PER_PAGE, "offset": (page - 1) * EVENT_ARTICLES_PER_PAGE},
     ).fetchall()
     return {"articles": rows, "page": page, "page_count": page_count}
 
@@ -738,15 +756,16 @@ def event_dots(connection, event_id, publishers, *, outlets=DOT_TIMELINE_OUTLETS
     if not shown:
         return []
     placeholders = ", ".join(f":outlet{index}" for index in range(len(shown)))
+    events, event_parameters = _event_ids(event_id)
     rows = connection.execute(
         f"""
         SELECT a.title, a.url, a.published_at, p.name AS publisher
         FROM memberships m JOIN articles a ON a.id = m.article_id
         JOIN publishers p ON p.id = a.publisher_id
-        WHERE m.event_id = :event AND a.publisher_id IN ({placeholders})
+        WHERE m.event_id IN ({events}) AND a.publisher_id IN ({placeholders})
         ORDER BY a.published_at, a.id LIMIT :limit
         """,
-        {"event": event_id, "limit": DOT_TIMELINE_ARTICLES}
+        event_parameters | {"limit": DOT_TIMELINE_ARTICLES}
         | {f"outlet{index}": outlet for index, outlet in enumerate(shown)},
     ).fetchall()
     return [dict(row) for row in rows]

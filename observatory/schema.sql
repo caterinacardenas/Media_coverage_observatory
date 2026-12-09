@@ -178,6 +178,19 @@ CREATE TABLE IF NOT EXISTS story_article_anchors (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS story_anchors_by_name ON story_article_anchors(anchor, article_id);
 
+-- Unione giornaliera degli eventi per la vista del giorno (OBS_EVENT_DAY_MERGE).
+-- Solo lettura: memberships ed eventi non cambiano. Una riga per evento unito.
+CREATE TABLE IF NOT EXISTS event_merges (
+    version TEXT NOT NULL REFERENCES clustering_versions(id),
+    day TEXT NOT NULL,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    story_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    score REAL NOT NULL,
+    PRIMARY KEY (version, day, event_id)
+);
+CREATE INDEX IF NOT EXISTS event_merges_by_story ON event_merges(version, story_id);
+CREATE INDEX IF NOT EXISTS event_merges_by_event ON event_merges(version, event_id);
+
 -- Evento che il matcher avrebbe unito a soglia più larga (OBS_TOPIC_ASSIGNMENT=near).
 CREATE TABLE IF NOT EXISTS story_near_links (
     event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,

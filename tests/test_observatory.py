@@ -1042,6 +1042,54 @@ class ArchiveTests(unittest.TestCase):
             with self.subTest(path=invalid):
                 self.assertEqual(create_app(self.archive).test_client().get(invalid).status_code, 400)
 
+    def test_day_merge_counts_similar_same_day_events_together_in_the_daily_view(self):
+        # "Harbor trial" e "Harbor opening" hanno coseno 0.828: il matcher (0.835) li
+        # tiene separati, l'unione giornaliera a 0.80 li conta insieme.
+        self.stage([
+            payload("1", "Harbor trial"),
+            payload("2", "Harbor trial", outlet="two"),
+            payload("3", "Harbor opening", outlet="three"),
+            payload("4", "Research grant"),
+        ])
+        with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": "0.80"}):
+            worker = ClusterWorker(self.archive, self.settings, self.embedder)
+        worker.process()
+        with self.archive.transaction() as connection:
+            version = archive_summary(connection)["version"]
+            trial, opening = (connection.execute(
+                "SELECT id FROM events WHERE label = ?", (label,)).fetchone()[0] for label in ("Harbor trial", "Harbor opening"))
+            merges = connection.execute("SELECT day, event_id, story_id FROM event_merges").fetchall()
+            overview = day_overview(connection, version, DAY, None, limit=5)
+        self.assertEqual([tuple(row) for row in merges], [(DAY.isoformat(), opening, trial)])
+        self.assertEqual(
+            [(event["id"], event["outlets"], event["articles"], event["parts"]) for event in overview["events"]],
+            [(trial, 3, 3, 2), (overview["events"][1]["id"], 1, 1, 1)],
+        )
+        self.assertEqual(overview["stats"]["events"], 2)
+        client = create_app(self.archive).test_client()
+        story = client.get(f"/events/{trial}").get_data(as_text=True)
+        self.assertIn("Includes 1 similar event", story)
+        self.assertIn("https://three.example/3", story)
+        part = client.get(f"/events/{opening}").get_data(as_text=True)
+        self.assertIn(f"/events/{trial}", part)
+
+        # Una soglia più alta ricalcola il giorno da zero e toglie l'unione.
+        with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": "0.90"}):
+            stricter = ClusterWorker(self.archive, self.settings, self.embedder)
+        self.assertEqual(stricter.refresh_day_merges([DAY.isoformat()]), {DAY.isoformat(): 0})
+        with self.archive.transaction() as connection:
+            self.assertEqual(len(day_overview(connection, version, DAY, None)["events"]), 3)
+
+    def test_day_merge_is_off_without_the_setting(self):
+        self.stage([payload("1", "Harbor trial"), payload("3", "Harbor opening", outlet="three")])
+        with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": ""}):
+            worker = ClusterWorker(self.archive, self.settings, self.embedder)
+        worker.process()
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM event_merges").fetchone()[0], 0)
+        with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": "1.5"}), self.assertRaises(ValueError):
+            ClusterWorker(self.archive, self.settings, self.embedder)
+
     def test_daily_points_keep_gaps_empty_and_partial_days_at_zero(self):
         days = [
             {"day": "2025-11-17", "status": "covered"},

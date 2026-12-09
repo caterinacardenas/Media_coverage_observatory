@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 from dataclasses import asdict, dataclass
@@ -14,6 +15,7 @@ import numpy as np
 from .archive import Archive, get_state, label_runtime_ready, set_default, set_state
 from .models import Window, parse_timestamp, stable_json, utc_now, utc_text
 
+LOG = logging.getLogger(__name__)
 BATCH_SIZE = 64
 MAX_INCREMENTAL_ID_SPAN = 4096
 STORY_RULES = ("evidence", "anchor", "near")
@@ -381,6 +383,12 @@ class ClusterWorker:
         })
         self.configured_version = hashlib.sha256(self.parameters.encode("utf-8")).hexdigest()[:20]
         self.version = self.configured_version
+        # Unione giornaliera per la vista del giorno: fuori dalla versione, perché
+        # non tocca eventi né membership (observatory/event_merges.py).
+        from .event_merges import merge_threshold
+
+        self.day_merge_threshold = merge_threshold()
+        self.touched_days = set()
 
     def verify_active(self):
         with self.archive.transaction() as connection:
@@ -486,9 +494,28 @@ class ClusterWorker:
                     (utc_text(utc_now()),),
                 )
                 break
+        self.refresh_day_merges()
         if self.labels is not None:
             self.labels.process(self.version)
         return assigned
+
+    def refresh_day_merges(self, days=None):
+        """Ricalcola event_merges per i giorni toccati dal ciclo (o per quelli indicati)."""
+        if self.day_merge_threshold is None:
+            return {}
+        from .event_merges import refresh_day
+
+        days = sorted(self.touched_days if days is None else days)
+        counts = {}
+        for day in days:
+            try:
+                with self.archive.transaction(write=True) as connection:
+                    counts[day] = refresh_day(connection, self.version, day, self.model, self.day_merge_threshold)
+            except Exception:
+                # È solo uno strato di visualizzazione: un errore non deve fermare il ciclo.
+                LOG.exception("Day merge refresh failed for %s", day)
+        self.touched_days.difference_update(counts)
+        return counts
 
     def _pending(self, connection, limit=BATCH_SIZE):
         # Gli ID crescono anche quando arriva un articolo pubblicato in passato.
@@ -562,6 +589,7 @@ class ClusterWorker:
                 pool = Candidates(connection, self, *key)
                 previous_key = key
             event, topics = pool.assign(row, vector)
+            self.touched_days.add(row["publication_day"])
             if queue_labels:
                 connection.execute("""
                     INSERT INTO pending_event_labels VALUES (?, ?)

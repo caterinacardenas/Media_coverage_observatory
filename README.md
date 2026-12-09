@@ -171,6 +171,7 @@ Per ripetere il confronto senza creare un archivio, esegui `python -m observator
 | `OBS_EVENT_MIN_SHARED_TERMS`, `OBS_TOPIC_MIN_SHARED_TERMS` | Termini informativi del titolo richiesti sotto la soglia di override. Valori predefiniti `1` per gli eventi e `0` per i topic. |
 | `OBS_EVENT_SEMANTIC_OVERRIDE`, `OBS_TOPIC_SEMANTIC_OVERRIDE` | Similarità (`0.90`) oltre la quale sono ammesse parafrasi senza termini condivisi. |
 | `OBS_TOPIC_ASSIGNMENT` | Regola evento → topic: `legacy` (predefinita), `evidence`, `anchor` oppure `near`. Il servizio live usa `near`. |
+| `OBS_EVENT_DAY_MERGE` | Soglia dell'unione giornaliera degli eventi per la vista del giorno (`event_merges`): eventi dello stesso giorno e lingua con coseno dei centroidi del giorno ≥ soglia e almeno una parola del titolo in comune contano come una storia. Vuoto o `0` la spegne (predefinito). Il live usa `0.88`. Non cambia eventi, membership né topic e non richiede `recluster`. |
 | `OBS_EMBEDDING_REVISION` | Imposta un nuovo valore se il modello cambia mantenendo lo stesso nome. |
 | `OBS_HOST`, `OBS_PORT` | `127.0.0.1` e `8000`. |
 

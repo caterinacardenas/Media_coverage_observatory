@@ -296,6 +296,38 @@ Primo ciclo del worker dopo la ricostruzione (run 957, 18:15): 93 articoli, clus
 
 Limiti: ogni evento è deciso una volta con tutti i suoi articoli, senza ripetere le revisioni di 48 ore; i centroidi sono quelli finali. Rollback: fermare il worker, ripristinare il database dal backup e riavviarlo, entro poche ore.
 
+## 9 dicembre 2026 · Termini condivisi e unione giornaliera degli eventi
+
+Riferimento manuale: tutti i 3.593 articoli dell'8 dicembre raggruppati a mano secondo la guida di annotazione, a partire da gruppi candidati per similarità, con una seconda passata sui fatti divisi fra gruppi. 96 pagine escluse (giochi, oroscopi, offerte, pronostici, pagine vuote); restano 3.497 articoli, 351 storie con almeno due articoli, 2.310 coppie. Un solo annotatore: il richiamo può essere ottimista per le storie che i candidati non hanno avvicinato. File in `var/experiments/dec8-shared-terms/` (fuori dal repository).
+
+Replay del matcher articolo → evento sui vettori salvati del 4–8 dicembre con le impostazioni live (`0.879` / `0.95` / 1 termine / 96 h / 14 giorni). Il replay riproduce il live (richiamo a coppie 0,254 contro 0,266).
+
+| Variante del controllo dei termini | Precisione a coppie | Richiamo a coppie |
+|---|---|---|
+| Live | 0,970 | 0,266 |
+| Replay di base | 0,965 | 0,254 |
+| a: termini da titolo + descrizione | 0,966 | 0,261 |
+| b: unione dei titoli dei membri | 0,966 | 0,256 |
+| c: a + b | 0,965 | 0,261 |
+
+Solo il 34% delle coppie vere ha coseno ≥ 0,879 (52% ≥ 0,85, 80% ≥ 0,80): il controllo dei termini non è il limite principale.
+
+Unione degli eventi dello stesso giorno, a valle del replay di base: centroidi degli articoli del giorno, coseno ≥ T e almeno una parola del titolo in comune, unione a catena.
+
+| T | Precisione a coppie | Richiamo a coppie |
+|---|---|---|
+| nessuna unione | 0,965 | 0,254 |
+| 0,89 | 0,972 | 0,535 |
+| **0,88** | **0,973** | **0,585** |
+| 0,87 | 0,941 | 0,625 |
+| 0,86 | 0,875 | 0,675 |
+| 0,85 | 0,754 | 0,735 |
+| 0,82 | 0,312 | 0,891 |
+
+Termini rari, due termini o un controllo contro le catene aiutano solo sotto 0,86. A 0,88 le tre unioni fra storie diverse sono casi limite (un live blog Woolworths, una seconda analisi Micron, un articolo sui candidati 2028 unito ad AOC); a 0,87 compaiono errori veri (Trump/Iran con Trump/truppe, Megaspeed con la testimonianza Nvidia). Il telescopio Roman passa da 7 a 20 testate, Pink da due eventi di 6 a 17 articoli di 16 testate.
+
+**In produzione dal 9 dicembre** come strato di lettura: `observatory/event_merges.py`, tabella `event_merges`, `OBS_EVENT_DAY_MERGE=0.88` sul worker. A fine ciclo il worker ricalcola da zero le unioni dei giorni toccati; la classifica del giorno conta gli eventi uniti come una storia e la pagina dell'evento mostra anche gli eventi uniti. Eventi, membership, topic ed etichette non cambiano; per tornare indietro basta togliere la variabile (le righe restano ma la dashboard le usa comunque: svuotare la tabella). La funzione di produzione riproduce l'esperimento (0,973 / 0,585) in 0,25 s per giorno. Limite: tarata sul giorno completo, non ancora misurata ciclo per ciclo.
+
 ## Mappa delle cartelle del progetto
 
 Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.

@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from flask import abort, render_template, request, url_for
 
 from . import reports
+from .event_merges import merged_into as merged_into_story, story_events
 from .models import ROME, parse_timestamp, utc_now
 from .web import EARLIEST_DATE, FilterError, positive_arg, selection, url_filters
 
@@ -225,14 +226,22 @@ def register_dashboard(app, archive):
             topic_events = connection.execute(
                 "SELECT COUNT(*) FROM events WHERE topic_id = ?", (group["topic_id"],),
             ).fetchone()[0]
+            # Eventi uniti a questo nella vista del giorno: la pagina li mostra insieme,
+            # così i conteggi coincidono con la classifica del giorno.
+            merged = story_events(connection, group["version"], event_id)
+            merged_into = [dict(row) for row in merged_into_story(connection, group["version"], event_id)]
+            event_ids = [event_id, *merged]
+            info = reports.event_overview(connection, group, event_ids)
             first, last = (reports.local_day(group[key]) for key in ("first_at", "last_at"))
+            if merged and info["timeline"]:
+                first = min(first, date.fromisoformat(min(info["timeline"])))
+                last = max(last, date.fromisoformat(max(info["timeline"])))
             outlets = reports.outlet_list(connection, group["version"])
             filters = selection(summary, outlets, last)
-            info = reports.event_overview(connection, group)
             listing = reports.event_articles(
-                connection, event_id, sort=sort, page=positive_arg("article_page", 1), total=info["articles"],
+                connection, event_ids, sort=sort, page=positive_arg("article_page", 1), total=info["articles"],
             )
-            dots = reports.event_dots(connection, event_id, info["publishers"])
+            dots = reports.event_dots(connection, event_ids, info["publishers"])
             days = _days(reports.coverage_by_day(connection, first, last), filters["today"])
         params = url_filters(filters)
         # Livello: un evento. Un punto per articolo; righe = testate con più articoli.
@@ -249,6 +258,7 @@ def register_dashboard(app, archive):
             info=info, listing=listing, sort=sort, chart=chart, first=first, last=last,
             show_all_outlets=outlets_choice == "all", top_outlets=top_outlets, other_outlets=other_outlets,
             outlet_count=len(info["publishers"]), dot_outlets=reports.DOT_TIMELINE_OUTLETS,
+            merged_count=len(merged), merged_into=merged_into,
         )
 
     @app.get("/coverage")

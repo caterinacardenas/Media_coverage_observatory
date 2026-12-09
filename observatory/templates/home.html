@@ -26,7 +26,7 @@
       </nav>
     </header>
 
-    {% call explain('day-explain', more="Articles about the same story are sometimes split into separate events, so a story can appear twice and every count is a minimum. Ranking by outlets limits the weight of a single outlet that publishes many articles on one story. Days follow Rome time.") %}
+    {% call explain('day-explain', more="Articles about the same story are sometimes split into separate events. Events of the same day that are very similar and share a title word are counted together, but a story can still appear twice and every count is a minimum. Ranking by outlets limits the weight of a single outlet that publishes many articles on one story. Days follow Rome time.") %}
       <p><strong>What happened on this day, by event.</strong> Bars show how many <strong>outlets</strong> covered each event; the second number is the articles, a minimum (“at least”).</p>
     {% endcall %}
 
