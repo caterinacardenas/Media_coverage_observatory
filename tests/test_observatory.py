@@ -17,7 +17,9 @@ from observatory.archive import Archive, get_state
 from observatory.__main__ import archive_for, gnews_key, parse_args, run
 from observatory.cleanup import purge_excluded_outlets, purge_technical_articles
 from observatory.clustering import ClusterWorker, ClusteringSettings, EmbeddingError, Ollama
-from observatory.models import ROME, Article, CollectionResult, ScopeResult, Window, utc_now, utc_text
+from observatory.models import (
+    ROME, Article, CollectionResult, ScopeResult, Window, non_news_reason, utc_now, utc_text,
+)
 from observatory.reports import (
     archive_summary, chart_data, coverage_by_day, daily_points, day_overview, event_day, highest_day, outlet_list,
 )
@@ -75,6 +77,65 @@ class TestEmbedder:
         if not self.available:
             raise EmbeddingError("Unavailable in test")
         return [self.vectors[text] for text in texts]
+
+
+class NonNewsPageTests(unittest.TestCase):
+    """Le pagine scartate non entrano nell'archivio: ogni regola va provata anche sulle notizie vere."""
+
+    def test_service_pages_are_recognized(self):
+        cases = [
+            ("NYT Strands hints, answers for December 8, 2026", "https://mashable.com/x", "Mashable", "mashable.com", "puzzle_horoscope"),
+            ("Wordle Hint Today: Answer for Nov. 26, #1986", "https://www.cnet.com/x", "CNET", "cnet.com", "puzzle_horoscope"),
+            ("Quordle hints and answers for Saturday, November 28 (game #1769)", "https://techradar.com/x", "TechRadar", "techradar.com", "puzzle_horoscope"),
+            ("Garment at the heart of a 2015 viral debate Crossword Clue", "https://usatoday.com/x", "USA Today", "usatoday.com", "puzzle_horoscope"),
+            ("Horoscope Today: December 8, 2026", "https://www.vogue.in/x", "Vogue India", "vogue.in", "puzzle_horoscope"),
+            ("3 Zodiac Signs Attract Wealth & Success All Week From December 7 - 13, 2026", "https://yourtango.com/x", "YourTango", "yourtango.com", "puzzle_horoscope"),
+            ("Ne para Shots and photos", "https://www.kinoafisha.info/en/series/16179/shots/", "Kinoafisha", "kinoafisha.info", "listing_page"),
+            ("Pop, 2025 Film Posters at Kinoafisha", "https://www.kinoafisha.info/en/movies/8389361/posters/", "Kinoafisha", "kinoafisha.info", "listing_page"),
+            ("Verifying Device", "https://www.thetimes.com/x", "The Times", "thetimes.com", "access_page"),
+            ("Transparent Edge Services CAPTCHA", "https://europapress.es/x", "Europa Press", "europapress.es", "access_page"),
+            ("Eurosport is not available in your region", "https://eurosport.it/x", "Eurosport", "eurosport.it", "access_page"),
+            ("Your privacy choices", "https://uk.style.yahoo.com/x", "Yahoo", "uk.style.yahoo.com", "access_page"),
+            ("Digital Newspaper & Magazine Subscriptions", "https://pressreader.com/x", "PressReader", "pressreader.com", "generic_page"),
+            ("Physical Review Letters", "https://journals.aps.org/x", "APS Journals", "journals.aps.org", "generic_page"),
+            ("The Brussels Times", "https://www.brusselstimes.com/x", "The Brussels Times", "brusselstimes.com", "generic_page"),
+            ("The Press", "https://www.thepress.co.nz/x", "The Press", "thepress.co.nz", "generic_page"),
+            ("Racing.com", "https://www.racing.com/x", "Racing.com", "racing.com", "generic_page"),
+            ("Economic Commission for Africa", "https://uneca.org/x", "Economic Commission for Africa (ECA)", "uneca.org", "generic_page"),
+        ]
+        for title, url, publisher, domain, reason in cases:
+            with self.subTest(title=title):
+                self.assertEqual(non_news_reason(title, url, publisher, domain), reason)
+
+    def test_news_with_similar_words_is_kept(self):
+        cases = [
+            ("Security shake-up in Iran hints at consolidation of power by supreme leader", "aljazeera.com", "Al Jazeera"),
+            ("Ripple CEO Hints Crypto Recovery May Follow Anthropic's IPO", "kucoin.com", "KuCoin"),
+            ("Chess.com’s next move is a new hub for classic games, from mahjong to sudoku", "theverge.com", "The Verge"),
+            ("AWS Strands Team Open Sources Factory Agents for Autonomously Driven Engineering Work", "infoq.com", "InfoQ"),
+            ("Bay du Nord offshore oil project off N.L. clears last major regulatory hurdle", "cbc.ca", "CBC"),
+            ("Think CAPTCHA is verifying you're human? The ClickFix scam could install malware on your computer", "livemint.com", "Mint"),
+            ("Sheep Zodiac Woman to Save Jun Hyun", "chosun.com", "Chosun"),
+            ("Euronews Verify: Can the EU close Russia's sanctions loopholes?", "euronews.com", "Euronews"),
+            ("The Press gallery walks out of the briefing", "thepress.co.nz", "The Press"),
+            ("speed map ends where the East begins", "emerging-europe.com", "Emerging Europe"),
+            ("Dricus Du Plessis hints at UFC return, who could be his next opponent?", "sports.yahoo.com", "Yahoo Sports"),
+        ]
+        for title, domain, publisher in cases:
+            with self.subTest(title=title):
+                self.assertIsNone(non_news_reason(title, f"https://{domain}/news/x", publisher, domain))
+        self.assertIsNone(non_news_reason(
+            "Harbor premiere draws crowds", "https://www.kinoafisha.info/en/news/123/", "Kinoafisha", "kinoafisha.info",
+        ))
+
+    def test_collection_filters_pages_named_after_the_outlet(self):
+        homepage = payload("home", "Harbor Times", outlet="harbor-times")  # Testata "Harbor-Times".
+        article = payload("article", "Harbor trial", outlet="harbor-times")
+        source = GNews("fixture-key", Sampling(categories=("general",)))
+        with patch.object(source, "_page", return_value={"totalArticles": 2, "articles": [homepage, article]}):
+            result = source.collect(Window.for_day(DAY))
+        self.assertEqual([item.title for item in result.articles], ["Harbor trial"])
+        self.assertEqual(result.scopes[0].filtered, 1)
 
 
 class SourceTests(unittest.TestCase):
@@ -145,6 +206,16 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result.scopes[0].filtered, 2)
         self.assertEqual(result.status, "success")
         self.assertFalse(result.scopes[0].limited)
+
+    def test_korean_outlets_with_cut_titles_are_filtered(self):
+        chosun = payload("chosun", "hun Apologizes", url="https://www.chosun.com/english/kpop-culture-en/2026/12/01/X/")
+        mk = payload("mk", "Celebrity Wedding Set", url="https://www.mk.co.kr/en/entertain/12228432")
+        other = payload("other", "Seoul exports rise", url="https://notmk.co.kr/news/exports")
+        source = GNews("fixture-key", Sampling(categories=("general",)))
+        with patch.object(source, "_page", return_value={"totalArticles": 3, "articles": [chosun, mk, other]}):
+            result = source.collect(Window.for_day(DAY))
+        self.assertEqual([article.external_id for article in result.articles], ["other"])
+        self.assertEqual(result.scopes[0].filtered, 2)
 
     def test_gnews_auth_pagination_and_normalization(self):
         source = GNews("fixture-key", Sampling(categories=("general",), page_size=1, pages=2))

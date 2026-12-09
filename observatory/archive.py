@@ -94,7 +94,9 @@ class Archive:
 
     @staticmethod
     def _insert_article(connection, dataset, article, acquired_at):
-        if is_excluded_outlet(article.domain, article.url) or is_technical_article(article.title, article.url):
+        if is_excluded_outlet(article.domain, article.url) or is_technical_article(
+            article.title, article.url, article.publisher, article.domain,
+        ):
             return 0
         origin = None
         if article.external_id:

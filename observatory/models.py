@@ -14,6 +14,26 @@ DPG_PRIVACY_HOSTS = {"myprivacy.dpgmedia.be", "myprivacy.dpgmedia.nl"}
 WAIT_PAGE_TITLE = re.compile(
     r"checking your browser|challenge validation|(?:just a moment|one moment)(?:,? please)?"
 )
+# Pagine di accesso, verifica o blocco: il titolo intero coincide con la formula.
+ACCESS_PAGE_TITLE = re.compile(
+    r"captcha|bot verification|browser verification|verifying device|notice of privacy|crowdsec challenge|page expired|your privacy choices"
+    r"|transparent edge (?:services )?captcha|.+ is not available in your region"
+)
+# Titoli di pagine generiche del sito, ripetuti identici per articoli diversi.
+GENERIC_PAGE_TITLE = re.compile(
+    r"digital newspaper & magazine subscriptions|anime news, top stories & in|global fandom platform"
+    r"|techreviewafrica - news details|physical review(?: [a-z]+)?"
+)
+# Il nome del gioco da solo non basta ("DNA strands hint at…"): servono anche
+# la parola dei suggerimenti e un segno della rubrica quotidiana.
+PUZZLE_TITLE = re.compile(
+    r"(?=.*\b(?:wordle|quordle|octordle|strands|connections|hurdle|crossword|sudoku|spelling bee)\b)"
+    r"(?=.*\b(?:hints?|answers?|clues?)\b)"
+    r"(?=.*(?:\btoday|\bnyt\b|#\d+|\bgame\b|\bpuzzle\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d))"
+    r"|crossword clue$"
+)
+HOROSCOPE_TITLE = re.compile(r"\bhoroscopes?\b|\bzodiac signs?\b")
+FILM_LISTING_PATH = re.compile(r"/en/(?:movies|series)/\d+/(?:shots|posters|credits)/?")
 
 
 def utc_now() -> datetime:
@@ -88,24 +108,64 @@ def is_dpg_media_privacy_gate(title: str, url: str) -> bool:
     return host in DPG_PRIVACY_HOSTS and parsed.path.rstrip("/") == "/consent"
 
 
-def is_technical_article(title: str, url: str) -> bool:
+def _site_name(value: str) -> str:
+    """Riduce nome o dominio della testata a lettere e cifre, senza articolo iniziale."""
+    value = re.sub(r"\([^)]*\)", " ", clean_text(value).casefold())
+    value = re.sub(r"\.(?:com|net|org|info|co|news)(?:\.[a-z]{2})?$|\.[a-z]{2}$", "", value)
+    value = re.sub(r"[\W_]+", "", value)
+    return value.removeprefix("the")
+
+
+def non_news_reason(title: str, url: str, publisher: str = "", domain: str = "") -> str | None:
+    """Motivo per cui una pagina non è una notizia, oppure None.
+
+    Le regole sono strette di proposito: la pagina scartata non entra
+    nell'archivio, quindi un falso positivo è una notizia persa.
+    """
     normalized_title = clean_text(title).casefold().rstrip(" .…")
-    return WAIT_PAGE_TITLE.fullmatch(normalized_title) is not None or is_dpg_media_privacy_gate(title, url)
+    if WAIT_PAGE_TITLE.fullmatch(normalized_title) or ACCESS_PAGE_TITLE.fullmatch(normalized_title):
+        return "access_page"
+    if is_dpg_media_privacy_gate(title, url):
+        return "access_page"
+    if GENERIC_PAGE_TITLE.fullmatch(normalized_title):
+        return "generic_page"
+    site = _site_name(normalized_title)
+    if len(site) >= 4 and site in {_site_name(publisher), _site_name(domain)}:
+        return "generic_page"
+    if PUZZLE_TITLE.search(normalized_title) or HOROSCOPE_TITLE.search(normalized_title):
+        return "puzzle_horoscope"
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".").removeprefix("www.")
+    except (TypeError, ValueError):
+        return None
+    if host == "kinoafisha.info" and FILM_LISTING_PATH.fullmatch(parsed.path):
+        return "listing_page"
+    return None
+
+
+def is_technical_article(title: str, url: str, publisher: str = "", domain: str = "") -> bool:
+    return non_news_reason(title, url, publisher, domain) is not None
+
+
+# Testate escluse con i sottodomini. chosun.com e mk.co.kr: GNews taglia i titoli
+# al trattino dei nomi coreani ("Lee Byung-hun" → "hun …") in più di metà degli articoli.
+EXCLUDED_OUTLETS = ("goal.com", "chosun.com", "mk.co.kr")
 
 
 def is_excluded_outlet(domain: str, url: str) -> bool:
-    def is_goal(host: str) -> bool:
+    def is_excluded(host: str) -> bool:
         host = host.lower().rstrip(".")
-        return host == "goal.com" or host.endswith(".goal.com")
+        return any(host == outlet or host.endswith("." + outlet) for outlet in EXCLUDED_OUTLETS)
 
-    if is_goal(domain):
+    if is_excluded(domain):
         return True
     # Il dominio della testata fornito da GNews può differire dall'URL dell'articolo.
     try:
         host = urlsplit(url).hostname or ""
     except ValueError:
         return False
-    return is_goal(host)
+    return is_excluded(host)
 
 
 @dataclass(frozen=True)

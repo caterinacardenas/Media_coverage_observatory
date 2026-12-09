@@ -122,7 +122,15 @@ Il comando interroga GNews per le ultime tre ore e passa gli articoli a Ollama. 
 
 L'acquisizione esclude i titoli segnaposto come `One moment, please...`, `Just a moment…` e `Checking your browser` quando la frase costituisce l'intero titolo. Le pagine `DPG Media Privacy Gate` vengono escluse solo quando coincidono anche host e percorso del servizio di consenso. Per ripulire una tantum un archivio esistente, esegui `.venv/bin/python -m observatory --database /percorso/archivio.sqlite3 cleanup`. La pulizia rimuove quei record da articoli, embedding e appartenenze, elimina i gruppi rimasti vuoti e aggiorna quelli che contengono ancora articoli. Puoi eseguirla senza Ollama.
 
-L'acquisizione esclude anche Goal.com e i suoi sottodomini. Durante l'aggiornamento del servizio e del worker, esegui `.venv/bin/python -m observatory --database "$OBS_DB_PATH" cleanup --excluded-outlets` sull'archivio del servizio. Il comando elimina gli articoli di Goal.com già presenti e aggiorna gli eventi e i topic coinvolti.
+Con le stesse regole, l'acquisizione scarta anche le pagine che non sono notizie (`non_news_reason` in `observatory/models.py`):
+- rubriche di giochi e oroscopi ("NYT Strands hints…", "Wordle Hint Today…", "Horoscope Today: …"): il nome del gioco deve comparire insieme a suggerimenti o risposte e a un segno della rubrica quotidiana;
+- schede di film di kinoafisha.info (percorsi `shots`, `posters`, `credits`);
+- pagine di accesso o di blocco ("Verifying Device", "Captcha", "Your privacy choices", "… is not available in your region");
+- pagine generiche del sito, compresi i titoli uguali al nome della testata o al dominio ("The Brussels Times", "Digital Newspaper & Magazine Subscriptions").
+
+Le regole sono strette di proposito, perché la pagina scartata non entra nell'archivio. I titoli tagliati, per esempio quelli che cominciano in minuscolo, restano: sono quasi sempre notizie vere. Il comando `cleanup` applica le stesse regole agli articoli già archiviati.
+
+L'acquisizione esclude anche Goal.com, chosun.com e mk.co.kr con i loro sottodomini. Le due testate coreane sono escluse perché GNews taglia i loro titoli al trattino dei nomi ("Lee Byung-hun Apologizes" diventa "hun Apologizes") in più di metà degli articoli. Durante l'aggiornamento del servizio e del worker, esegui `.venv/bin/python -m observatory --database "$OBS_DB_PATH" cleanup --excluded-outlets` sull'archivio del servizio. Il comando elimina gli articoli di Goal.com già presenti e aggiorna gli eventi e i topic coinvolti.
 
 Per verificare lo storico, sostituisci le date con un giorno già concluso. Gli estremi sono inclusi e ogni giorno viene richiesto separatamente.
 

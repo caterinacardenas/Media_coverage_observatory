@@ -177,7 +177,9 @@ class GNews:
                     article = Article.normalize(item, selection.language)
                     if not window.start <= article.published_at < window.end:
                         raise ValueError("Article outside requested window")
-                    if is_excluded_outlet(article.domain, article.url) or is_technical_article(article.title, article.url):
+                    if is_excluded_outlet(article.domain, article.url) or is_technical_article(
+                        article.title, article.url, article.publisher, article.domain,
+                    ):
                         stats.filtered += 1
                         continue
                 except (KeyError, TypeError, ValueError):

@@ -12,7 +12,7 @@ from .topic_concepts import UNRESOLVED_TOPIC_TAG
 
 def purge_technical_articles(archive) -> int:
     """Elimina le pagine tecniche già archiviate e riallinea i cluster coinvolti."""
-    return _purge_articles(archive, is_technical_article, "a.title, a.url")
+    return _purge_articles(archive, is_technical_article, "a.title, a.url, p.name, p.domain")
 
 
 def purge_excluded_outlets(archive) -> int:
@@ -22,7 +22,7 @@ def purge_excluded_outlets(archive) -> int:
 
 def _purge_articles(archive, should_discard, fields) -> int:
     with archive.transaction(write=True) as connection:
-        connection.create_function("should_discard", 2, should_discard)
+        connection.create_function("should_discard", fields.count(",") + 1, should_discard)
         connection.execute(
             f"""
             CREATE TEMP TABLE discarded_articles AS
