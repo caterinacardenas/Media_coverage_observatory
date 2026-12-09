@@ -1080,6 +1080,26 @@ class ArchiveTests(unittest.TestCase):
         with self.archive.transaction() as connection:
             self.assertEqual(len(day_overview(connection, version, DAY, None)["events"]), 3)
 
+    def test_day_merge_does_not_chain_through_live_blogs_or_partial_similarity(self):
+        from observatory.event_merges import day_groups
+
+        match, other = [1.0, 0.0, 0.0], [0.6, 0.8, 0.0]
+        blog = [0.89, 0.46, 0.0]
+        rows = [
+            (1, "en", "Barcelona beat City in Champions League", 1, match),
+            (2, "en", "City v Barcelona, Leipzig v United and more: Champions League live", 2, blog),
+            (3, "en", "Leipzig beat United in Champions League", 3, other),
+        ]
+        self.assertEqual(day_groups(rows, 0.88), {})
+        # Senza il live blog, due eventi vicini si uniscono sotto quello con più testate.
+        rows = [
+            (1, "en", "Barcelona beat City in Champions League", 1, match),
+            (1, "en", "Barcelona beat City in Champions League", 4, match),
+            (2, "en", "City lose to Barcelona", 2, [0.95, 0.31, 0.0]),
+        ]
+        self.assertEqual(set(day_groups(rows, 0.88)), {2})
+        self.assertEqual(day_groups(rows, 0.88)[2][0], 1)
+
     def test_day_merge_is_off_without_the_setting(self):
         self.stage([payload("1", "Harbor trial"), payload("3", "Harbor opening", outlet="three")])
         with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": ""}):

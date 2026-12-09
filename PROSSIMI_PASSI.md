@@ -72,10 +72,11 @@ Nota di ripresa scritta il 6 dicembre 2026 e aggiornata il 7 dicembre, per conti
    - Misure: richiamo e precisione BCubed articolo → evento con `scripts/live_metrics.py` (impostazioni live), più le dieci pagine principali. Accettabile solo se la precisione articolo → evento resta invariata.
    - Rischio: le descrizioni contengono parole generiche e formule ripetute dalle testate ("read more", nomi di sezioni, date), che possono far passare il controllo a coppie sbagliate. Se succede, contare solo i termini rari nel giorno o i nomi propri.
 
-12. **Unione giornaliera degli eventi (`OBS_EVENT_DAY_MERGE=0.88`), in produzione dal 9 dicembre.** Esito del punto 11 e dell'unione per giorno nella voce del 9 dicembre del registro. Le varianti dei termini (a, b, c) aggiungono al massimo 0,7 punti di richiamo a coppie: solo il 34% delle coppie vere raggiunge la soglia 0,879, quindi il controllo dei termini non è il collo di bottiglia. L'unione degli eventi dello stesso giorno a 0,88 porta il richiamo a coppie da 0,25 a 0,59 con precisione 0,97; a 0,85 la precisione scende a 0,75. Da fare:
+12. **Unione giornaliera degli eventi (`OBS_EVENT_DAY_MERGE=0.88`), in produzione dal 9 dicembre.** Esito del punto 11 e dell'unione per giorno nella voce del 9 dicembre del registro. Le varianti dei termini (a, b, c) aggiungono al massimo 0,7 punti di richiamo a coppie: solo il 34% delle coppie vere raggiunge la soglia 0,879, quindi il controllo dei termini non è il collo di bottiglia. L'unione degli eventi dello stesso giorno a 0,88, con le regole contro le catene e senza live blog come ponte, porta il richiamo a coppie da 0,25 a 0,55 con precisione 0,98; a 0,85 a catena la precisione scende a 0,75. Da fare:
    - misurare la qualità durante il giorno (replay ciclo per ciclo): la taratura è sul giorno completo;
    - confermare la soglia su un secondo giorno annotato;
-   - decidere se la dashboard live passa alla release attuale (il nuovo design) per mostrare l'unione.
+   - decidere se la dashboard live passa alla release attuale (il nuovo design) per mostrare l'unione: oggi la vede solo la dashboard di sviluppo (8443);
+   - controllare a campione le unioni live dei prossimi giorni, soprattutto sport e mercati.
 
 ## File in sospeso
 
