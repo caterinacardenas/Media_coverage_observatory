@@ -4,11 +4,10 @@
 {% block main %}
   <form class="filters" method="get" action="{{ url_for('home') }}" aria-label="Choose day, period and outlet">
     {{ date_input('day', 'Day', filters.day, filters.today) }}
-    <fieldset>
-      <legend>Period for topics</legend>
-      {{ date_input('start', 'From', filters.start, filters.today) }}
-      {{ date_input('end', 'To', filters.end, filters.today) }}
-    </fieldset>
+    <label class="field">
+      <span>Topic period, days up to this day</span>
+      <input required type="number" name="days" value="{{ period_length }}" min="1" step="1" inputmode="numeric">
+    </label>
     {{ outlet_picker(outlets, filters.outlet) }}
     <button class="button" type="submit">Apply</button>
   </form>
@@ -18,9 +17,9 @@
     <header class="block-head">
       <h1 id="day-heading">Events <span class="sep" aria-hidden="true">·</span> <span class="when">{{ filters.day|day_label('full') }}</span></h1>
       <nav class="day-nav" aria-label="Change day">
-        <a href="{{ url_for('home', **dict(params, day=previous_day.isoformat(), _anchor='day')) }}" aria-label="Previous day, {{ previous_day|day_label }}"><span aria-hidden="true">←</span> {{ previous_day|day_label }}</a>
+        <a href="{{ url_for('home', **dict(home_params, day=previous_day.isoformat(), _anchor='day')) }}" aria-label="Previous day, {{ previous_day|day_label }}"><span aria-hidden="true">←</span> {{ previous_day|day_label }}</a>
         {% if next_day %}
-          <a href="{{ url_for('home', **dict(params, day=next_day.isoformat(), _anchor='day')) }}" aria-label="Next day, {{ next_day|day_label }}">{{ next_day|day_label }} <span aria-hidden="true">→</span></a>
+          <a href="{{ url_for('home', **dict(home_params, day=next_day.isoformat(), _anchor='day')) }}" aria-label="Next day, {{ next_day|day_label }}">{{ next_day|day_label }} <span aria-hidden="true">→</span></a>
         {% else %}
           <span aria-disabled="true">Next <span aria-hidden="true">→</span></span>
         {% endif %}
@@ -84,14 +83,14 @@
           {% endif %}
         </span>
         <nav class="chips" aria-label="How many events to show">
-          {% if not events_choice %}<span class="current">Top 5</span>{% else %}<a href="{{ url_for('home', **dict(params, _anchor='day')) }}">Top 5</a>{% endif %}
-          {% if events_choice == '10' %}<span class="current">Top 10</span>{% else %}<a href="{{ url_for('home', **dict(params, events='10', _anchor='day')) }}">Top 10</a>{% endif %}
-          {% if events_choice == 'all' %}<span class="current">All</span>{% else %}<a href="{{ url_for('home', **dict(params, events='all', _anchor='day')) }}">All</a>{% endif %}
+          {% if not events_choice %}<span class="current">Top 5</span>{% else %}<a href="{{ url_for('home', **dict(home_params, _anchor='day')) }}">Top 5</a>{% endif %}
+          {% if events_choice == '10' %}<span class="current">Top 10</span>{% else %}<a href="{{ url_for('home', **dict(home_params, events='10', _anchor='day')) }}">Top 10</a>{% endif %}
+          {% if events_choice == 'all' %}<span class="current">All</span>{% else %}<a href="{{ url_for('home', **dict(home_params, events='all', _anchor='day')) }}">All</a>{% endif %}
         </nav>
         {% if events_choice == 'all' %}
           {{ pager(overview.page, overview.page_count,
-                   url_for('home', **dict(params, events='all', event_page=overview.page - 1, _anchor='day')),
-                   url_for('home', **dict(params, events='all', event_page=overview.page + 1, _anchor='day')),
+                   url_for('home', **dict(home_params, events='all', event_page=overview.page - 1, _anchor='day')),
+                   url_for('home', **dict(home_params, events='all', event_page=overview.page + 1, _anchor='day')),
                    'Event pages') }}
         {% endif %}
       </div>
@@ -109,7 +108,7 @@
       </nav>
     </header>
 
-    {% call explain('period-explain', more="Topics are chosen by the number of outlets that covered them in the period. Counts are minimums, because articles about one story are sometimes split into separate groups. Dashed segments and hollow markers are partial days; the line breaks on days without data (hatched): they are gaps, not days without coverage.") %}
+    {% call explain('period-explain', more="The period ends on the day chosen above and moves with it. Topics are chosen again for each period by the number of outlets that covered them in it. Counts are minimums, because articles about one story are sometimes split into separate groups. Dashed segments and hollow markers are partial days; the line breaks on days without data (hatched): they are gaps, not days without coverage.") %}
       <p><strong>Articles per day for the {{ chart.series|length }} topics covered by the most outlets</strong>, one line each, on the same scale. The grey strip below shows <strong>all articles collected</strong>: when it dips (for example at weekends), every topic dips with it.</p>
     {% endcall %}
 
@@ -160,8 +159,8 @@
     <header class="block-head">
       <h2 id="topics-heading">Topics <span class="sep" aria-hidden="true">·</span> <span class="when">{{ period_label(filters.start, filters.end) }}</span></h2>
       <nav class="chips" aria-label="How many topics to show">
-        {% if not all_topics %}<span class="current">Top 10</span>{% else %}<a href="{{ url_for('home', **dict(params, _anchor='topics')) }}">Top 10</a>{% endif %}
-        {% if all_topics %}<span class="current">All {{ topic_total|count }}</span>{% else %}<a href="{{ url_for('home', **dict(params, topics='all', _anchor='topics')) }}">All {{ topic_total|count }}</a>{% endif %}
+        {% if not all_topics %}<span class="current">Top 10</span>{% else %}<a href="{{ url_for('home', **dict(home_params, _anchor='topics')) }}">Top 10</a>{% endif %}
+        {% if all_topics %}<span class="current">All {{ topic_total|count }}</span>{% else %}<a href="{{ url_for('home', **dict(home_params, topics='all', _anchor='topics')) }}">All {{ topic_total|count }}</a>{% endif %}
       </nav>
     </header>
 
@@ -192,8 +191,8 @@
         <div class="list-controls">
           <span>{{ (topic_offset + 1)|count }}–{{ (topic_offset + topics|length)|count }} of {{ topic_total|count }} topics</span>
           {{ pager(topic_page, topic_page_count,
-                   url_for('home', **dict(params, topics='all', topic_page=topic_page - 1, _anchor='topics')),
-                   url_for('home', **dict(params, topics='all', topic_page=topic_page + 1, _anchor='topics')),
+                   url_for('home', **dict(home_params, topics='all', topic_page=topic_page - 1, _anchor='topics')),
+                   url_for('home', **dict(home_params, topics='all', topic_page=topic_page + 1, _anchor='topics')),
                    'Topic pages') }}
         </div>
       {% endif %}

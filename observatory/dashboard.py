@@ -12,7 +12,7 @@ from flask import abort, render_template, request, url_for
 
 from . import reports
 from .models import ROME, parse_timestamp, utc_now
-from .web import FilterError, positive_arg, selection, url_filters
+from .web import EARLIEST_DATE, FilterError, positive_arg, selection, url_filters
 
 # Il worker tenta un'acquisizione ogni ora: oltre tre ore senza aggiornamenti riusciti
 # la pagina avvisa che i dati potrebbero non essere aggiornati.
@@ -36,6 +36,33 @@ def _day_arg(name, start, end):
     except ValueError:
         raise FilterError("Use valid dates in YYYY-MM-DD format.") from None
     return chosen if start <= chosen <= end else None
+
+
+def _home_period(filters):
+    """Il periodo dei topic finisce sempre sul giorno scelto e si sposta con lui.
+
+    La lunghezza arriva da `days`; i link delle altre pagine portano ancora start/end,
+    e allora se ne conserva solo la lunghezza.
+    """
+    if request.args.get("days"):
+        length = positive_arg("days")
+    elif "start" in request.args or "end" in request.args:
+        length = (filters["end"] - filters["start"]).days + 1
+    else:
+        length = reports.PRIMARY_TOPIC_WINDOW_DAYS
+    day = filters["day"]
+    start = day - timedelta(days=length - 1) if length <= (day - EARLIEST_DATE).days + 1 else None
+    if start is None:
+        raise FilterError("Choose a shorter topic period.")
+    return dict(filters, start=start, end=day), length
+
+
+def _home_params(filters, length, **changes):
+    """Parametri dei link che restano sulla panoramica: giorno, lunghezza del periodo, testata."""
+    result = {"day": filters["day"].isoformat(), "days": length}
+    if filters["outlet"] is not None:
+        result["outlet"] = filters["outlet"]
+    return result | changes
 
 
 def _days(days, today):
@@ -83,7 +110,7 @@ def register_dashboard(app, archive):
             summary = reports.archive_summary(connection)
             version = summary["version"]
             outlets = reports.outlet_list(connection, version)
-            filters = selection(summary, outlets)
+            filters, period_length = _home_period(selection(summary, outlets))
             day, start, end, outlet, today = (filters[key] for key in ("day", "start", "end", "outlet", "today"))
             day_status = _days(reports.coverage_by_day(connection, day, day), today)[0]
             overview = reports.day_overview(connection, version, day, outlet, limit=limit, page=event_page)
@@ -115,19 +142,18 @@ def register_dashboard(app, archive):
             "collected": reports.daily_points(days, collected),
             "updated": _clock(summary["last_success"]),
         }
-        period_length = (end - start).days + 1
+        home_params = _home_params(filters, period_length)
         presets = [
             {
                 "days": length,
                 "current": length == period_length,
-                "url": url_for("home", **dict(params, start=(end - timedelta(days=length - 1)).isoformat()),
-                               _anchor="period"),
+                "url": url_for("home", **dict(home_params, days=length), _anchor="period"),
             }
             for length in PERIOD_PRESETS
         ]
         topic_page_count = max(1, (topic_total + per_page - 1) // per_page)
         return render_template(
-            "home.html", summary=summary, outlets=outlets, filters=filters, params=params,
+            "home.html", summary=summary, outlets=outlets, filters=filters, params=params, home_params=home_params,
             status=data_status(summary, days, start, end), day_status=day_status, overview=overview,
             events_choice=events_choice, limit=limit, chart=chart, topics=topics, topic_total=topic_total,
             all_topics=all_topics, topic_page=min(topic_page, topic_page_count), topic_page_count=topic_page_count,

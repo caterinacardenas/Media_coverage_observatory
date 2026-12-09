@@ -1109,6 +1109,27 @@ class ArchiveTests(unittest.TestCase):
         # Le immagini delle testate non vengono caricate dalla dashboard principale.
         self.assertNotIn("https://photos.example/", home)
 
+    def test_dashboard_topic_period_ends_on_the_chosen_day(self):
+        self.stage([payload("1", "Harbor trial")])
+        self.worker.process()
+        client = create_app(self.archive).test_client()
+        previous = DAY - timedelta(days=1)
+
+        def period(html):
+            return re.search(r'id="period-heading">.*?<span class="when">(.*?)</span>', html, re.S).group(1)
+
+        home = client.get(f"/?day={DAY}&days=5").get_data(as_text=True)
+        self.assertEqual(period(home), "Nov 14 – Nov 18, 2025")
+        # La freccia del giorno precedente sposta tutto il periodo, con la stessa lunghezza.
+        self.assertIn(f'href="/?day={previous}&amp;days=5#day"', home)
+        self.assertIn('href="/?day=2025-11-18&amp;days=14#period"', home)
+        moved = client.get(f"/?day={previous}&days=5").get_data(as_text=True)
+        self.assertEqual(period(moved), "Nov 13 – Nov 17, 2025")
+        # I link delle altre pagine portano start/end: se ne tiene solo la lunghezza.
+        linked = client.get(f"/?day={previous}&start={DAY - timedelta(days=2)}&end={DAY}").get_data(as_text=True)
+        self.assertEqual(period(linked), "Nov 15 – Nov 17, 2025")
+        self.assertEqual(client.get(f"/?day={DAY}&days=0").status_code, 400)
+
     def test_dashboard_filters_possessive_duplicates_from_stored_tags(self):
         self.stage([payload("1", "Harbor trial")])
         self.worker.process()

@@ -53,8 +53,9 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
   - Passando su un punto o su un nome della legenda il topic resta pieno e gli altri sbiadiscono;
     il tooltip elenca i valori di tutti e cinque i topic in quel giorno.
   - Sotto, la striscia "All articles collected" con stessa x e scala propria (mai secondo asse).
-- **Elementi iniziali**: 5 topic (i primi per Outlets nel periodo); periodo predefinito:
-  ultimi 30 giorni.
+- **Elementi iniziali**: 5 topic (i primi per Outlets nel periodo), ricalcolati per ogni
+  periodo. Nella panoramica il periodo **finisce sul giorno scelto** e si sposta con le frecce
+  del giorno (parametro `days`, predefinito 7; preset 7 / 14 / 30).
 - **Interazioni**: selettore periodo (7 / 30 / 90 giorni / custom), aggiungi/rimuovi topic,
   crosshair con tooltip per giorno, click su un giorno → Peak & cause di quel topic.
 - **Evita**: streamgraph e stacked area (implicano un totale che non esiste, i topic non
