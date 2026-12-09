@@ -20,7 +20,7 @@ MAX_COMPANIES = 30
 LIVE_RETRIES = 3
 LOG = logging.getLogger("observatory.markets")
 COMMANDS = {"markets-demo", "markets-calendar", "markets-period", "markets-review", "markets-backfill",
-            "markets-daily", "markets-analyze"}
+            "markets-daily", "markets-analyze", "markets-report"}
 
 
 def add_commands(commands):
@@ -55,6 +55,12 @@ def add_commands(commands):
     analyze = commands.add_parser("markets-analyze", help="Recompute the results from stored data, offline")
     analyze.add_argument("--companies", type=Path, required=True, help="Company list fixed in the protocol")
 
+    report = commands.add_parser("markets-report", help="Print the official result and its declared variants, offline")
+    report.add_argument("--companies", type=Path, required=True, help="Company list fixed in the protocol")
+    report.add_argument("--extra-companies", type=Path,
+                        help="Second-round candidates, for the variant that also includes NVDA and WMT")
+    report.add_argument("--output", type=Path, help="Write the JSON here instead of printing it")
+
 
 def run(args, gnews_key):
     if args.command == "markets-demo":
@@ -74,6 +80,17 @@ def run(args, gnews_key):
         return 0
     if args.command in {"markets-daily", "markets-analyze"}:
         return update(store, args, gnews_key)
+    if args.command == "markets-report":
+        from .report import report
+
+        extra = load_companies(args.extra_companies) if args.extra_companies else None
+        text = json.dumps(report(store, load_companies(args.companies), extra=extra, cutoff=official_date()), indent=1)
+        if args.output:
+            args.output.write_text(text + "\n", encoding="utf-8")
+            print(f"Report data: {args.output}")
+        else:
+            print(text)
+        return 0
     if args.command == "markets-calendar":
         key = twelve_data_key()
         if not key and store.period() is None:

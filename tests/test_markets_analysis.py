@@ -17,6 +17,7 @@ from observatory.archive import Archive
 from observatory.markets import stats
 from observatory.markets.analysis import abnormal, analyze, publish
 from observatory.markets.calendar import NYSE_CLOSED_2026, news_window
+from observatory.markets.report import report
 from observatory.markets.prices import collect_earnings, collect_prices, parse_earnings, session_day
 from observatory.markets.store import MarketsStore
 from observatory.models import days_between, stable_json, utc_text
@@ -235,6 +236,29 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(company.status_code, 200)
         for text in (b"Alpha Corp", b"Wider market (SPY)", b"Missing", b"Quarterly results"):
             self.assertIn(text, company.data)
+
+
+class ReportTests(unittest.TestCase):
+    def test_variants_are_read_only(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "markets.sqlite3"
+        store = build_store(path)
+        companies = {"MSFT": COMPANIES["AAA"], "NKE": COMPANIES["BBB"], "NVDA": COMPANIES["CCC"]}
+        before = path.read_bytes()
+        output = report(store, {key: companies[key] for key in ("MSFT", "NKE")},
+                        extra={"NVDA": companies["NVDA"]}, cutoff=SESSIONS[-1], repetitions=50)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse(path.with_suffix(".official.json").exists())
+        self.assertEqual(output["main"]["companies"], ["MSFT", "NKE"])
+        self.assertEqual(output["without_msft"]["companies"], ["NKE"])
+        self.assertEqual(output["threshold_15"]["companies"], ["NKE"])
+        self.assertEqual(output["threshold_25"]["companies"], ["MSFT", "NKE", "NVDA"])
+        self.assertEqual(output["main"]["status"], "official")
+        self.assertEqual([item["id"] for item in output["main"]["hypotheses"]], ["H1", "H2", "H3", "H4"])
+        self.assertIn("by_company", output["main"])
+        self.assertNotIn("by_company", output["threshold_15"])
+        json.dumps(output, allow_nan=False)
 
 
 class ReviewRoundTests(unittest.TestCase):

@@ -143,6 +143,22 @@ Note:
 
 Restano **8 aziende**: AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE. Con 8 aziende e 31 sedute l'analisi complessiva ha circa 250 osservazioni per ritardo. I risultati per singola azienda restano illustrativi.
 
+### Risultato ufficiale (9 dicembre 2026)
+
+Data di riferimento: 8 dicembre 2026 (`OBS_MARKETS_OFFICIAL_DATE`). Il primo calcolo del 9 dicembre mancava di 10 finestre: il 21 ottobre per tutte le aziende e il 22 ottobre per MSFT e NKE. La raccolta storica procede dalla seduta più recente e il suo tetto di 682 richieste contava anche i tentativi ripetuti, quindi si è fermata prima delle sedute più vecchie. Le finestre sono state raccolte e il risultato ufficiale ricalcolato lo stesso giorno, prima di leggerlo. Il primo calcolo è conservato a parte. È una correzione di dati mancanti, non di metodo.
+
+Il risultato ufficiale copre 34 sedute (21 ottobre – 8 dicembre) e 272 finestre su 272.
+
+### Analisi di sensibilità
+
+Il report affianca al risultato principale tre varianti, calcolate da `markets-report`:
+
+- **senza Microsoft**, perché la sua inclusione dipende dalla decisione 6;
+- **soglia al 15%**: AAPL, BA, DIS, MCD, NKE;
+- **soglia al 25%**: le 8 aziende più NVDA e WMT. Per queste due mancano le notizie dopo il 3 dicembre, perché la raccolta giornaliera usa solo le 8 aziende.
+
+**Perché.** La soglia del 20% è una regola pratica fissata prima di vedere i dati, non un valore derivato. Diverse aziende sono vicine al confine. Se le varianti danno lo stesso quadro, la conclusione non dipende dalla soglia. Se no, il report lo dice.
+
 ## Contenuto della pagina
 
 È descritto nel README e nei template `observatory/templates/markets*.html`.
