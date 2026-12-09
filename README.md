@@ -61,7 +61,7 @@ Fasi sul server, nell'ordine:
 
 ### Aggiornamento giornaliero sul server
 
-È una proposta: le unità le installa e le attiva l'operatore. Il timer parte dal lunedì al venerdì alle 23:15 ora italiana, dopo la chiusura definitiva di Wall Street. Con `Persistent=true` recupera il giro saltato se il server era spento. Prima completa lo storico, se manca ancora qualcosa, poi aggiorna l'ultima seduta. Ricalcola anche le sedute saltate. Con la configurazione completa il consumo è di circa 22 richieste GNews e 23 chiamate Twelve Data al giorno. Le chiavi arrivano come credenziali di systemd, senza essere scritte nelle unità.
+È una proposta: le unità le installa e le attiva l'operatore. Il timer parte dal lunedì al venerdì alle 23:15 ora italiana, dopo la chiusura definitiva di Wall Street. Con `Persistent=true` recupera il giro saltato se il server era spento. Aggiorna l'ultima seduta e recupera quelle saltate. Lo storico è già completo, quindi il timer non lo raccoglie. Con 8 aziende il consumo è di circa 8 richieste GNews e 9 chiamate Twelve Data al giorno. Le chiavi arrivano come credenziali di systemd, senza essere scritte nelle unità.
 
 `~/.config/systemd/user/observatory-markets.service`
 
@@ -76,7 +76,6 @@ EnvironmentFile=%h/.config/media-coverage-observatory/markets.env
 LoadCredential=gnews:%h/.config/media-coverage-observatory/gnews.key
 LoadCredential=twelve-data:%h/.config/media-coverage-observatory/twelve-data.key
 Environment=GNEWS_API_KEY_FILE=%d/gnews TWELVE_DATA_API_KEY_FILE=%d/twelve-data
-ExecStart=-/home/nicola-rota/projects/Media_coverage_observatory/.venv/bin/python -m observatory markets-backfill --companies observatory/markets/companies.json --latest-sessions 31 --max-requests 682
 ExecStart=/home/nicola-rota/projects/Media_coverage_observatory/.venv/bin/python -m observatory markets-daily --companies observatory/markets/companies.json
 ```
 
@@ -94,7 +93,7 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-`markets.env` contiene `OBS_MARKETS_DB_PATH`, `SEC_USER_AGENT` e, dopo la data di riferimento, `OBS_MARKETS_OFFICIAL_DATE`. Attivazione: `systemctl --user daemon-reload && systemctl --user enable --now observatory-markets.timer`. Per far comparire la pagina nel sito, il servizio web deve avere `OBS_MARKETS_DB_PATH` nel suo ambiente e va riavviato.
+`markets.env` contiene `OBS_MARKETS_DB_PATH`, `SEC_USER_AGENT` e `OBS_MARKETS_OFFICIAL_DATE=2026-12-08`. I nomi dei file delle chiavi sono esempi: vanno usati quelli presenti sul server. Attivazione: `systemctl --user daemon-reload && systemctl --user enable --now observatory-markets.timer`. Per far comparire la pagina nel sito, il servizio web deve avere `OBS_MARKETS_DB_PATH` nel suo ambiente e va riavviato.
 
 L'analisi scrive `<db>.results.json`, letto dalla pagina, e aggiorna la tabella di visualizzazione con le chiusure ribasate a 100. Definizioni: copertura `C = log(1 + totalArticles)`; copertura anomala rispetto ai 20 giorni di borsa precedenti; `AR` = rendimento logaritmico dell'azienda meno quello di SPY; giorni di trimestrale = giorno del comunicato e seduta successiva. Ipotesi:
 
