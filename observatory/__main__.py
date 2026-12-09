@@ -33,6 +33,10 @@ def parse_args():
     cleanup = commands.add_parser("cleanup", help="Remove known consent and wait pages from the archive")
     cleanup.add_argument("--excluded-outlets", action="store_true", help="Remove articles from excluded outlets (Goal.com)")
     commands.add_parser("migrate-labels", help="Apply the label migrations to an explicitly selected archive")
+    fuse = commands.add_parser("fuse-days", help="Fuse the events joined by the day merge on the given days")
+    fuse.add_argument("--from", dest="fuse_from", type=date.fromisoformat, required=True, help="First local day")
+    fuse.add_argument("--to", dest="fuse_to", type=date.fromisoformat, required=True, help="Last local day (inclusive)")
+    fuse.add_argument("--dry-run", action="store_true", help="Report what would change and roll every day back")
 
     ingest = commands.add_parser("ingest", help="Run a single update or a historical import")
     ingest.add_argument("--start", type=date.fromisoformat, help="First local day of historical import")
@@ -183,6 +187,32 @@ def probe(args):
     return int(all(sample["status"] == "failed" for sample in samples))
 
 
+def fuse_days(archive, args):
+    """Fusione esplicita di giorni chiusi: per i giorni passati o una prova su una copia."""
+    from .event_fusion import fuse_day, fusion_delay, last_closed_day
+
+    if args.fuse_to < args.fuse_from:
+        raise ValueError("--to must not be earlier than --from")
+    if args.fuse_to > last_closed_day(utc_now(), fusion_delay()):
+        raise ValueError("Fuse only closed days: --to is still open")
+    worker = cluster_worker(archive)
+    if worker.day_merge_threshold is None:
+        raise ValueError("Set OBS_EVENT_DAY_MERGE to the day merge threshold used in production")
+    worker.verify_active()
+    totals = {"groups": 0, "events_absorbed": 0, "articles_moved": 0, "topics_changed": 0, "topics_removed": 0}
+    for day in days_between(args.fuse_from, args.fuse_to):
+        with archive.transaction(write=True) as connection:
+            # Lo stato del worker non cambia: i giorni da OBS_EVENT_DAY_FUSION_FROM in
+            # poi restano suoi, e rifondere un giorno già fuso non cambia nulla.
+            stats = fuse_day(connection, worker.version, day.isoformat(), worker.model, worker.day_merge_threshold,
+                             dry_run=args.dry_run)
+        for key in totals:
+            totals[key] += stats[key]
+        print(json.dumps(stats), flush=True)
+    print(json.dumps({"dry_run": args.dry_run, **totals}), flush=True)
+    return 0
+
+
 def run(args):
     if args.command in markets_cli.COMMANDS:
         return markets_cli.run(args, gnews_key)
@@ -231,6 +261,9 @@ def run(args):
         else:
             LOG.info("Removed %d technical page records", purge_technical_articles(archive))
         return 0
+
+    if args.command == "fuse-days":
+        return fuse_days(archive, args)
 
     if args.command in {"cluster", "recluster"}:
         elapsed_from = time.monotonic()

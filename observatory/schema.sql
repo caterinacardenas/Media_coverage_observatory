@@ -191,6 +191,29 @@ CREATE TABLE IF NOT EXISTS event_merges (
 CREATE INDEX IF NOT EXISTS event_merges_by_story ON event_merges(version, story_id);
 CREATE INDEX IF NOT EXISTS event_merges_by_event ON event_merges(version, event_id);
 
+-- Fusione a giorno chiuso degli eventi uniti (OBS_EVENT_DAY_FUSION_FROM, observatory/event_fusion.py).
+-- Una riga per evento assorbito, che non esiste più: nessuna chiave esterna sugli eventi.
+-- Conserva articoli spostati, topic di prima e ancora per controllo e ripristino.
+CREATE TABLE IF NOT EXISTS event_fusions (
+    id INTEGER PRIMARY KEY,
+    version TEXT NOT NULL REFERENCES clustering_versions(id),
+    day TEXT NOT NULL,
+    event_id INTEGER NOT NULL,
+    story_id INTEGER NOT NULL,
+    score REAL NOT NULL,
+    topic_id INTEGER NOT NULL,
+    story_topic_id INTEGER NOT NULL,
+    label TEXT NOT NULL,
+    first_at TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    topic_score REAL NOT NULL,
+    anchor BLOB NOT NULL,
+    article_ids TEXT NOT NULL,
+    fused_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS event_fusions_by_event ON event_fusions(event_id);
+CREATE INDEX IF NOT EXISTS event_fusions_by_day ON event_fusions(version, day);
+
 -- Evento che il matcher avrebbe unito a soglia più larga (OBS_TOPIC_ASSIGNMENT=near).
 CREATE TABLE IF NOT EXISTS story_near_links (
     event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,

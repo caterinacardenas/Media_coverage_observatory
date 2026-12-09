@@ -9,9 +9,11 @@ condividono almeno una parola informativa. Due gruppi si uniscono solo se
 restano vicini anche nel loro insieme, e gli eventi fatti solo di live blog o
 riepiloghi di più partite non si uniscono a nulla.
 
-È solo uno strato di lettura: memberships, eventi, topic ed etichette non
-cambiano. La tabella event_merges dice, per versione e giorno, in quale evento
-rappresentativo confluisce ogni evento unito. Esperimento e taratura (0.88) in
+Per il giorno in corso è solo uno strato di lettura: memberships, eventi, topic
+ed etichette non cambiano. La tabella event_merges dice, per versione e giorno,
+in quale evento rappresentativo confluisce ogni evento unito. A giorno chiuso
+observatory/event_fusion.py può fondere davvero gli eventi uniti
+(OBS_EVENT_DAY_FUSION_FROM). Esperimento e taratura (0.88) in
 REGISTRO_ESPERIMENTI.md, 9 dicembre 2026.
 """
 
@@ -118,8 +120,8 @@ def day_groups(rows, threshold, min_shared_terms=1):
     return merged
 
 
-def refresh_day(connection, version, day, model, threshold, min_shared_terms=1):
-    """Ricalcola le unioni di un giorno. Restituisce il numero di eventi uniti."""
+def day_rows(connection, version, day, model):
+    """Righe per day_groups: gli articoli del giorno con il loro evento e il vettore."""
     rows = connection.execute(
         """
         SELECT m.event_id, a.language, a.title, a.publisher_id, emb.vector
@@ -130,9 +132,12 @@ def refresh_day(connection, version, day, model, threshold, min_shared_terms=1):
         """,
         (version, model, day),
     ).fetchall()
-    merged = day_groups(
-        ((row[0], row[1], row[2], row[3], read_vector(row[4])) for row in rows), threshold, min_shared_terms,
-    )
+    return [(row[0], row[1], row[2], row[3], read_vector(row[4])) for row in rows]
+
+
+def refresh_day(connection, version, day, model, threshold, min_shared_terms=1):
+    """Ricalcola le unioni di un giorno. Restituisce il numero di eventi uniti."""
+    merged = day_groups(day_rows(connection, version, day, model), threshold, min_shared_terms)
     connection.execute("DELETE FROM event_merges WHERE version = ? AND day = ?", (version, day))
     connection.executemany(
         "INSERT INTO event_merges (version, day, event_id, story_id, score) VALUES (?, ?, ?, ?, ?)",

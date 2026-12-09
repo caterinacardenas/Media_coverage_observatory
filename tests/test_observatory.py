@@ -1170,6 +1170,91 @@ class ArchiveTests(unittest.TestCase):
         with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": "1.5"}), self.assertRaises(ValueError):
             ClusterWorker(self.archive, self.settings, self.embedder)
 
+    def fusion_worker(self, fusion_from, *, merge="0.80"):
+        # Soglia topic alta: "Harbor opening" (coseno 0.828) apre un topic suo.
+        settings = ClusteringSettings(topic_threshold=0.90)
+        with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": merge, "OBS_EVENT_DAY_FUSION_FROM": fusion_from}):
+            return ClusterWorker(self.archive, settings, self.embedder)
+
+    def stage_harbor_story(self):
+        next_day = Window.for_day(DAY + timedelta(days=1)).start + timedelta(hours=9)
+        self.stage([
+            payload("1", "Harbor trial"),
+            payload("2", "Harbor trial", outlet="two"),
+            payload("3", "Harbor opening", outlet="three"),
+            payload("4", "Research grant"),
+        ])
+        self.stage([payload("5", "Harbor opening", outlet="four", published_at=next_day)],
+                   window=Window.for_day(DAY + timedelta(days=1)))
+
+    def test_day_fusion_moves_joined_events_into_one_event_and_topic(self):
+        self.stage_harbor_story()
+        # Fusione spenta finché il giorno di partenza è nel futuro: restano tre eventi.
+        worker = self.fusion_worker((DAY + timedelta(days=5)).isoformat())
+        worker.process()
+        with self.archive.transaction() as connection:
+            trial, opening = (connection.execute(
+                "SELECT id, topic_id FROM events WHERE label = ?", (label,)).fetchone() for label in ("Harbor trial", "Harbor opening"))
+            self.assertNotEqual(trial["topic_id"], opening["topic_id"])
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM event_merges").fetchone()[0], 1)
+
+        # Prova a vuoto: riferisce la fusione e non cambia nulla.
+        from observatory.event_fusion import fuse_day
+
+        with self.archive.transaction(write=True) as connection:
+            stats = fuse_day(connection, worker.version, DAY.isoformat(), worker.model, 0.80, dry_run=True)
+        self.assertEqual((stats["groups"], stats["events_absorbed"], stats["articles_moved"], stats["topics_changed"]),
+                         (1, 1, 2, 1))
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 3)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM event_fusions").fetchone()[0], 0)
+
+        worker = self.fusion_worker(DAY.isoformat())
+        fused = worker.fuse_closed_days()
+        self.assertEqual([(row["day"], row["events_absorbed"]) for row in fused][0], (DAY.isoformat(), 1))
+        with self.archive.transaction() as connection:
+            events = connection.execute("SELECT id, topic_id, label FROM events ORDER BY id").fetchall()
+            self.assertEqual([row["label"] for row in events], ["Harbor trial", "Research grant"])
+            # Anche l'articolo del giorno dopo segue l'evento assorbito.
+            articles = connection.execute(
+                "SELECT COUNT(*) FROM memberships WHERE event_id = ?", (trial["id"],)).fetchone()[0]
+            self.assertEqual(articles, 4)
+            topics = {row[0] for row in connection.execute("SELECT id FROM topics")}
+            self.assertEqual(topics, {row["topic_id"] for row in events})
+            self.assertNotIn(opening["topic_id"], topics)
+            log = connection.execute("SELECT * FROM event_fusions").fetchone()
+            self.assertEqual((log["event_id"], log["story_id"], log["topic_id"]),
+                             (opening["id"], trial["id"], opening["topic_id"]))
+            self.assertEqual(len(json.loads(log["article_ids"])), 2)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM event_merges").fetchone()[0], 0)
+            through = json.loads(get_state(connection, f"event_fusion_through:{worker.version}"))
+            self.assertEqual(through["from"], DAY.isoformat())
+            self.assertGreater(through["through"], DAY.isoformat())
+            version = archive_summary(connection)["version"]
+            overview = day_overview(connection, version, DAY, None, limit=5)
+        self.assertEqual([(event["outlets"], event["articles"]) for event in overview["events"]], [(3, 3), (1, 1)])
+        client = create_app(self.archive).test_client()
+        moved = client.get(f"/events/{opening['id']}?sort=oldest")
+        self.assertEqual(moved.status_code, 301)
+        self.assertTrue(moved.headers["Location"].endswith(f"/events/{trial['id']}?sort=oldest"))
+        self.assertEqual(client.get("/events/999").status_code, 404)
+        # Una seconda passata non trova più nulla da fondere.
+        self.assertEqual(worker.fuse_closed_days(revisit={DAY.isoformat()})[0]["events_absorbed"], 0)
+
+    def test_day_fusion_waits_for_the_day_to_close_and_needs_the_day_merge(self):
+        self.stage_harbor_story()
+        worker = self.fusion_worker(DAY.isoformat())
+        before_close = Window.for_day(DAY + timedelta(days=1)).start + timedelta(hours=5)
+        self.assertEqual(worker.fuse_closed_days(now=before_close), [])
+        worker.process()
+        with self.archive.transaction() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0], 2)
+        with self.assertRaises(ValueError):
+            self.fusion_worker(DAY.isoformat(), merge="")
+        with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": "0.88", "OBS_EVENT_DAY_FUSION_FROM": "tomorrow"}), \
+                self.assertRaises(ValueError):
+            ClusterWorker(self.archive, self.settings, self.embedder)
+
     def test_daily_points_keep_gaps_empty_and_partial_days_at_zero(self):
         days = [
             {"day": "2025-11-17", "status": "covered"},

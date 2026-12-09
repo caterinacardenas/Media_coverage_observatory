@@ -385,10 +385,15 @@ class ClusterWorker:
         self.version = self.configured_version
         # Unione giornaliera per la vista del giorno: fuori dalla versione, perché
         # non tocca eventi né membership (observatory/event_merges.py).
+        from .event_fusion import fusion_start
         from .event_merges import merge_threshold
 
         self.day_merge_threshold = merge_threshold()
         self.touched_days = set()
+        # Fusione a giorno chiuso degli eventi uniti (observatory/event_fusion.py).
+        self.fusion_from = fusion_start()
+        if self.fusion_from is not None and self.day_merge_threshold is None:
+            raise ValueError("Day fusion needs OBS_EVENT_DAY_MERGE: set both or leave OBS_EVENT_DAY_FUSION_FROM empty")
 
     def verify_active(self):
         with self.archive.transaction() as connection:
@@ -494,7 +499,9 @@ class ClusterWorker:
                     (utc_text(utc_now()),),
                 )
                 break
+        cycle_days = set(self.touched_days)
         self.refresh_day_merges()
+        self.fuse_closed_days(cycle_days)
         if self.labels is not None:
             self.labels.process(self.version)
         return assigned
@@ -516,6 +523,21 @@ class ClusterWorker:
                 LOG.exception("Day merge refresh failed for %s", day)
         self.touched_days.difference_update(counts)
         return counts
+
+    def fuse_closed_days(self, revisit=(), *, now=None):
+        """Fonde gli eventi uniti dei giorni chiusi, se OBS_EVENT_DAY_FUSION_FROM è impostata."""
+        if self.fusion_from is None:
+            return []
+        from .event_fusion import fuse_closed_days
+
+        try:
+            return fuse_closed_days(self.archive, self.version, self.model, self.day_merge_threshold,
+                                    self.fusion_from, now=now, revisit=revisit)
+        except Exception:
+            # Ogni giorno è una transazione: un errore lascia il giorno com'era e
+            # si riprova al ciclo successivo, senza fermare acquisizione ed etichette.
+            LOG.exception("Day fusion failed")
+            return []
 
     def _pending(self, connection, limit=BATCH_SIZE):
         # Gli ID crescono anche quando arriva un articolo pubblicato in passato.

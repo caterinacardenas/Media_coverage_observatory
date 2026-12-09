@@ -175,6 +175,8 @@ Per ripetere il confronto senza creare un archivio, esegui `python -m observator
 | `OBS_EVENT_SEMANTIC_OVERRIDE`, `OBS_TOPIC_SEMANTIC_OVERRIDE` | Similarità (`0.90`) oltre la quale sono ammesse parafrasi senza termini condivisi. |
 | `OBS_TOPIC_ASSIGNMENT` | Regola evento → topic: `legacy` (predefinita), `evidence`, `anchor` oppure `near`. Il servizio live usa `near`. |
 | `OBS_EVENT_DAY_MERGE` | Soglia dell'unione giornaliera degli eventi per la vista del giorno (`event_merges`): eventi dello stesso giorno e lingua con coseno dei centroidi del giorno ≥ soglia e almeno una parola del titolo in comune contano come una storia, se i gruppi restano vicini nel loro insieme; gli eventi fatti solo di live blog o riepiloghi restano soli. Vuoto o `0` la spegne (predefinito). Il live usa `0.88`. Non cambia eventi, membership né topic e non richiede `recluster`. |
+| `OBS_EVENT_DAY_FUSION_FROM` | Primo giorno (`AAAA-MM-GG`) da cui il worker fonde davvero, a giorno chiuso, gli eventi uniti da `OBS_EVENT_DAY_MERGE` (`observatory/event_fusion.py`): resta l'evento con più articoli, con il suo topic; gli altri gli cedono tutti gli articoli e vengono eliminati, con una riga in `event_fusions`. Richiede `OBS_EVENT_DAY_MERGE`. Vuoto la spegne (predefinito, anche nel live). I giorni precedenti si fondono solo con `python -m observatory fuse-days --from … --to … [--dry-run]`, dopo un backup. |
+| `OBS_EVENT_DAY_FUSION_DELAY_HOURS` | Ore dopo la mezzanotte di Roma oltre le quali un giorno è chiuso e si può fondere. Predefinito `6`. |
 | `OBS_EMBEDDING_REVISION` | Imposta un nuovo valore se il modello cambia mantenendo lo stesso nome. |
 | `OBS_HOST`, `OBS_PORT` | `127.0.0.1` e `8000`. |
 

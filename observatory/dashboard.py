@@ -8,9 +8,10 @@ Livelli e misure seguono la skill media-observatory-dataviz (open-decisions.md):
 
 from datetime import date, timedelta
 
-from flask import abort, render_template, request, url_for
+from flask import abort, redirect, render_template, request, url_for
 
 from . import reports
+from .event_fusion import fused_into
 from .event_merges import merged_into as merged_into_story, story_events
 from .models import ROME, parse_timestamp, utc_now
 from .web import EARLIEST_DATE, FilterError, positive_arg, selection, url_filters
@@ -219,7 +220,11 @@ def register_dashboard(app, archive):
             summary = reports.archive_summary(connection)
             row = connection.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
             if row is None:
-                abort(404)
+                # Un evento fuso a giorno chiuso vive dentro l'evento che lo ha assorbito.
+                target = fused_into(connection, event_id)
+                if target is None:
+                    abort(404)
+                return redirect(url_for("event", event_id=target, **request.args), code=301)
             group = reports.group_display(connection, row)
             topic_row = connection.execute("SELECT * FROM topics WHERE id = ?", (group["topic_id"],)).fetchone()
             related_topic = reports.group_display(connection, topic_row, topic=True)
