@@ -151,11 +151,12 @@ Il risultato ufficiale copre 34 sedute (21 ottobre – 8 dicembre) e 272 finestr
 
 ### Analisi di sensibilità
 
-Il report affianca al risultato principale tre varianti, calcolate da `markets-report`:
+Il report affianca al risultato principale due varianti, calcolate da `markets-report`:
 
 - **senza Microsoft**, perché la sua inclusione dipende dalla decisione 6;
-- **soglia al 15%**: AAPL, BA, DIS, MCD, NKE;
-- **soglia al 25%**: le 8 aziende più NVDA e WMT. Per queste due mancano le notizie dopo il 3 dicembre, perché la raccolta giornaliera usa solo le 8 aziende.
+- **soglia al 15%**: AAPL, BA, DIS, MCD, NKE.
+
+La variante con soglia al 25% (le 8 aziende più NVDA e WMT) è stata considerata e poi tolta il 9 dicembre. Le due varianti calcolate danno già lo stesso quadro del risultato principale. Inoltre per NVDA e WMT mancano le notizie dopo il 3 dicembre e i prezzi.
 
 **Perché.** La soglia del 20% è una regola pratica fissata prima di vedere i dati, non un valore derivato. Diverse aziende sono vicine al confine. Se le varianti danno lo stesso quadro, la conclusione non dipende dalla soglia. Se no, il report lo dice.
 

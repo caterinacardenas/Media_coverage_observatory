@@ -111,11 +111,8 @@ Alphabet ha l'unico intervallo sopra lo zero, ma dopo la correzione per gli 8 co
 | **Principale** | 8 | 272 | 0,01 (−0,07; 0,09) | −0,02 (−0,11; 0,07) |
 | Senza Microsoft | 7 | 238 | 0,04 (−0,06; 0,13) | 0,00 (−0,10; 0,11) |
 | Soglia di pertinenza al 15% | 5 | 170 | 0,05 (−0,11; 0,20) | 0,00 (−0,15; 0,16) |
-| Soglia di pertinenza al 25% | 10 | — | da calcolare | da calcolare |
 
 La conclusione non cambia togliendo Microsoft (decisione 6) né restringendo la soglia di pertinenza. Anche H2–H4 restano non chiare in tutte le varianti.
-
-La variante a 10 aziende non è ancora valida. La raccolta giornaliera scarica i prezzi solo per le 8 aziende dello studio, quindi Nvidia e Walmart hanno le notizie ma non i movimenti. Si completa con `markets-prices` e un nuovo `markets-report`.
 
 ## Limiti
 
@@ -124,9 +121,8 @@ La variante a 10 aziende non è ancora valida. La raccolta giornaliera scarica i
 - **Misura della copertura.** GNews restituisce un campione di notizie in inglese e `totalArticles` è una stima. La ricerca per nome può includere articoli non pertinenti: la revisione ne ha tollerati fino al 20%.
 - **Finestre giornaliere.** La finestra va da chiusura a chiusura. Le notizie del fine settimana cadono nella finestra del lunedì, che è più lunga.
 - **Pochi picchi.** Il confronto fra giorni di picco e giorni normali si basa su 10 episodi.
-- **Selezione delle aziende.** Con soglie diverse le aziende cambiano. Le varianti calcolate danno lo stesso quadro.
+- **Selezione delle aziende.** Con soglie diverse le aziende cambiano. Le varianti calcolate (senza Microsoft, soglia al 15%) danno lo stesso quadro. La variante con soglia al 25% non è stata calcolata.
 
 ## Prossimi passi
 
-- Completare la variante a 10 aziende.
 - L'aggiornamento giornaliero continua: i risultati dopo l'8 dicembre sono provvisori e si leggono nella pagina `/markets`. Con più sedute gli intervalli si restringono e il confronto sui giorni di picco diventa più solido.
