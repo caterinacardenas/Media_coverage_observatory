@@ -44,10 +44,14 @@ def add_commands(commands):
     backfill.add_argument("--latest-sessions", type=int, required=True, help="Number of historical sessions to include")
     backfill.add_argument("--max-requests", type=int, default=0, help="Total approved historical attempts so far")
     backfill.add_argument("--plan", action="store_true", help="Show progress without requesting news")
+    backfill.add_argument("--with-preparation", action="store_true",
+                          help="Also collect the 20 baseline sessions before the historical period")
 
     period = commands.add_parser("markets-period", help="Shorten the study to the latest historical sessions")
     period.add_argument("--history-sessions", type=int, required=True,
                         help="Sessions to analyse, ending at the current last historical session")
+    period.add_argument("--extend-calendar", action="store_true",
+                        help="Add the earlier sessions this needs from the 2026 NYSE calendar")
 
     daily = commands.add_parser("markets-daily", help="Update news, prices and results after the US close")
     daily.add_argument("--companies", type=Path, required=True, help="Company list fixed in the protocol")
@@ -81,7 +85,7 @@ def run(args, gnews_key):
     store = MarketsStore(path)
     store.initialize()
     if args.command == "markets-period":
-        period = shorten_period(store, args.history_sessions)
+        period = shorten_period(store, args.history_sessions, extend=args.extend_calendar)
         print(json.dumps({key: period[key] for key in ("prep_start", "prep_end", "history_start", "history_end")}))
         return 0
     if args.command in {"markets-daily", "markets-analyze"}:
@@ -122,6 +126,9 @@ def run(args, gnews_key):
     historical = args.command == "markets-backfill"
     batch = BACKFILL_BATCH if historical else (REVIEW_BATCH if args.round == 1 else f"review:round-{args.round}")
     windows = study_windows(store, historical=historical)
+    if historical and args.with_preparation:
+        # Most recent first: the historical sessions, then the baseline before them.
+        windows |= study_windows(store)
     if len(queries) > MAX_COMPANIES:
         raise ValueError("The study is limited to 30 Dow Jones companies")
     max_batch_requests = MAX_COMPANIES * len(windows) if historical else MAX_REVIEW_REQUESTS
@@ -136,7 +143,8 @@ def run(args, gnews_key):
         if not 1 <= args.max_requests <= max_batch_requests:
             raise ValueError("Provide the approved attempt limit with --max-requests")
         collected = collect_news(store, gnews_key(), queries, windows, batch=batch,
-                                 daily_cap=gnews_daily_cap(), batch_cap=args.max_requests)
+                                 daily_cap=gnews_daily_cap(), batch_cap=args.max_requests,
+                                 retries=LIVE_RETRIES if historical else None)
     else:
         collected = {}
     rows = review_rows(store, queries, windows)

@@ -119,15 +119,40 @@ def collect_calendar(store, key, *, max_requests, now=None):
     return store.period()
 
 
-def shorten_period(store, history_sessions, preparation_sessions=20):
-    """Keep the last `history_sessions` of the historical period and move the preparation
-    period to the sessions right before them, so the 20-day baseline stays contiguous."""
+def extend_calendar(store, sessions):
+    """Add `sessions` trading days before the earliest stored one, from the 2026 NYSE calendar.
+
+    SPY prices, refreshed by the next update, confirm each added day: a day without an SPY
+    close is reported by `collect_prices`.
+    """
+    with store.transaction() as connection:
+        first = date.fromisoformat(connection.execute("SELECT min(day) FROM sessions").fetchone()[0])
+    added, day = [], first
+    while len(added) < sessions:
+        day -= timedelta(days=1)
+        if day.year != 2026:
+            raise ValueError("The NYSE holiday list only covers 2026")
+        if day.weekday() < 5 and day not in NYSE_CLOSED_2026:
+            added.append(day)
+    with store.transaction(write=True) as connection:
+        connection.executemany("INSERT INTO sessions VALUES (?, ?)",
+                               ((day.isoformat(), day in NYSE_EARLY_CLOSE_2026) for day in added))
+    return sorted(added)
+
+
+def shorten_period(store, history_sessions, preparation_sessions=20, *, extend=False):
+    """Set the historical period to the last `history_sessions` sessions up to its current end
+    and move the preparation period to the sessions right before them, so the 20-day baseline
+    stays contiguous. With `extend`, missing earlier sessions are added to the calendar."""
     period = store.period()
     if period is None:
         raise ValueError("Acquire the SPY calendar before changing the study period")
     with store.transaction() as connection:
         days = [row[0] for row in connection.execute(
             "SELECT day FROM sessions WHERE day <= ? ORDER BY day", (period["history_end"],))]
+    missing = history_sessions + preparation_sessions + 1 - len(days)
+    if extend and missing > 0:
+        days = sorted([day.isoformat() for day in extend_calendar(store, missing)] + days)
     # One extra session before the preparation period opens its first news window.
     if not 1 <= history_sessions <= len(days) - preparation_sessions - 1:
         raise ValueError("Not enough stored sessions for this history length")

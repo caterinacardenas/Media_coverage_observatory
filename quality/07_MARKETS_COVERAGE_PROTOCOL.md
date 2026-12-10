@@ -8,13 +8,16 @@ Per le aziende del Dow Jones, i giorni di borsa in cui un'azienda riceve una cop
 
 ## Periodi
 
-Il periodo è stato ridotto il 7 dicembre 2026 con la decisione 4. È una deviazione dichiarata.
+Il 10 dicembre 2026 lo storico è stato esteso di 30 sedute con la decisione 7. È una deviazione dichiarata, e da quel momento l'analisi è una sola: quella estesa.
 
-- **Preparazione**: 20 sedute, 23 settembre – 20 ottobre 2026. Servono per il secondo controllo delle ricerche e come base iniziale per misurare cosa è "più del solito". Non entrano nell'analisi.
-- **Storico analizzato**: 31 sedute (circa un mese e mezzo), 21 ottobre – 3 dicembre 2026.
-- **Aggiornamento giornaliero**: dalla seduta successiva fino alla data di riferimento ufficiale (`OBS_MARKETS_OFFICIAL_DATE`, da fissare).
+- **Base iniziale**: 20 sedute, 11 agosto – 8 settembre 2026. Servono solo a misurare cosa è "più del solito" per i primi giorni analizzati. Non entrano nell'analisi.
+- **Storico analizzato**: 61 sedute, 9 settembre – 3 dicembre 2026.
+- **Aggiornamento giornaliero**: dalla seduta successiva in poi. La data di riferimento del risultato ufficiale è l'8 dicembre 2026 (`OBS_MARKETS_OFFICIAL_DATE`): 66 sedute. Dopo quella data i risultati sono provvisori e crescono di una seduta al giorno.
 
-La prima revisione delle ricerche usava la preparazione originale (4 settembre – 2 ottobre).
+Periodi precedenti, conservati per la storia delle decisioni:
+
+- la prima revisione delle ricerche usava la preparazione originale (4 settembre – 2 ottobre);
+- dal 7 al 10 dicembre (decisione 4) la preparazione era il 23 settembre – 20 ottobre, che è servita per il secondo controllo delle ricerche, e lo storico il 21 ottobre – 3 dicembre (31 sedute).
 
 ## Variabili e ipotesi
 
@@ -143,11 +146,23 @@ Note:
 
 Restano **8 aziende**: AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE. Con 8 aziende e 31 sedute l'analisi complessiva ha circa 250 osservazioni per ritardo. I risultati per singola azienda restano illustrativi.
 
-### Risultato ufficiale (9 dicembre 2026)
+### Decisione 7 · Storico esteso di 30 sedute, un'analisi sola (10 dicembre 2026)
+
+Lo storico parte dal 9 settembre invece che dal 21 ottobre: 61 sedute fino al 3 dicembre, 66 fino alla data di riferimento. La base iniziale si sposta all'11 agosto – 8 settembre. Aziende, ricerche, soglie, variabili e ipotesi non cambiano. Il risultato calcolato il 9 dicembre sulle 31 sedute non è un'analisi a parte: è sostituito da quello esteso.
+
+**Perché.** Più storico significa stime più precise e più giorni di picco. Le osservazioni per H1 passano da 272 a circa 530 e i giorni di picco da circa 10 a circa 20. La deadline del 9 dicembre (decisione 4) non vincola più la raccolta: le 30 sedute in più costano al massimo 240 richieste GNews, perché le notizie dal 23 settembre al 20 ottobre erano già state raccolte per il secondo controllo.
+
+**Cosa va dichiarato.**
+
+- La decisione è stata presa dopo aver visto il risultato sulle 31 sedute, che non mostrava un legame. Per questo è stata fissata prima di vedere i nuovi dati, con le stesse regole e nessun'altra modifica.
+- Le sedute dal 23 settembre al 20 ottobre sono servite per controllare la pertinenza delle ricerche. Il controllo leggeva campioni di articoli, non i prezzi, quindi non orienta il confronto con la borsa.
+- Le sedute aggiunte al calendario vengono dal calendario NYSE 2026. Ogni seduta è confermata dalla chiusura di SPY; quelle senza chiusura sono segnalate da `markets-daily`.
+
+### Primo calcolo sulle 31 sedute (9 dicembre 2026, sostituito)
 
 Data di riferimento: 8 dicembre 2026 (`OBS_MARKETS_OFFICIAL_DATE`). Il primo calcolo del 9 dicembre mancava di 10 finestre: il 21 ottobre per tutte le aziende e il 22 ottobre per MSFT e NKE. La raccolta storica procede dalla seduta più recente e il suo tetto di 682 richieste contava anche i tentativi ripetuti, quindi si è fermata prima delle sedute più vecchie. Le finestre sono state raccolte e il risultato ufficiale ricalcolato lo stesso giorno, prima di leggerlo. Il primo calcolo è conservato a parte. È una correzione di dati mancanti, non di metodo.
 
-Il risultato ufficiale copre 34 sedute (21 ottobre – 8 dicembre) e 272 finestre su 272.
+Quel calcolo copriva 34 sedute (21 ottobre – 8 dicembre) e 272 finestre su 272, con H1 = 0,01 (−0,07; 0,09). È sostituito dal risultato sullo storico esteso (decisione 7) ed è conservato sul server in `<db>.official-31-sedute.json`.
 
 ### Analisi di sensibilità
 

@@ -90,9 +90,11 @@ class MarketsStore:
         """Like reserve, but allows a few new attempts after failed ones for the same request."""
         pattern = request_key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "#%"
         with self.transaction() as connection:
+            # A request first made without retries (plain key) counts as one of the attempts.
             rows = connection.execute(
-                "SELECT status FROM api_attempts WHERE provider = ? AND request_key LIKE ? ESCAPE '\\'",
-                (provider, pattern),
+                """SELECT status FROM api_attempts WHERE provider = ?
+                   AND (request_key = ? OR request_key LIKE ? ESCAPE '\\')""",
+                (provider, request_key, pattern),
             ).fetchall()
         if any(row["status"] != "failed" for row in rows) or len(rows) >= retries:
             return None

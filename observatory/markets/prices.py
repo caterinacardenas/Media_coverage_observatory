@@ -91,7 +91,8 @@ def collect_prices(store, key, companies, *, now=None, pause=TWELVE_DATA_PAUSE, 
     waited = False
     for ticker, symbol in symbols.items():
         try:
-            attempt = store.reserve_retry("twelve-data", PRICES_BATCH, f"prices:{symbol}:{last}", now,
+            # The first session is part of the key, so extending the calendar refreshes the prices.
+            attempt = store.reserve_retry("twelve-data", PRICES_BATCH, f"prices:{symbol}:{first}:{last}", now,
                                           daily_cap=TWELVE_DATA_DAILY_CAP, batch_cap=10**9, retries=RETRIES)
         except BudgetExhausted as error:
             LOG.info("%s", error)
@@ -121,6 +122,12 @@ def collect_prices(store, key, companies, *, now=None, pause=TWELVE_DATA_PAUSE, 
                 connection.executemany("INSERT INTO sessions VALUES (?, ?)",
                                        ((day.isoformat(), day in NYSE_EARLY_CLOSE_2026) for day in new))
                 summary["new_sessions"] = len(new)
+                # Sessions added from the holiday list must match the days SPY actually traded.
+                unconfirmed = [row[0] for row in connection.execute("SELECT day FROM sessions ORDER BY day")
+                               if date.fromisoformat(row[0]) <= last and date.fromisoformat(row[0]) not in closes]
+                summary["sessions_without_spy"] = unconfirmed
+                if unconfirmed:
+                    LOG.warning("Sessions without an SPY close: %s", ", ".join(unconfirmed))
             sessions = {row[0] for row in connection.execute("SELECT day FROM sessions")}
             connection.execute("DELETE FROM prices WHERE ticker = ?", (ticker,))
             connection.executemany(
@@ -166,7 +173,8 @@ def collect_earnings(store, user_agent, companies, *, now=None, pause=0.2, sleep
         try:
             # Results dates change rarely: refresh them once per ISO week.
             year, week, _ = last.isocalendar()
-            attempt = store.reserve_retry("sec", EARNINGS_BATCH, f"earnings:{ticker}:{year}-W{week:02d}", now,
+            first = sessions[0].isoformat() if sessions else ""
+            attempt = store.reserve_retry("sec", EARNINGS_BATCH, f"earnings:{ticker}:{year}-W{week:02d}:{first}", now,
                                           daily_cap=SEC_DAILY_CAP, batch_cap=10**9, retries=RETRIES)
         except BudgetExhausted as error:
             LOG.info("%s", error)

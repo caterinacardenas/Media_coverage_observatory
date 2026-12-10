@@ -1,5 +1,7 @@
 # Copertura e mercati: risultato ufficiale
 
+> **In aggiornamento.** Questo resoconto descrive il primo calcolo sulle 31 sedute dal 21 ottobre. Con la decisione 7 del [protocollo](07_MARKETS_COVERAGE_PROTOCOL.md) lo storico è stato esteso al 9 settembre e l'analisi è una sola, quella estesa. Il resoconto sarà riscritto con i nuovi numeri.
+
 **Dati fino all'8 dicembre 2026.** Il metodo e le decisioni sono nel [protocollo](07_MARKETS_COVERAGE_PROTOCOL.md). I numeri vengono da `markets-report` (file `report-2026-12-08.json` sul server, fuori dal repository). I grafici sono nella pagina `/markets`.
 
 ## In breve

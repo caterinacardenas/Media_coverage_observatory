@@ -148,13 +148,23 @@ class CollectionTests(unittest.TestCase):
         with patch("observatory.markets.prices.urlopen", side_effect=fake):
             first = collect_prices(store, "key", COMPANIES, now=now, sleep=lambda _: None)
             second = collect_prices(store, "key", COMPANIES, now=now, sleep=lambda _: None)
-        self.assertEqual(first, {"ok": 3, "failed": 1, "skipped": 0, "new_sessions": 1})
+        self.assertEqual(first, {"ok": 3, "failed": 1, "skipped": 0, "new_sessions": 1, "sessions_without_spy": []})
         self.assertEqual(second["ok"], 1)
         self.assertEqual(second["skipped"], 3)
         with store.transaction() as connection:
             self.assertEqual(connection.execute("SELECT max(day) FROM sessions").fetchone()[0], "2026-12-04")
             self.assertEqual(connection.execute(
                 "SELECT close FROM prices WHERE ticker = 'BBB' AND day = '2026-12-04'").fetchone()[0], 10 + len(SESSIONS))
+
+        # Extending the calendar changes the first session: prices are fetched again and an
+        # added day without an SPY close is reported.
+        from observatory.markets.calendar import extend_calendar
+        added = extend_calendar(store, 2)
+        days = [added[1]] + days
+        with patch("observatory.markets.prices.urlopen", side_effect=fake):
+            third = collect_prices(store, "key", COMPANIES, now=now, sleep=lambda _: None)
+        self.assertEqual(third["ok"], 4)
+        self.assertEqual(third["sessions_without_spy"], [added[0].isoformat()])
 
     def test_results_dates_need_a_contact_and_map_to_sessions(self):
         store = build_store(self.root / "markets.sqlite3")
@@ -320,6 +330,45 @@ class PeriodTests(unittest.TestCase):
             self.assertEqual(gnews_daily_cap(), 500)
         with patch.dict("os.environ", {"OBS_MARKETS_GNEWS_DAILY_CAP": "900"}), self.assertRaises(ValueError):
             gnews_daily_cap()
+
+    def test_longer_history_extends_the_calendar_backwards(self):
+        from observatory.markets.calendar import shorten_period
+        from observatory.markets.news import study_windows
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = build_store(Path(directory.name) / "markets.sqlite3")
+        with self.assertRaises(ValueError):
+            shorten_period(store, len(SESSIONS))
+        period = shorten_period(store, len(SESSIONS), extend=True)
+        with store.transaction() as connection:
+            days = [date.fromisoformat(row[0]) for row in connection.execute("SELECT day FROM sessions ORDER BY day")]
+        self.assertEqual(period["history_start"], SESSIONS[0].isoformat())
+        self.assertEqual(period["prep_end"], date(2026, 8, 31).isoformat())
+        self.assertEqual(len(days), len(SESSIONS) + 21)
+        self.assertTrue(all(day.weekday() < 5 for day in days))
+        historical = study_windows(store, historical=True)
+        self.assertEqual(len(historical), len(SESSIONS))
+        self.assertEqual(len(historical | study_windows(store)), len(SESSIONS) + 20)
+        # Labor Day stays closed in the added stretch and in the stored one.
+        self.assertNotIn(date(2026, 9, 7), days)
+
+
+class RetryTests(unittest.TestCase):
+    def test_retries_respect_requests_made_without_them(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = MarketsStore(Path(directory.name) / "markets.sqlite3")
+        store.initialize()
+        now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        done = store.reserve("gnews", "review", "done_key", now, daily_cap=10, batch_cap=10)
+        failed = store.reserve("gnews", "review", "failed_key", now, daily_cap=10, batch_cap=10)
+        with store.transaction(write=True) as connection:
+            store.finish(connection, done, now)
+            store.finish(connection, failed, now, "HTTP 500")
+        self.assertIsNone(store.reserve_retry("gnews", "backfill", "done_key", now, daily_cap=10, batch_cap=10))
+        self.assertIsNotNone(store.reserve_retry("gnews", "backfill", "failed_key", now, daily_cap=10, batch_cap=10))
+        self.assertIsNone(store.reserve_retry("gnews", "backfill", "failed_key", now, daily_cap=10, batch_cap=10))
 
 
 if __name__ == "__main__":

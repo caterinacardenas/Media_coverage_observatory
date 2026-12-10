@@ -48,7 +48,7 @@ Fasi sul server, nell'ordine:
 6. `markets-report --companies … [--extra-companies …] [--output …]`: in sola lettura, stampa i numeri del risultato ufficiale e delle varianti dichiarate nel protocollo (senza Microsoft, soglia di pertinenza al 15%; quella al 25% solo con `--extra-companies`). Non modifica l'archivio né la pagina. Le aziende senza prezzi compaiono in `without_prices`: in quel caso la variante non è valida.
 7. `markets-prices --companies …`: scarica solo prezzi e date delle trimestrali, senza notizie e senza ricalcolare i risultati. Serve per le aziende delle varianti che non fanno parte della raccolta giornaliera.
 
-`markets-period --history-sessions N` accorcia lo studio alle ultime `N` sedute dello storico e sposta i 20 giorni di preparazione subito prima. Si usa dopo `markets-calendar` e prima di raccogliere le notizie.
+`markets-period --history-sessions N [--extend-calendar]` fissa lo storico alle ultime `N` sedute fino alla fine attuale e sposta i 20 giorni di base subito prima. Con `--extend-calendar` aggiunge al calendario le sedute precedenti che mancano, dal calendario NYSE 2026; il successivo `markets-daily` scarica di nuovo i prezzi e segnala in `sessions_without_spy` le sedute senza chiusura di SPY. `markets-backfill --with-preparation` raccoglie anche le notizie dei 20 giorni di base. Le finestre già raccolte, anche durante la revisione, non vengono richieste di nuovo; quelle fallite si riprovano fino a 3 volte.
 
 | Variabile | Uso |
 | --- | --- |
