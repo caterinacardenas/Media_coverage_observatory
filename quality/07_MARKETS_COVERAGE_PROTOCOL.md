@@ -12,7 +12,7 @@ Il 10 dicembre 2026 lo storico è stato esteso di 30 sedute con la decisione 7. 
 
 - **Base iniziale**: 20 sedute, 11 agosto – 8 settembre 2026. Servono solo a misurare cosa è "più del solito" per i primi giorni analizzati. Non entrano nell'analisi.
 - **Storico analizzato**: 61 sedute, 9 settembre – 3 dicembre 2026.
-- **Aggiornamento giornaliero**: dalla seduta successiva in poi. La data di riferimento del risultato ufficiale è l'8 dicembre 2026 (`OBS_MARKETS_OFFICIAL_DATE`): 66 sedute. Dopo quella data i risultati sono provvisori e crescono di una seduta al giorno.
+- **Aggiornamento giornaliero**: dalla seduta successiva in poi. La data di riferimento del risultato ufficiale è l'8 dicembre 2026 (`OBS_MARKETS_OFFICIAL_DATE`): 64 sedute (le 61 dello storico più 4, 7 e 8 dicembre). Dopo quella data i risultati sono provvisori e crescono di una seduta al giorno.
 
 Periodi precedenti, conservati per la storia delle decisioni:
 
@@ -148,7 +148,7 @@ Restano **8 aziende**: AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE. Con 8 aziende
 
 ### Decisione 7 · Storico esteso di 30 sedute, un'analisi sola (10 dicembre 2026)
 
-Lo storico parte dal 9 settembre invece che dal 21 ottobre: 61 sedute fino al 3 dicembre, 66 fino alla data di riferimento. La base iniziale si sposta all'11 agosto – 8 settembre. Aziende, ricerche, soglie, variabili e ipotesi non cambiano. Il risultato calcolato il 9 dicembre sulle 31 sedute non è un'analisi a parte: è sostituito da quello esteso.
+Lo storico parte dal 9 settembre invece che dal 21 ottobre: 61 sedute fino al 3 dicembre, 64 fino alla data di riferimento. La base iniziale si sposta all'11 agosto – 8 settembre. Aziende, ricerche, soglie, variabili e ipotesi non cambiano. Il risultato calcolato il 9 dicembre sulle 31 sedute non è un'analisi a parte: è sostituito da quello esteso.
 
 **Perché.** Più storico significa stime più precise e più giorni di picco. Le osservazioni per H1 passano da 272 a circa 530 e i giorni di picco da circa 10 a circa 20. La deadline del 9 dicembre (decisione 4) non vincola più la raccolta: le 30 sedute in più costano al massimo 240 richieste GNews, perché le notizie dal 23 settembre al 20 ottobre erano già state raccolte per il secondo controllo.
 
@@ -157,6 +157,8 @@ Lo storico parte dal 9 settembre invece che dal 21 ottobre: 61 sedute fino al 3 
 - La decisione è stata presa dopo aver visto il risultato sulle 31 sedute, che non mostrava un legame. Per questo è stata fissata prima di vedere i nuovi dati, con le stesse regole e nessun'altra modifica.
 - Le sedute dal 23 settembre al 20 ottobre sono servite per controllare la pertinenza delle ricerche. Il controllo leggeva campioni di articoli, non i prezzi, quindi non orienta il confronto con la borsa.
 - Le sedute aggiunte al calendario vengono dal calendario NYSE 2026. Ogni seduta è confermata dalla chiusura di SPY; quelle senza chiusura sono segnalate da `markets-daily`.
+
+**Raccolta (10 dicembre 2026).** 648 finestre su 648 per le 81 sedute di base e storico, nessuna mancante: 418 erano già state raccolte nella revisione e nello storico precedente, 231 sono state raccolte il 10 dicembre (compresa MSFT del 6 ottobre, fallita il 7 dicembre). Prezzi di SPY e delle 8 aziende riscaricati dall'11 agosto: tutte le sedute aggiunte dal calendario NYSE hanno una chiusura di SPY.
 
 ### Primo calcolo sulle 31 sedute (9 dicembre 2026, sostituito)
 
