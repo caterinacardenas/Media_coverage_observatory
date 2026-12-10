@@ -232,6 +232,13 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(overview.status_code, 200)
         self.assertIn(b"Provisional, updated daily", overview.data)
         self.assertNotIn(b"Example data", overview.data)
+        with patch.dict("os.environ", {"OBS_MARKETS_DB_PATH": str(path)}):
+            categories = create_app(archive, category_view=True).test_client()
+        self.assertIn(b"All categories", categories.get("/").data)
+        markets_page = categories.get("/markets")
+        self.assertEqual(markets_page.status_code, 200)
+        self.assertNotIn(b"All categories", markets_page.data)
+        self.assertNotIn(b"All categories", categories.get("/markets/AAA").data)
         company = client.get("/markets/AAA")
         self.assertEqual(company.status_code, 200)
         for text in (b"Alpha Corp", b"Wider market (SPY)", b"Missing", b"Quarterly results"):

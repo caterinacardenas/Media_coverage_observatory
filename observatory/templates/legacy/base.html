@@ -31,7 +31,8 @@
       </nav>
     </div>
   </header>
-  {% if category_view %}
+  {# The categories filter news pages only: the markets study has its own companies. #}
+  {% if category_view and request.blueprint != 'markets' %}
     <nav class="category-nav" aria-label="GNews categories">
       <div class="frame">
         {% set category_filters = dict(day=params.get('day'), start=params.get('start'), end=params.get('end'),
