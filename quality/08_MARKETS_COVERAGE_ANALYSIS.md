@@ -1,16 +1,14 @@
 # Copertura e mercati: risultato ufficiale
 
-> **In aggiornamento.** Questo resoconto descrive il primo calcolo sulle 31 sedute dal 21 ottobre. Con la decisione 7 del [protocollo](07_MARKETS_COVERAGE_PROTOCOL.md) lo storico è stato esteso al 9 settembre e l'analisi è una sola, quella estesa. Il resoconto sarà riscritto con i nuovi numeri.
-
-**Dati fino all'8 dicembre 2026.** Il metodo e le decisioni sono nel [protocollo](07_MARKETS_COVERAGE_PROTOCOL.md). I numeri vengono da `markets-report` (file `report-2026-12-08.json` sul server, fuori dal repository). I grafici sono nella pagina `/markets`.
+**Dati dal 9 settembre all'8 dicembre 2026.** Il metodo e le decisioni sono nel [protocollo](07_MARKETS_COVERAGE_PROTOCOL.md). I numeri vengono da `markets-report` (file `report-esteso-2026-12-08.json` sul server, fuori dal repository). I grafici sono nella pagina `/markets`, che dopo l'8 dicembre mostra il risultato provvisorio aggiornato ogni sera.
 
 ## In breve
 
-Nelle 34 sedute dal 21 ottobre all'8 dicembre 2026, per 8 aziende del Dow Jones, **i giorni con una copertura GNews più alta del solito non hanno avuto movimenti del titolo più ampi del solito**, al netto del mercato (SPY).
+Nelle 64 sedute dal 9 settembre all'8 dicembre 2026, per 8 aziende del Dow Jones, **i giorni con una copertura GNews più alta del solito non hanno avuto movimenti del titolo più ampi del solito**, al netto del mercato (SPY).
 
-- La correlazione dello stesso giorno (H1) è praticamente nulla: **0,01**, con intervallo al 95% da −0,07 a 0,09.
-- L'intervallo esclude un legame positivo superiore a circa 0,1. Un'associazione forte, in questo periodo e per queste aziende, è quindi improbabile. Un legame debole non si può escludere.
-- Lo stesso vale togliendo i giorni delle trimestrali, togliendo Microsoft o tenendo solo le 5 aziende più pulite.
+- La correlazione dello stesso giorno (H1) è nulla: **0,00**, con intervallo al 95% da −0,06 a 0,07.
+- L'intervallo esclude un legame positivo superiore a circa 0,07. Un'associazione apprezzabile, in questo periodo e per queste aziende, è quindi improbabile. Un legame molto debole non si può escludere.
+- Il risultato non cambia togliendo i giorni delle trimestrali, togliendo Microsoft o tenendo solo le 5 aziende più pulite.
 - Nessuna delle altre ipotesi (H2–H4) dà un risultato chiaro.
 
 Lo studio misura un'associazione, non una causa, e non fa previsioni.
@@ -20,11 +18,14 @@ Lo studio misura un'associazione, non una causa, e non fa previsioni.
 | Voce | Valore |
 | --- | --- |
 | Aziende | AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE |
-| Sedute analizzate | 34 (21 ottobre – 8 dicembre 2026) |
-| Finestre di notizie | 272 su 272: 125 complete, 147 con più di 25 articoli (si usa il totale dichiarato da GNews), 0 mancanti |
-| Coppie azienda-giorno per H1 | 272 |
-| Giorni di trimestrale (comunicato) | 7 |
-| Picchi di copertura (z > 2) | 12, di cui 10 fuori dai giorni di trimestrale |
+| Sedute analizzate | 64 (9 settembre – 8 dicembre 2026) |
+| Base per la prima copertura anomala | 20 sedute (11 agosto – 8 settembre), fuori dall'analisi |
+| Finestre di notizie analizzate | 512 su 512: 234 complete, 278 con più di 25 articoli (si usa il totale dichiarato da GNews), 0 mancanti |
+| Coppie azienda-giorno per H1 | 512 |
+| Giorni di trimestrale (comunicato) | 8 |
+| Picchi di copertura (z > 2) | 23, di cui 21 fuori dai giorni di trimestrale |
+
+Lo storico è stato esteso il 10 dicembre (decisione 7 del protocollo). Questa è l'unica analisi: sostituisce il primo calcolo sulle 31 sedute dal 21 ottobre.
 
 ## Le quattro ipotesi
 
@@ -32,48 +33,50 @@ Correlazione di Spearman fra copertura anomala e movimento anomalo. Intervalli a
 
 | Ipotesi | Cosa misura | Tutti i giorni | Senza trimestrali | q | Esito |
 | --- | --- | --- | --- | --- | --- |
-| **H1** | Copertura e ampiezza del movimento, stesso giorno | 0,01 (−0,07; 0,09) | −0,02 (−0,11; 0,07) | 0,92 | Nessun legame |
-| H2 | Copertura di oggi, movimento di domani | −0,07 (−0,20; 0,05) | −0,08 (−0,20; 0,04) | 0,47 | Non chiaro |
-| H3 | Movimento di oggi, copertura di domani | −0,07 (−0,23; 0,09) | −0,09 (−0,26; 0,07) | 0,47 | Non chiaro |
-| H4 | Copertura e direzione del movimento | −0,04 (−0,19; 0,06) | −0,04 (−0,20; 0,06) | 0,47 | Non chiaro |
+| **H1** | Copertura e ampiezza del movimento, stesso giorno | 0,00 (−0,06; 0,07) | −0,02 (−0,09; 0,05) | 0,91 | Nessun legame |
+| H2 | Copertura di oggi, movimento di domani | −0,03 (−0,11; 0,04) | −0,04 (−0,12; 0,02) | 0,75 | Non chiaro |
+| H3 | Movimento di oggi, copertura di domani | −0,03 (−0,13; 0,07) | −0,05 (−0,16; 0,06) | 0,75 | Non chiaro |
+| H4 | Copertura e direzione del movimento | −0,06 (−0,15; 0,01) | −0,05 (−0,16; 0,02) | 0,38 | Non chiaro |
 
 **Come leggerlo.**
 
-- **H1.** Il risultato principale è nullo e preciso abbastanza da escludere un legame moderato.
-- **H2.** Ce lo aspettavamo debole: le finestre vanno da una chiusura all'altra e le grandi aziende reagiscono in fretta.
+- **H1.** Il risultato principale è nullo e preciso: l'intervallo è largo circa ±0,06.
+- **H2.** Le notizie non anticipano movimenti più ampi il giorno dopo. Ce lo aspettavamo: le finestre vanno da una chiusura all'altra e le grandi aziende reagiscono in fretta.
 - **H3.** Non c'è segno che la stampa insegua i movimenti del giorno prima.
-- **H4.** Le due spiegazioni opposte, la stampa che privilegia le cattive notizie e l'attenzione che spinge gli acquisti, non lasciano una direzione prevalente.
+- **H4.** La stima è leggermente negativa: nei giorni con più notizie i titoli hanno fatto un po' peggio del mercato. Sarebbe la direzione attesa se la stampa privilegia le cattive notizie. L'intervallo però comprende lo zero e, dopo la correzione per le quattro ipotesi, il risultato non è significativo (q = 0,38). Il confronto sui giorni di picco, più sotto, va nella direzione opposta. Non c'è quindi una direzione prevalente.
 
 ### Regressione
 
-Ampiezza del movimento anomalo, in punti percentuali, spiegata dalla copertura anomala dello stesso giorno e del giorno prima. Sono esclusi i giorni di trimestrale. La regressione ha effetti fissi per azienda ed errori standard raggruppati per giorno (258 osservazioni, 34 giorni).
+Ampiezza del movimento anomalo, in punti percentuali, spiegata dalla copertura anomala dello stesso giorno e del giorno prima. Sono esclusi i giorni di trimestrale. La regressione ha effetti fissi per azienda ed errori standard raggruppati per giorno (496 osservazioni, 64 giorni).
 
 | Variabile | Coefficiente | Errore standard | p |
 | --- | --- | --- | --- |
-| Copertura anomala, stesso giorno | −0,04 | 0,06 | 0,55 |
-| Copertura anomala, giorno prima | −0,08 | 0,06 | 0,23 |
+| Copertura anomala, stesso giorno | −0,01 | 0,04 | 0,75 |
+| Copertura anomala, giorno prima | −0,02 | 0,05 | 0,71 |
 
-Un'unità di copertura anomala (una deviazione standard in più del solito) non si accompagna a movimenti più ampi. Il risultato è coerente con H1 e H2.
+Una deviazione standard di copertura in più del solito non si accompagna a movimenti più ampi, né lo stesso giorno né il giorno dopo. Il risultato è coerente con H1 e H2.
 
 ### Testate distinte
 
-Misurando la copertura con il numero di testate diverse invece che con il numero di articoli, H1 vale −0,03 (−0,10; 0,07). Il risultato non dipende quindi da poche testate che pubblicano molti articoli.
+Misurando la copertura con il numero di testate diverse invece che con il numero di articoli, H1 vale −0,02 (−0,06; 0,06). Il risultato non dipende quindi da poche testate che pubblicano molti articoli.
 
 ## Giorni di picco
 
-Movimento anomalo medio intorno ai giorni di picco di copertura, confrontato con i giorni di copertura normale (|z| ≤ 1). Sono esclusi i giorni di trimestrale (10 picchi).
+Movimento anomalo medio intorno ai giorni di picco di copertura, confrontato con i giorni di copertura normale (|z| ≤ 1). Sono esclusi i giorni di trimestrale (21 picchi).
 
 | Giorno rispetto al picco | Ampiezza, picchi | Ampiezza, giorni normali | Direzione, picchi | Direzione, giorni normali |
 | --- | --- | --- | --- | --- |
-| 2 giorni prima | 1,86% (1,35; 2,48) | 1,50% (1,31; 1,81) | −0,47% | −0,01% |
-| 1 giorno prima | 1,49% (0,89; 2,34) | 1,42% (1,23; 1,64) | +0,63% | +0,07% |
-| **Giorno del picco** | **0,79% (0,46; 1,29)** | **1,45% (1,29; 1,64)** | **+0,73% (0,34; 1,24)** | **+0,07%** |
-| 1 giorno dopo | 0,93% (0,60; 1,61) | 1,68% (1,46; 2,06) | −0,24% | +0,10% |
-| 2 giorni dopo | 0,89% (0,63; 1,11) | 1,60% (1,48; 1,82) | +0,31% | +0,15% |
+| 2 giorni prima | 1,72% (1,20; 2,30) | 1,23% (1,05; 1,44) | −0,32% | +0,05% |
+| 1 giorno prima | 1,45% (0,93; 2,12) | 1,22% (1,05; 1,38) | +0,44% | +0,01% |
+| **Giorno del picco** | **0,84% (0,53; 1,08)** | **1,21% (1,02; 1,38)** | **+0,37% (−0,24; 0,73)** | **+0,01%** |
+| 1 giorno dopo | 1,09% (0,70; 1,33) | 1,38% (1,17; 1,64) | +0,21% | +0,01% |
+| 2 giorni dopo | 1,16% (0,84; 1,53) | 1,27% (1,08; 1,49) | +0,19% | +0,04% |
 
-Nei 10 giorni di picco, fuori dalle trimestrali, il titolo si è mosso **meno** del solito e ha fatto leggermente meglio del mercato. È l'opposto di quanto avrebbe suggerito H1. Con 10 picchi però il risultato dipende da pochi episodi, e questa analisi non era fra le ipotesi principali: è un'indicazione da verificare con più dati, non una conclusione.
+Nei giorni di picco, fuori dalle trimestrali, il titolo si è mosso **un po' meno** del solito: 0,84% contro 1,21%. Gli intervalli quasi non si sovrappongono. È l'opposto di quanto avrebbe suggerito H1, ma con 21 picchi la differenza resta un'indicazione. Questa analisi non era fra le ipotesi principali.
 
-Includendo le trimestrali (12 picchi), il giorno del picco ha un movimento medio dell'1,78%, con un intervallo molto largo (0,59; 3,86). I giorni dei risultati sono quelli in cui notizie e prezzo si muovono insieme. Per questo il protocollo li tratta a parte.
+C'è anche un andamento curioso: movimenti più ampi del solito nei due giorni **prima** del picco (1,72% e 1,45%), più calmi il giorno stesso. Può voler dire che a volte la copertura arriva dopo il movimento del titolo. La correlazione corrispondente (H3 e ritardo −2), però, non è chiara. Lo segnaliamo come esplorativo.
+
+Includendo le trimestrali (23 picchi), il giorno del picco ha un movimento medio dell'1,36%, con un intervallo molto largo (0,60; 2,54). I giorni dei risultati sono quelli in cui notizie e prezzo si muovono insieme. Per questo il protocollo li tratta a parte.
 
 ## Ritardi da −2 a +2
 
@@ -81,50 +84,50 @@ Correlazioni fra la copertura anomala del giorno `t` e il movimento del giorno `
 
 | k | Ampiezza, tutti i giorni | Ampiezza, senza trimestrali | Direzione, tutti i giorni |
 | --- | --- | --- | --- |
-| −2 | 0,06 (−0,02; 0,12) | 0,11 (0,01; 0,20) | 0,12 (−0,01; 0,27) |
-| −1 | −0,07 (−0,23; 0,09) | −0,09 (−0,26; 0,07) | −0,05 (−0,24; 0,14) |
-| 0 | 0,01 (−0,07; 0,09) | −0,02 (−0,11; 0,07) | −0,04 (−0,19; 0,06) |
-| +1 | −0,07 (−0,20; 0,05) | −0,08 (−0,20; 0,04) | −0,05 (−0,15; 0,08) |
-| +2 | −0,02 (−0,20; 0,18) | 0,00 (−0,20; 0,20) | 0,04 (−0,09; 0,14) |
+| −2 | 0,04 (−0,03; 0,11) | 0,06 (−0,01; 0,15) | 0,05 (−0,06; 0,16) |
+| −1 | −0,03 (−0,13; 0,07) | −0,05 (−0,16; 0,06) | −0,06 (−0,16; 0,07) |
+| 0 | 0,00 (−0,06; 0,07) | −0,02 (−0,09; 0,05) | −0,06 (−0,15; 0,01) |
+| +1 | −0,03 (−0,11; 0,04) | −0,04 (−0,12; 0,02) | −0,05 (−0,12; 0,04) |
+| +2 | −0,09 (−0,19; 0,01) | −0,08 (−0,18; 0,03) | 0,01 (−0,06; 0,12) |
 
-L'unico intervallo che non comprende lo zero è a `k = −2` senza trimestrali: un movimento ampio due giorni prima di un aumento della copertura. Su 20 correlazioni non corrette per test multipli, uno o due intervalli fuori dallo zero sono attesi anche per caso. Va letto come esplorativo.
+Tutti gli intervalli comprendono lo zero. Il segnale a `k = −2` visto nel primo calcolo sulle 31 sedute non regge con lo storico più lungo.
 
 ## Per azienda
 
-Correlazione H1 per singola azienda (34 giorni ciascuna). Questi risultati sono solo illustrativi.
+Correlazione H1 per singola azienda (64 giorni ciascuna). Questi risultati sono solo illustrativi.
 
 | Azienda | Stima | Intervallo | q |
 | --- | --- | --- | --- |
-| AAPL | 0,17 | (−0,24; 0,45) | 0,70 |
-| AMZN | −0,21 | (−0,52; 0,02) | 0,30 |
-| BA | 0,04 | (−0,23; 0,44) | 0,78 |
-| DIS | 0,00 | (−0,41; 0,30) | 0,82 |
-| GOOGL | 0,31 | (0,01; 0,63) | 0,30 |
-| MCD | −0,09 | (−0,48; 0,44) | 0,86 |
-| MSFT | −0,16 | (−0,43; 0,09) | 0,42 |
-| NKE | 0,03 | (−0,23; 0,28) | 0,82 |
+| AAPL | 0,17 | (0,00; 0,34) | 0,42 |
+| AMZN | −0,21 | (−0,40; 0,04) | 0,50 |
+| BA | 0,08 | (−0,13; 0,35) | 0,58 |
+| DIS | −0,06 | (−0,28; 0,10) | 0,58 |
+| GOOGL | 0,04 | (−0,16; 0,30) | 0,69 |
+| MCD | −0,10 | (−0,35; 0,10) | 0,58 |
+| MSFT | 0,12 | (−0,21; 0,40) | 0,71 |
+| NKE | 0,06 | (−0,11; 0,25) | 0,58 |
 
-Alphabet ha l'unico intervallo sopra lo zero, ma dopo la correzione per gli 8 confronti (q = 0,30) non è significativa. Le stime vanno da −0,21 a 0,31 e si compensano nel risultato complessivo.
+Nessuna azienda ha un risultato significativo dopo la correzione per gli 8 confronti. Apple è la più vicina a un legame positivo (0,17, intervallo che parte da zero), Amazon va nella direzione opposta (−0,21). Le stime si compensano nel risultato complessivo.
 
 ## Analisi di sensibilità
 
 | Variante | Aziende | Coppie | H1 | H1 senza trimestrali |
 | --- | --- | --- | --- | --- |
-| **Principale** | 8 | 272 | 0,01 (−0,07; 0,09) | −0,02 (−0,11; 0,07) |
-| Senza Microsoft | 7 | 238 | 0,04 (−0,06; 0,13) | 0,00 (−0,10; 0,11) |
-| Soglia di pertinenza al 15% | 5 | 170 | 0,05 (−0,11; 0,20) | 0,00 (−0,15; 0,16) |
+| **Principale** | 8 | 512 | 0,00 (−0,06; 0,07) | −0,02 (−0,09; 0,05) |
+| Senza Microsoft | 7 | 448 | −0,01 (−0,06; 0,06) | −0,03 (−0,09; 0,05) |
+| Soglia di pertinenza al 15% | 5 | 320 | 0,02 (−0,08; 0,12) | −0,01 (−0,11; 0,10) |
 
-La conclusione non cambia togliendo Microsoft (decisione 6) né restringendo la soglia di pertinenza. Anche H2–H4 restano non chiare in tutte le varianti.
+La conclusione non cambia togliendo Microsoft (decisione 6) né restringendo la soglia di pertinenza. Senza Microsoft, H4 ha un intervallo che sfiora lo zero, −0,07 (−0,18; 0,00), ma dopo la correzione per le quattro ipotesi non è significativo (q = 0,19).
 
 ## Limiti
 
-- **Periodo breve.** 34 sedute e 8 aziende. L'intervallo di H1 esclude un legame moderato, non uno debole.
+- **Periodo.** 64 sedute e 8 aziende. L'intervallo di H1 esclude un legame apprezzabile, non uno molto debole.
 - **Aziende molto grandi e molto seguite.** Per loro le notizie importanti vengono incorporate nel prezzo in fretta. Il risultato non si estende ad aziende più piccole.
 - **Misura della copertura.** GNews restituisce un campione di notizie in inglese e `totalArticles` è una stima. La ricerca per nome può includere articoli non pertinenti: la revisione ne ha tollerati fino al 20%.
 - **Finestre giornaliere.** La finestra va da chiusura a chiusura. Le notizie del fine settimana cadono nella finestra del lunedì, che è più lunga.
-- **Pochi picchi.** Il confronto fra giorni di picco e giorni normali si basa su 10 episodi.
-- **Selezione delle aziende.** Con soglie diverse le aziende cambiano. Le varianti calcolate (senza Microsoft, soglia al 15%) danno lo stesso quadro. La variante con soglia al 25% non è stata calcolata.
+- **Pochi picchi.** Il confronto fra giorni di picco e giorni normali si basa su 21 episodi.
+- **Decisioni prese durante lo studio.** L'estensione dello storico e il criterio per Microsoft sono stati decisi dopo aver visto dati parziali. Sono dichiarati nel protocollo, e le varianti mostrano che non cambiano la conclusione.
 
 ## Prossimi passi
 
-- L'aggiornamento giornaliero continua: i risultati dopo l'8 dicembre sono provvisori e si leggono nella pagina `/markets`. Con più sedute gli intervalli si restringono e il confronto sui giorni di picco diventa più solido.
+L'aggiornamento giornaliero continua. Dopo l'8 dicembre i risultati sono provvisori e si leggono nella pagina `/markets`. Con più sedute gli intervalli si restringono: se un legame dovesse emergere, si vedrà lì.

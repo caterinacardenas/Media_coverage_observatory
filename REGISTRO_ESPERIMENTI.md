@@ -152,7 +152,7 @@ L'8 dicembre il secondo giro ha chiuso la selezione e congelato il protocollo. R
 
 Il 9 dicembre è stato calcolato il risultato ufficiale, con dati fino all'8 dicembre: 34 sedute e 272 finestre su 272. H1 vale 0,01, con intervallo da −0,07 a 0,09: nessun legame fra copertura anomala e ampiezza dei movimenti, anche senza trimestrali, senza Microsoft o con la soglia al 15%. Il resoconto è in [quality/08_MARKETS_COVERAGE_ANALYSIS.md](quality/08_MARKETS_COVERAGE_ANALYSIS.md). La variante a 10 aziende (soglia al 25%) è stata tolta.
 
-Il 10 dicembre lo storico è stato esteso di 30 sedute, dal 9 settembre (decisione 7 del protocollo). L'analisi è una sola, quella estesa, e sostituisce il calcolo sulle 31 sedute.
+Il 10 dicembre lo storico è stato esteso di 30 sedute, dal 9 settembre (decisione 7 del protocollo). L'analisi è una sola, quella estesa, e sostituisce il calcolo sulle 31 sedute. Risultato ufficiale sulle 64 sedute fino all'8 dicembre: H1 = 0,00 (−0,06; 0,07), 512 coppie, nessun legame anche senza trimestrali, senza Microsoft o con la soglia al 15%.
 
 ## 4 dicembre 2026 · Primo replay delle storie
 
