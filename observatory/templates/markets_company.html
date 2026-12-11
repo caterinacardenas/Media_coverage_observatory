@@ -1,79 +1,108 @@
-{% extends "legacy/base.html" %}
-{% from "markets_charts.html" import markets_chart %}
+{% extends "base.html" %}
+{% import "markets_charts.html" as m %}
+{% from "macros.html" import info %}
 
 {% block title %}{{ company.name }} · Coverage and markets{% endblock %}
 
+{% block scripts %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='markets.css') }}">
+  <script defer src="{{ url_for('static', filename='vendor/d3-7.9.2.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='vendor/plot-0.6.19.umd.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='markets.js') }}"></script>
+{% endblock %}
+
 {% block main %}
   {% if results.mode == 'demo' %}
-    <div class="demo-notice"><span class="status-dot" aria-hidden="true"></span> Example data <span>· Company, prices and headlines are fictional</span></div>
+    <p class="empty markets-demo">Example data · company, prices and headlines are fictional</p>
   {% endif %}
-  <header class="detail-head markets-company-head">
-    <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <a href="{{ url_for('markets.overview') }}">Coverage and markets</a>
-      <span aria-hidden="true">/</span><span>{{ company.ticker }}</span>
-    </nav>
-    <h1>{{ company.name }}</h1>
-    <p>{{ results.start|day_label('year') }} – {{ results.through|day_label('year') }} · News windows end at 16:00 in New York</p>
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{{ url_for('markets.overview') }}">Coverage and markets</a><span aria-hidden="true">/</span><span>{{ company.ticker }}</span>
+  </nav>
+  <header class="markets-hero">
+    <p class="eyebrow">{{ company.ticker }} · {{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</p>
+    <h1>{{ company.name }}: did more news go with bigger share moves?</h1>
+    <p class="subtitle">GNews search: <code>{{ company.query }}</code> · English-language articles, counted from one 16:00 close in New York to the next</p>
   </header>
-  <div class="markets-pair">
-    <section class="panel" aria-labelledby="markets-coverage-heading">
-      <header class="panel-head">
-        <div><h2 id="markets-coverage-heading">How much news did the company get?</h2><p>Estimated articles found on each day the market was open</p></div>
-      </header>
-      {% if coverage.labels %}
-        {{ markets_chart(coverage, 'markets-coverage-heading') }}
-        <p class="markets-panel-note">Teal marks a day with much more news than usual. Orange marks a company results announcement. Shading means the article count is missing.</p>
-      {% else %}
-        <p class="empty">No sessions are available for this company.</p>
-      {% endif %}
-    </section>
-    <section class="panel" aria-labelledby="markets-price-heading">
-      <header class="panel-head">
-        <div>
-          <h2 id="markets-price-heading">How did the shares move?</h2>
-          {% if performance %}<p>The company’s shares compared with the wider market</p>{% endif %}
-        </div>
-      </header>
-      {% if performance %}
-        {{ markets_chart(performance, 'markets-price-heading') }}
-        <p class="markets-panel-note">Both lines start at 100. A reading of 105 means a 5% rise from the start. A gap means the closing value is missing.</p>
-      {% else %}
-        <p class="empty">No performance series is available for display.</p>
-      {% endif %}
-    </section>
-  </div>
 
-  <div class="markets-pair markets-section">
-    <section class="panel facts" aria-labelledby="markets-company-result">
-      <h2 id="markets-company-result">Did more news go with bigger moves?</h2>
-      {% if company.answer %}<p class="archive-span">{{ company.answer }}</p>{% endif %}
-      <p class="archive-span">This company’s result is a rough guide. The main study combines all companies.</p>
-      {% if company.estimate is not none %}
-        <details class="markets-company-estimate">
-          <summary>Show the company’s estimate and uncertainty</summary>
-          <dl>
-            <div><dt>Spearman correlation</dt><dd>{{ '%+.2f'|format(company.estimate) }}</dd></div>
-            <div><dt>95% confidence interval</dt><dd>{{ '%+.2f'|format(company.interval[0]) }} to {{ '%+.2f'|format(company.interval[1]) }}</dd></div>
+  <section class="block" aria-labelledby="days-heading">
+    <div class="block-head"><h2 id="days-heading">Day by day</h2></div>
+    <div class="explain"><div class="explain-text">
+      <p>The three charts share the same trading days. <strong>Select a bar in the top chart to read that day’s headlines below.</strong></p>
+    </div>{{ info('days-more', 'A circle above a bar marks a big news day (far more articles than usual for this company); a diamond marks a results announcement. Hatched columns are days without data: they are not zero.') }}</div>
+    <figure class="chart-box company-timeline">
+      <p class="viz-strip-title">Articles found by GNews</p>
+      <div class="viz-canvas" data-chart="articles"></div>
+      <p class="viz-strip-title">Gap from the market, percentage points (above zero: the shares did better than SPY)</p>
+      <div class="viz-canvas" data-chart="gaps"></div>
+      <p class="viz-strip-title">Share price and the market, both starting at 100</p>
+      <div class="viz-canvas" data-chart="prices"></div>
+      <ul class="viz-legend" data-legend="timeline"></ul>
+    </figure>
+    <details class="viz-data">
+      <summary>View as table</summary>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Trading day</th><th scope="col" class="numeric">Articles found</th><th scope="col" class="numeric">Gap from the market</th><th scope="col" class="numeric">Shares (start = 100)</th><th scope="col" class="numeric">SPY (start = 100)</th></tr></thead>
+          <tbody>
+            {% for day in days %}
+              <tr>
+                <th scope="row"><a href="?day={{ day.day }}#day-articles">{{ day.day|day_label('year') }}</a>
+                  {% if day.peak %}<small>· big news day</small>{% endif %}{% if day.announcement %}<small>· results</small>{% endif %}</th>
+                <td class="numeric">{{ day.articles|count if day.articles is not none else 'No data' }}</td>
+                <td class="numeric">{{ '%+.2f'|format(day.gap) ~ ' pp' if day.gap is not none else 'No data' }}</td>
+                <td class="numeric">{{ day.close if day.close is not none else 'No data' }}</td>
+                <td class="numeric">{{ day.spy if day.spy is not none else 'No data' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="block" id="day-articles" aria-live="polite">
+    {% include "markets_day.html" %}
+  </section>
+
+  <section class="block" aria-labelledby="company-result-heading">
+    <div class="block-head"><h2 id="company-result-heading">Did more news go with bigger moves for {{ company.name }}?</h2></div>
+    <div class="explain"><div class="explain-text">
+      <p>We sort {{ company.name }}’s trading days by how much news there was, compared with its usual level, and compare the busiest third with the quietest third.</p>
+    </div></div>
+    <div class="company-result">
+      <figure class="chart-box">
+        {% if company.thirds %}
+          {% set top = [company.thirds.busy, company.thirds.quiet]|max %}
+          <ul class="thirds">
+            {% for label, value in (('Busiest ' ~ company.thirds.days ~ ' days', company.thirds.busy), ('Quietest ' ~ company.thirds.days ~ ' days', company.thirds.quiet)) %}
+              <li>
+                <span class="thirds-label">{{ label }}</span>
+                <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="10" rx="2"></rect><rect class="fill{{ ' context' if not loop.first }}" width="{{ (value / top * 100) if top else 0 }}" height="10" rx="2"></rect></svg>
+                <span class="thirds-value"><strong>{{ '%.2f'|format(value) }}</strong> pp</span>
+              </li>
+            {% endfor %}
+          </ul>
+          <p class="viz-note">Average gap from the market, whatever its direction, in percentage points.</p>
+        {% else %}
+          <p class="empty">Too few days to compare.</p>
+        {% endif %}
+        <p class="company-verdict {{ m.verdict_class(company.interval) }}">{{ company.answer }}</p>
+        <details class="viz-data">
+          <summary>The estimate behind this answer</summary>
+          <dl class="estimate-facts">
+            <div><dt>Link between news and size of the move {{ info('co-estimate', 'Spearman rank correlation over all of this company’s days, from −1 to +1. 0 means no link; about 0.1 is weak and 0.3 moderate.') }}</dt><dd>{{ '%+.2f'|format(company.estimate) if company.estimate is not none else '—' }}</dd></div>
+            <div><dt>95% range {{ info('co-range', 'The range of estimates we get by resampling this company’s days in blocks of 5 consecutive days. If it includes 0, the data cannot tell a link from no link.') }}</dt><dd>{% if company.interval %}{{ '%+.2f'|format(company.interval[0]) }} to {{ '%+.2f'|format(company.interval[1]) }}{% else %}—{% endif %}</dd></div>
             <div><dt>Days included</dt><dd>{{ company.n|count }}</dd></div>
           </dl>
         </details>
-      {% endif %}
-      <p class="archive-span">Association does not establish cause. This study does not predict prices.</p>
-    </section>
-    <section class="panel" aria-labelledby="markets-headlines-heading">
-      <header class="panel-head"><div><h2 id="markets-headlines-heading">Latest headlines</h2><p>Publication times in Rome</p></div></header>
-      {% if articles %}
-        <ul class="article-list">
-          {% for article in articles %}
-            <li>
-              <p>{{ article.publisher }} · {{ article.published_at|local_time }}</p>
-              <a href="{{ article.url }}" rel="noopener noreferrer">{{ article.title }}</a>
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <p class="empty">No headlines are available for this company.</p>
-      {% endif %}
-    </section>
-  </div>
+      </figure>
+      <figure class="chart-box">
+        <div class="viz-canvas" data-chart="company-scatter"></div>
+        <p class="viz-note">Each dot is one trading day; select one to read its headlines.</p>
+      </figure>
+    </div>
+    <p class="viz-note">A single company has about {{ results.days }} days, so its result is only a rough guide; the main study combines all companies. Association does not establish cause.</p>
+  </section>
+
+  <script type="application/json" id="company-data">{{ {'days': days, 'selected': selected.day if selected else none, 'thresholds': results.thresholds}|tojson }}</script>
 {% endblock %}

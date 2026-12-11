@@ -3,10 +3,13 @@
 import json
 import os
 import sqlite3
+from datetime import date
 
-from flask import Blueprint, abort, render_template
+from flask import Blueprint, abort, render_template, request
 
 from .store import MarketsStore
+
+PAGE_SIZE = 5
 
 
 def results_path(database):
@@ -26,12 +29,13 @@ def read_results(store):
     return results
 
 
-def split_chart(chart):
-    if not chart:
-        return None, None
-    amount = [series for series in chart["series"] if not series.get("signed")]
-    direction = [series for series in chart["series"] if series.get("signed")]
-    return {**chart, "series": amount}, {**chart, "series": direction}
+def chart_data(results):
+    """Only what the overview charts draw, so the page does not carry the whole results file twice."""
+    keys = ("lag", "event", "event_all", "hypotheses", "points", "thresholds")
+    data = {key: results.get(key) for key in keys}
+    data["companies"] = [{key: company.get(key) for key in ("ticker", "name", "estimate", "interval", "n")}
+                         for company in results.get("companies", [])]
+    return data
 
 
 def register_markets(app):
@@ -44,8 +48,8 @@ def register_markets(app):
     @routes.get("")
     def overview():
         results = read_results(store)
-        charts = {key: split_chart(results.get(key)) for key in ("lag", "event", "event_all")} if results else {}
-        return render_template("markets.html", results=results, charts=charts, params={}, summary={})
+        return render_template("markets.html", results=results, data=chart_data(results) if results else None,
+                               params={}, summary={})
 
     @routes.get("/<ticker>")
     def company(ticker):
@@ -55,25 +59,29 @@ def register_markets(app):
         if company is None:
             abort(404)
         try:
-            rows, articles = company_data(store, company, results["start"], results["through"])
+            days = company_days(store, company, results)
+            selected = selected_day(days)
+            page = selected_page(selected)
+            articles = day_articles(store, company, selected["day"], page) if selected else []
         except sqlite3.Error:
             abort(503)
-        coverage, performance = company_charts(company, rows)
-        return render_template(
-            "markets_company.html", results=results, company=company, coverage=coverage,
-            performance=performance, articles=articles, summary={}, params={},
-        )
+        context = dict(results=results, company=company, days=days, selected=selected, page=page,
+                       articles=articles, page_size=PAGE_SIZE)
+        if request.args.get("fragment") == "articles":
+            return render_template("markets_day.html", **context)
+        return render_template("markets_company.html", summary={}, params={}, **context)
 
     app.register_blueprint(routes)
 
 
-def company_data(store, company, start, end):
-    params = (company["ticker"], company["query"], start, end)
+def company_days(store, company, results):
+    """One row per trading day: articles found, closes rebased to 100, gap from the market, flags."""
+    points = {row["day"]: row for row in results.get("points", []) if row["ticker"] == company["ticker"]}
     with store.transaction() as connection:
         rows = connection.execute(
             """
-            SELECT s.day, s.early_close, n.total_articles, n.status, n.page_truncated,
-                   m.rebased_close, m.peak, m.earnings, spy.rebased_close AS spy
+            SELECT s.day, s.early_close, n.total_articles, n.received, n.status,
+                   m.rebased_close, spy.rebased_close AS spy
             FROM sessions AS s
             LEFT JOIN news_windows AS n ON n.day = s.day AND n.ticker = ?1 AND n.query = ?2
             LEFT JOIN market_display AS m ON m.day = s.day AND m.ticker = ?1
@@ -81,45 +89,57 @@ def company_data(store, company, start, end):
             WHERE s.day BETWEEN ?3 AND ?4
             ORDER BY s.day
             """,
-            params,
+            (company["ticker"], company["query"], results["start"], results["through"]),
         ).fetchall()
-        articles = connection.execute(
+    days = []
+    for row in rows:
+        point = points.get(row["day"], {})
+        days.append({
+            "day": row["day"], "articles": row["total_articles"], "stored": row["received"] or 0,
+            "status": row["status"] or "missing", "close": row["rebased_close"], "spy": row["spy"],
+            "gap": point.get("gap"), "z": point.get("z"), "peak": bool(point.get("peak")),
+            "results": bool(point.get("results")), "announcement": bool(point.get("announcement")),
+            "early_close": bool(row["early_close"]),
+        })
+    return days
+
+
+def selected_day(days):
+    """The day asked for in the address, otherwise the latest day with stored headlines."""
+    wanted = request.args.get("day", "")
+    try:
+        wanted = date.fromisoformat(wanted).isoformat() if wanted else None
+    except ValueError:
+        abort(400)
+    if wanted:
+        match = next((day for day in days if day["day"] == wanted), None)
+        if match is None:
+            abort(404)
+        return match
+    return next((day for day in reversed(days) if day["stored"]), days[-1] if days else None)
+
+
+def selected_page(day):
+    pages = max(1, -(-day["stored"] // PAGE_SIZE)) if day else 1
+    try:
+        page = int(request.args.get("page", "1"))
+    except ValueError:
+        abort(400)
+    if not 1 <= page <= pages:
+        abort(404)
+    return {"number": page, "count": pages}
+
+
+def day_articles(store, company, day, page):
+    """Stored headlines of one news window, newest first, as GNews returned them (no deduplication)."""
+    with store.transaction() as connection:
+        return connection.execute(
             """
-            WITH headlines AS (
-                SELECT a.title, a.url, a.publisher, a.published_at,
-                       ROW_NUMBER() OVER (PARTITION BY a.title ORDER BY a.published_at DESC, a.canonical_url) AS position
-                FROM news_windows AS n JOIN articles AS a ON a.attempt_id = n.attempt_id
-                WHERE n.ticker = ? AND n.query = ? AND n.day BETWEEN ? AND ?
-            )
-            SELECT title, url, publisher, published_at FROM headlines
-            WHERE position = 1 ORDER BY published_at DESC, title LIMIT 8
+            SELECT a.title, a.url, a.publisher, a.published_at
+            FROM news_windows AS n JOIN articles AS a ON a.attempt_id = n.attempt_id
+            WHERE n.ticker = ? AND n.query = ? AND n.day = ?
+            ORDER BY a.published_at DESC, a.canonical_url
+            LIMIT ? OFFSET ?
             """,
-            params,
+            (company["ticker"], company["query"], day, PAGE_SIZE, (page["number"] - 1) * PAGE_SIZE),
         ).fetchall()
-    return rows, articles
-
-
-def company_charts(company, rows):
-    labels = [
-        {"day": row["day"], "peak": bool(row["peak"]), "earnings": bool(row["earnings"]),
-         "early_close": bool(row["early_close"]), "truncated": bool(row["page_truncated"])}
-        for row in rows
-    ]
-
-    def points(field):
-        return [[row[field]] if row[field] is not None else None for row in rows]
-
-    coverage = {
-        "labels": labels, "unit": " articles", "reference": 0, "missing_shading": True,
-        "series": [{"label": "Articles found by GNews", "points": points("total_articles"), "color": 0, "bars": True}],
-    }
-    performance = None
-    if any(row["rebased_close"] is not None or row["spy"] is not None for row in rows):
-        performance = {
-            "labels": labels, "unit": "", "reference": 100, "missing_shading": True,
-            "series": [
-                {"label": company["name"], "points": points("rebased_close"), "color": 0},
-                {"label": "Wider market (SPY)", "points": points("spy"), "color": 1, "dashed": True},
-            ],
-        }
-    return coverage, performance

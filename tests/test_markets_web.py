@@ -44,14 +44,31 @@ class MarketsWebTests(unittest.TestCase):
         self.assertIn(b'href="/markets"', home.data)
         overview = client.get("/markets")
         self.assertEqual(overview.status_code, 200)
-        for label in (b"Example data", b"Which happened first?", b"Four questions, four answers", b"On big news days",
-                      b"Show estimates, uncertainty and sample sizes", b"H4"):
+        for label in (b"Example data", b"When a company is in the news", b"The four questions", b"How we measure",
+                      b"Which comes first, the news or the move?", b"The four answers", b"View the numbers",
+                      b"What it cannot tell", b'id="markets-data"', b"answer-H4"):
             self.assertIn(label, overview.data)
+        self.assertNotIn(b"All categories", overview.data)
+        data = overview.data.decode()
+        payload = json.loads(data.split('id="markets-data">', 1)[1].split("</script>", 1)[0])
+        self.assertTrue(payload["points"])
+        self.assertEqual(len(payload["event"]["difference"]), 2)
         detail = client.get("/markets/NSTAR")
         self.assertEqual(detail.status_code, 200)
-        for label in (b"Northstar Computing", b"How did the shares move?", b"A reading of 105 means a 5% rise",
-                      b"Latest headlines", b"Missing", b"0 articles"):
+        for label in (b"Northstar Computing", b"Day by day", b"Headlines", b"Next 5", b"No data",
+                      b"Busiest", b"Quietest", b'id="company-data"'):
             self.assertIn(label, detail.data)
+        self.assertNotIn(b"Latest headlines", detail.data)
+        day = client.get("/markets/NSTAR?day=2026-10-07&page=2")
+        self.assertEqual(day.status_code, 200)
+        self.assertIn(b"Showing 6\xe2\x80\x9310 of 25 stored headlines", day.data)
+        fragment = client.get("/markets/NSTAR?day=2026-10-07&fragment=articles")
+        self.assertEqual(fragment.status_code, 200)
+        self.assertNotIn(b"<html", fragment.data)
+        self.assertIn(b"Previous day", fragment.data)
+        self.assertEqual(client.get("/markets/NSTAR?day=2026-10-10").status_code, 404)
+        self.assertEqual(client.get("/markets/NSTAR?day=tomorrow").status_code, 400)
+        self.assertEqual(client.get("/markets/NSTAR?day=2026-10-07&page=9").status_code, 404)
         self.assertEqual(client.get("/markets/UNKNOWN").status_code, 404)
         self.assertEqual(markets.read_bytes(), before)
 

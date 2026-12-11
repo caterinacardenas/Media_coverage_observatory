@@ -1,160 +1,252 @@
-{% extends "legacy/base.html" %}
-{% from "markets_charts.html" import markets_chart %}
+{% extends "base.html" %}
+{% import "markets_charts.html" as m %}
+{% from "macros.html" import info %}
 
 {% block title %}Coverage and markets · Media Coverage Observatory{% endblock %}
 
+{% block scripts %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='markets.css') }}">
+  <script defer src="{{ url_for('static', filename='vendor/d3-7.9.2.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='vendor/plot-0.6.19.umd.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='markets.js') }}"></script>
+{% endblock %}
+
 {% block main %}
   {% if results and results.mode == 'demo' %}
-    <div class="demo-notice"><span class="status-dot" aria-hidden="true"></span> Example data <span>· Companies, headlines and results are fictional</span></div>
+    <p class="empty markets-demo">Example data · companies, prices and headlines are fictional; the charts are computed with the study’s method</p>
   {% endif %}
-  <header class="page-head markets-head">
-    <div>
-      <h1>Coverage and markets</h1>
-      <p>When a Dow Jones company makes more news than usual, does its share price also make a bigger move after accounting for the wider market?</p>
-    </div>
-    {% if results and results.mode != 'demo' %}
-      <div class="update markets-updated">
-        <span>{{ ('Official result as of ' ~ (results.official_as_of|day_label('year'))) if results.status == 'official' else 'Provisional, updated daily' }}</span>
-        <strong>Data through {{ results.through|day_label('year') }}</strong>
-      </div>
+
+  <header class="markets-hero">
+    <p class="eyebrow">Coverage and markets</p>
+    <h1>When a company is in the news, does its share price move differently from the market?</h1>
+    <p class="subtitle">We compare how many English-language articles GNews found about {{ results.companies|length if results else 'eight' }} Dow Jones companies on each trading day with how far their shares moved away from the wider market.</p>
+    {% if results %}
+      <ul class="markets-status">
+        <li class="badge {{ results.status }}">{{ ('Official result as of ' ~ (results.official_as_of|day_label('year'))) if results.status == 'official' else 'Provisional, updated daily' }}</li>
+        <li><strong>Period:</strong> {{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</li>
+        <li><strong>{{ results.days }}</strong> trading days</li>
+        <li><strong>{{ results.companies|length }}</strong> companies</li>
+      </ul>
+      <p class="markets-short"><strong>Short answer so far:</strong> {{ results.answer }} <a href="#answers">Read the four answers</a></p>
     {% endif %}
   </header>
 
   {% if results %}
-    <section class="panel markets-summary" aria-label="What we found">
-      <div>
-        <h2>What we found</h2>
-        <p>{{ results.answer }}</p>
-        <p class="markets-period">{{ 'Example period' if results.mode == 'demo' else 'Study period' }} · {{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</p>
-      </div>
-      <div>
-        <dl class="metrics markets-metrics">
-          <div><dt>Days the market was open</dt><dd>{{ results.days }}</dd></div>
-          <div><dt>Companies</dt><dd>{{ results.companies|length }}</dd></div>
-          <div><dt>Big news days</dt><dd>{{ results.peaks }}</dd></div>
+    {% set h = {} %}
+    {% for item in results.hypotheses %}{% set _ = h.update({item.id: item}) %}{% endfor %}
+
+    <section class="block" aria-labelledby="questions-heading">
+      <div class="block-head"><h2 id="questions-heading">The four questions</h2></div>
+      <ol class="question-grid">
+        {% for id in ('H1', 'H2', 'H3', 'H4') %}
+          <li class="question-card">
+            <p class="question-id"><span>{{ id }}</span> {{ m.QUESTIONS[id][0] }}</p>
+            <p class="question-text">{{ m.QUESTIONS[id][1] }}</p>
+            {{ m.question_glyph(id) }}
+            <a href="#answer-{{ id }}">See the answer</a>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <section class="block" aria-labelledby="method-heading">
+      <div class="block-head"><h2 id="method-heading">How we measure</h2></div>
+      <div class="method-grid">
+        <dl class="definitions">
+          <div>
+            <dt>News</dt>
+            <dd>The articles GNews found for the company between two market closes. Each company is compared with its own previous {{ results.thresholds.baseline_days if results.thresholds else 20 }} trading days, so a famous company and a less famous one are both measured against their usual level.
+              {{ info('def-news', 'We use log(1 + articles) and express it in standard deviations from the mean of the previous 20 trading days (at least 15 with data). Values above 0 mean more news than usual.') }}</dd>
+          </div>
+          <div>
+            <dt>Move</dt>
+            <dd>The company’s daily return minus the return of SPY, a fund that tracks the 500 largest US companies. If the market rises 1% and the shares fall 2%, the gap is 3 percentage points.
+              {{ info('def-move', 'Gap = log return of the shares − log return of SPY, from one adjusted close to the next. H1–H3 use its size; H4 uses its sign. We assume each stock follows the market one for one (beta = 1).') }}</dd>
+          </div>
+          <div>
+            <dt>Big news day</dt>
+            <dd>A day with far more articles than usual for that company: more than 2 standard deviations above its recent level. There were {{ results.peaks }} outside results announcements, across all companies.</dd>
+          </div>
         </dl>
-        <p class="markets-count-note">Big news days are counted per company, leaving out results announcements and the next trading day.</p>
+        <figure class="chart-box window-box">
+          {{ m.window_diagram() }}
+          <figcaption>Articles and share moves are counted over the same 24 hours, from one 16:00 close in New York to the next. An article published after Monday’s close about Monday’s fall is counted on Tuesday.</figcaption>
+        </figure>
       </div>
     </section>
 
-    {% set questions = {
-      'H1': 'Do bigger moves happen on the same day as more news?',
-      'H2': 'Does the news come first?',
-      'H3': 'Does the share price move first?',
-      'H4': 'Do shares do better or worse than the market?'
-    } %}
-    <section class="panel markets-section" aria-labelledby="markets-hypotheses-heading">
-      <header class="panel-head"><h2 id="markets-hypotheses-heading">Four questions, four answers</h2></header>
-      <dl class="markets-answers">
-        {% for item in results.hypotheses %}
-          <div><dt>{{ questions.get(item.id, item.label) }}</dt><dd>{{ item.conclusion }}</dd></div>
-        {% endfor %}
-      </dl>
-      <details class="markets-alternate">
-        <summary>Show estimates, uncertainty and sample sizes</summary>
+    <h2 class="part-heading">What the data show</h2>
+
+    <section class="block" aria-labelledby="scatter-heading">
+      <div class="block-head">
+        <div><h2 id="scatter-heading">News and share moves, one dot per company and day <span class="tags-inline">H1 · H4</span></h2></div>
+        {{ m.view_switch('scatter', (('size', 'Size of the move'), ('direction', 'Direction of the move')), 'Measure on the vertical axis') }}
+      </div>
+      <div class="explain"><div class="explain-text">
+        <p>Further right means more news than usual for that company; higher means the shares moved further from the market. <strong>If more news went with bigger moves, the cloud would rise to the right.</strong> The dark line joins the average move of days grouped by how much news there was.</p>
+      </div>{{ info('scatter-more', 'Each dot is one company on one trading day. In “Direction”, dots above zero are days when the shares did better than the market. Results announcements and the following day are drawn as hollow diamonds.') }}</div>
+      <figure class="chart-box"><div class="viz-canvas" data-chart="scatter" data-view="size"></div>
+        <ul class="viz-legend" data-legend="scatter"></ul>
+      </figure>
+    </section>
+
+    <section class="block" aria-labelledby="event-heading">
+      <div class="block-head">
+        <div><h2 id="event-heading">Shares around big news days</h2></div>
+        {{ m.view_switch('event', (('average', 'Average'), ('difference', 'Difference'), ('each', 'Each day')), 'How to show the moves') }}
+      </div>
+      <div class="explain"><div class="explain-text">
+        <p>Each column is a day counted from a big news day: two days before, the news day itself, two days after. <strong>Compare the two marks in the same column</strong>: big news days with usual news days. A taller mark on the left of the news day means the shares moved before the news peaked.</p>
+      </div>{{ info('event-more', 'Usual news days are days within 1 standard deviation of the company’s usual level. Bars show the 95% range of each average, estimated by resampling blocks of 5 consecutive days. “Difference” shows big minus usual directly. “Each day” shows every big news day, one dot each.') }}</div>
+      <figure class="chart-box"><div class="viz-canvas" data-chart="event" data-view="average"></div>
+        <ul class="viz-legend" data-legend="event"></ul>
+        <label class="check"><input type="checkbox" data-option="event-results"> Include results announcements ({{ results.peaks_with_earnings }} big news days)</label>
+      </figure>
+      <details class="viz-data">
+        <summary>View as table</summary>
         <div class="table-wrap">
-          <table class="markets-hypotheses">
-            <thead>
-              <tr><th scope="col">Hypothesis</th><th scope="col" class="numeric">Estimate</th>
-                <th scope="col">95% confidence interval</th><th scope="col" class="numeric">Observations</th>
-                <th scope="col">Interpretation</th></tr>
-            </thead>
+          <table>
+            <thead><tr><th scope="col">Day</th><th scope="col" class="numeric">Big news days</th><th scope="col" class="numeric">Usual news days</th><th scope="col" class="numeric">Difference</th></tr></thead>
             <tbody>
-              {% for item in results.hypotheses %}
+              {% for label in results.event.labels %}
                 <tr>
-                  <th scope="row"><small>{{ item.id }}</small> {{ item.label }}</th>
-                  <td class="numeric">{{ '%+.2f'|format(item.estimate) if item.estimate is not none else 'Unavailable' }}</td>
-                  <td class="markets-interval">{% if item.interval %}{{ '%+.2f'|format(item.interval[0]) }} to {{ '%+.2f'|format(item.interval[1]) }}{% else %}Unavailable{% endif %}</td>
-                  <td class="numeric">{{ item.n|count }}</td>
-                  <td>{{ item.conclusion }}</td>
+                  <th scope="row">{{ label.text }}</th>
+                  <td class="numeric">{{ m.estimate(results.event.series[0].points[loop.index0]) }} pp</td>
+                  <td class="numeric">{{ m.estimate(results.event.series[1].points[loop.index0]) }} pp</td>
+                  <td class="numeric">{{ m.estimate(results.event.difference[0].points[loop.index0]) if results.event.difference else '—' }}</td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-        <p class="markets-panel-note">An uncertainty range that crosses zero leaves the direction of the link unclear.</p>
+        <p class="viz-note">Average gap from the market in percentage points, with the 95% range. Leaving out results announcements: {{ results.peaks }} big news days and {{ results.event.usual_days|default('—') }} usual news days.</p>
       </details>
     </section>
 
-    <div class="markets-pair markets-section">
-      <section class="panel" aria-labelledby="markets-lag-heading">
-        <header class="panel-head">
-          <div>
-            <h2 id="markets-lag-heading">Which happened first?</h2>
-            <p>Share price moves before, on and after a busier news day</p>
-          </div>
-        </header>
-        {{ markets_chart(charts.lag[0], 'markets-lag-heading') }}
-        <p class="markets-panel-note">Higher dots mean that more news went with bigger price moves. The thin bars show how uncertain each estimate is.</p>
-        {% if charts.lag[1] and charts.lag[1].series %}
-          <details class="markets-alternate">
-            <summary>See whether shares did better or worse than the market</summary>
-            <h3 id="markets-lag-signed-heading">Direction of the move</h3>
-            {{ markets_chart(charts.lag[1], 'markets-lag-signed-heading') }}
-          </details>
-        {% endif %}
-      </section>
+    <section class="block" aria-labelledby="lag-heading">
+      <div class="block-head">
+        <div><h2 id="lag-heading">Which comes first, the news or the move? <span class="tags-inline">H1 · H2 · H3 · H4</span></h2></div>
+        {{ m.view_switch('lag', (('size', 'Size of the move'), ('direction', 'Direction (H4)')), 'Measure') }}
+      </div>
+      <div class="explain"><div class="explain-text">
+        <p>Each row pairs a day’s news with the shares’ move on a different day. The dot shows how closely the two go together, from −1 to +1; 0 means not at all. <strong>If the news came first, the row “1 day after” would stand out; if the move came first, “1 day before” would.</strong></p>
+      </div>{{ info('lag-more', 'Spearman rank correlation between news compared with usual and the gap from the market, with a 95% range from resampling blocks of 5 consecutive days. The shaded band marks values between −0.1 and +0.1, usually read as no link.') }}</div>
+      <figure class="chart-box"><div class="viz-canvas" data-chart="lag" data-view="size"></div>
+        <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements</label>
+      </figure>
+      <details class="viz-data">
+        <summary>View as table</summary>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Pair</th><th scope="col">Question</th><th scope="col" class="numeric">Size of the move</th><th scope="col" class="numeric">Direction</th></tr></thead>
+            <tbody>
+              {% for offset, text, id in m.OFFSET_ROWS %}
+                <tr><th scope="row">{{ text }}</th><td>{{ id }}{{ ' · H4' if offset == 0 }}</td>
+                  <td class="numeric">{{ m.estimate(results.lag.series[0].points[loop.index0]) }}</td>
+                  <td class="numeric">{{ m.estimate(results.lag.series[2].points[loop.index0]) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
 
-      <section class="panel" aria-labelledby="markets-event-heading">
-        <header class="panel-head">
-          <div>
-            <h2 id="markets-event-heading">How big were the moves?</h2>
-            <p>Average difference between a stock’s move and the wider market’s</p>
-          </div>
-        </header>
-        {% set event = charts.event[0] %}
-        {% if event and event.labels|length == 5 and event.series|length == 2 %}
-          <dl class="markets-comparison">
-            {% for series in event.series %}
-              {% set point = series.points[2] %}
-              <div>
-                <dt>{{ 'On big news days' if loop.first else 'On usual news days' }}</dt>
-                <dd>{{ '%.1f'|format(point[0]) ~ event.unit if point else 'Unavailable' }}</dd>
-              </div>
-            {% endfor %}
-          </dl>
-        {% endif %}
-        {{ markets_chart(event, 'markets-event-heading') }}
-        <p class="markets-panel-note">A big news day is one when a company gets much more coverage than it usually did over the previous 20 trading days.</p>
-        <details class="markets-alternate">
-          <summary>See whether shares did better or worse than the market</summary>
-          <h3 id="markets-event-signed-heading">Direction of the move around big news days</h3>
-          {{ markets_chart(charts.event[1], 'markets-event-signed-heading') }}
-        </details>
-        <details class="markets-alternate">
-          <summary>Include days around company results ({{ results.peaks_with_earnings }} big news days)</summary>
-          <h3 id="markets-event-all-heading">Size of the move around big news days</h3>
-          {{ markets_chart(charts.event_all[0], 'markets-event-all-heading') }}
-          <h3 id="markets-event-all-signed-heading">Direction of the move</h3>
-          {{ markets_chart(charts.event_all[1], 'markets-event-all-signed-heading') }}
-        </details>
-      </section>
-    </div>
-
-    <section class="panel markets-section" aria-labelledby="markets-companies-heading">
-      <header class="panel-head"><h2 id="markets-companies-heading">Explore a company</h2></header>
-      <ul class="markets-companies">
+    <section class="block" aria-labelledby="companies-heading">
+      <div class="block-head"><div><h2 id="companies-heading">Company by company</h2></div></div>
+      <div class="explain"><div class="explain-text">
+        <p>The same-day question (H1) for each company on its own. With about {{ (results.days) }} days each, single companies give only a rough guide. Select a company to see its news and its share price day by day.</p>
+      </div></div>
+      <figure class="chart-box"><div class="viz-canvas" data-chart="companies" data-markets-base="{{ url_for('markets.overview') }}"></div></figure>
+      <ul class="company-links">
         {% for company in results.companies %}
-          <li><a href="{{ url_for('markets.company', ticker=company.ticker) }}">
-            <span class="markets-ticker">{{ company.ticker }}</span>
-            <strong>{{ company.name }}</strong>
-            <span aria-hidden="true">→</span>
-          </a></li>
+          <li><a href="{{ url_for('markets.company', ticker=company.ticker) }}"><span class="ticker">{{ company.ticker }}</span> {{ company.name }}</a></li>
         {% endfor %}
       </ul>
     </section>
+
+    <section class="block answers" id="answers" aria-labelledby="answers-heading">
+      <div class="block-head"><h2 id="answers-heading">The four answers</h2></div>
+      <div class="explain"><div class="explain-text">
+        <p>{{ results.answer }}</p>
+        <p>Each dot is our best estimate of the link; the bar is its 95% range. <strong>When a bar crosses zero, the data cannot tell a link from no link.</strong></p>
+      </div>{{ info('answers-more', 'Estimates are Spearman rank correlations pooled across companies. The q value adjusts each p value for testing four questions at once (Benjamini–Hochberg); a result counts only if q is below 0.05.') }}</div>
+      <figure class="chart-box"><div class="viz-canvas" data-chart="answers"></div>
+        <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements</label>
+      </figure>
+      <ol class="answer-list">
+        {% for id in ('H1', 'H2', 'H3', 'H4') %}
+          {% set item = h.get(id) %}
+          {% if item %}
+            <li class="answer {{ m.verdict_class(item.interval) }}" id="answer-{{ id }}">
+              <p class="question-id"><span>{{ id }}</span> {{ m.QUESTIONS[id][1] }}</p>
+              <p class="answer-text">{{ item.conclusion }}</p>
+            </li>
+          {% endif %}
+        {% endfor %}
+      </ol>
+      <details class="viz-data">
+        <summary>View the numbers</summary>
+        <div class="table-wrap">
+          <table class="hypothesis-table">
+            <thead>
+              <tr>
+                <th scope="col">Question</th>
+                <th scope="col" class="numeric">Estimate {{ info('th-estimate', 'Spearman rank correlation, from −1 to +1. It ranks the days by news and by move and checks whether the two rankings agree. 0 means no link; about 0.1 is weak and 0.3 moderate.') }}</th>
+                <th scope="col">95% range {{ info('th-range', 'We resample the study days in blocks of 5 consecutive days 1,000 times and recompute the estimate each time. The middle 95% of those results is the range.') }}</th>
+                <th scope="col" class="numeric">Pairs {{ info('th-pairs', 'Company-day pairs used. H2 and H3 compare two different days, so each company loses one day at the edge of the period: the last day has no next day inside the period, the first has no previous day.') }}</th>
+                <th scope="col" class="numeric">q {{ info('th-q', 'The chance of an estimate at least this far from zero if there were no link, adjusted because we test four questions. Below 0.05 counts as a finding.') }}</th>
+                <th scope="col">Without results announcements</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in results.hypotheses %}
+                <tr>
+                  <th scope="row"><span class="question-id small"><span>{{ item.id }}</span></span> {{ m.QUESTIONS.get(item.id, (item.label,))[0] }}</th>
+                  <td class="numeric">{{ '%+.2f'|format(item.estimate) if item.estimate is not none else '—' }}</td>
+                  <td>{% if item.interval %}{{ '%+.2f'|format(item.interval[0]) }} to {{ '%+.2f'|format(item.interval[1]) }}{% else %}—{% endif %}</td>
+                  <td class="numeric">{{ item.n|count }}</td>
+                  <td class="numeric">{{ '%.2f'|format(item.q) if item.q is not none else '—' }}</td>
+                  <td>{{ m.estimate(item.without_earnings) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="block" aria-labelledby="scope-heading">
+      <div class="block-head"><h2 id="scope-heading">What this study covers, and what it cannot tell</h2></div>
+      <div class="scope-grid">
+        <div class="chart-box text-block">
+          <h3>What we study</h3>
+          <ul>
+            <li>{{ results.companies|length }} large US companies from the Dow Jones index, listed on the New York Stock Exchange or Nasdaq, chosen because GNews finds enough articles about them every day.</li>
+            <li>The wider market is SPY, a fund that tracks the S&amp;P 500. It includes these companies alongside about 490 others.</li>
+            <li>English-language articles found by GNews, counted between two 16:00 closes in New York.</li>
+            <li>Adjusted daily closing prices; results announcement dates from SEC filings.</li>
+            <li>The official result covers {{ results.start|day_label('year') }} – {{ (results.official_as_of or results.through)|day_label('year') }}; the page is updated every evening after that.</li>
+          </ul>
+        </div>
+        <div class="chart-box text-block">
+          <h3>What it cannot tell</h3>
+          <ul>
+            <li>Whether news moves prices or prices create news: it measures association, not cause, and it does not predict prices.</li>
+            <li>Whether the news was good or bad: we count articles, we do not read their tone.</li>
+            <li>The order of events within the same 24 hours: news and move on the “same day” share one window.</li>
+            <li>Anything about smaller companies, other languages or a longer period: this is one quarter with one results season.</li>
+            <li>Exact coverage: GNews sees a sample of English-language news, its counts are estimates, and company searches can include unrelated stories.</li>
+            <li>Stocks that usually move more than the market: we assume each one follows the market one for one.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <script type="application/json" id="markets-data">{{ data|tojson }}</script>
   {% else %}
-    <section class="panel source-card">
+    <section class="chart-box">
       <h2>Results pending</h2>
       <p>The first study results will appear once the news and market data are ready.</p>
     </section>
   {% endif %}
-
-  <section class="panel source-card markets-section">
-    <h2>How the comparison works</h2>
-    <p>We use SPY, a fund that tracks large US companies, as a measure of the wider market. For example, if the market rises 1% while a company’s shares fall 2%, the gap is 3 percentage points.</p>
-    <p>GNews gives us an estimated count from a sample of English-language news. Searches can miss relevant stories or pick up unrelated ones. The study also covers a short period.</p>
-    <p>News windows end at 16:00 in New York. Publication times are shown in Rome time.</p>
-    <p>This study measures association, not causation. It does not predict prices.</p>
-  </section>
 {% endblock %}

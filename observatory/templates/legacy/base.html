@@ -10,9 +10,6 @@
   {% if request.endpoint == 'home' %}
     <script defer src="{{ url_for('static', filename='dashboard-pagination.js') }}"></script>
   {% endif %}
-  {% if request.blueprint == 'markets' %}
-    <script defer src="{{ url_for('static', filename='markets-chart.js') }}"></script>
-  {% endif %}
 </head>
 <body class="view-{{ request.endpoint or 'unknown' }}">
   <a class="skip-link" href="#main">Skip to content</a>

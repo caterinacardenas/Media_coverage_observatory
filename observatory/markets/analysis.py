@@ -188,7 +188,8 @@ def chart(series, unit="", reference=0, center="Same day"):
 
 def series(label, entries, color, *, dashed=False, signed=False, scale=1.0):
     return {"label": label, "color": color, "dashed": dashed, "signed": signed,
-            "points": [point(entry, scale) for entry in entries]}
+            "points": [point(entry, scale) for entry in entries],
+            "n": [entry["n"] if entry else 0 for entry in entries]}
 
 
 def verdict(entry, positive, negative, unclear):
@@ -201,6 +202,45 @@ def verdict(entry, positive, negative, unclear):
     return unclear
 
 
+def event_difference(panel, peaks, usual, series, offset, repetitions):
+    """Mean on big news days minus mean on usual days, both resampled with the same blocks of days."""
+    values, groups, days = [], [], []
+    for group, events in ((1, peaks), (0, usual)):
+        for company, t in events:
+            u = t + offset
+            if panel.first <= u <= panel.last and not np.isnan(series[company, u]):
+                values.append(series[company, u])
+                groups.append(group)
+                days.append(t - panel.first)
+    values, groups, days = np.array(values), np.array(groups), np.array(days, dtype=int)
+
+    def difference(rows):
+        chosen, flags = values[rows], groups[rows]
+        if not flags.any() or flags.all():
+            return math.nan
+        return float(chosen[flags == 1].mean() - chosen[flags == 0].mean())
+
+    everything = np.arange(len(values))
+    estimate = difference(everything) if len(values) else math.nan
+    draws = stats.bootstrap(difference, days, len(panel.days), repetitions=repetitions) \
+        if (groups == 1).sum() >= 3 else np.array([])
+    return dict(stats.interval(estimate, draws), n=int((groups == 1).sum()))
+
+
+def event_values(panel, peaks):
+    """Every big news day with the gap from the market (signed, %) two days before to two days after."""
+    rows = []
+    for company, t in peaks:
+        gaps = []
+        for offset in OFFSETS:
+            u = t + offset
+            value = panel.ar[company, u] if panel.first <= u <= panel.last else math.nan
+            gaps.append(None if np.isnan(value) else round(float(value) * 100, 2))
+        rows.append({"ticker": panel.tickers[company], "day": panel.calendar[t].isoformat(),
+                     "results": bool(panel.earnings[company, t]), "gaps": gaps})
+    return rows
+
+
 def event_chart(panel, *, exclude_earnings, repetitions):
     absolute = np.abs(panel.ar)
     peaks, usual = panel.peaks(exclude_earnings=exclude_earnings), panel.usual(exclude_earnings=exclude_earnings)
@@ -209,12 +249,49 @@ def event_chart(panel, *, exclude_earnings, repetitions):
         for name, events in (("peaks", peaks), ("usual", usual))
         for measure, values in (("abs", absolute), ("signed", panel.ar))
     }
-    return len(peaks), means, chart([
+    differences = {measure: [event_difference(panel, peaks, usual, values, offset, repetitions) for offset in OFFSETS]
+                   for measure, values in (("abs", absolute), ("signed", panel.ar))}
+    result = chart([
         series("Around big news days", means["peaks", "abs"], 0, scale=100),
         series("Around usual news days", means["usual", "abs"], 1, dashed=True, scale=100),
         series("Around big news days", means["peaks", "signed"], 0, signed=True, scale=100),
         series("Around usual news days", means["usual", "signed"], 1, dashed=True, signed=True, scale=100),
     ], "%", center="News day")
+    result["difference"] = [
+        series("Big news days minus usual days", differences["abs"], 0, scale=100),
+        series("Big news days minus usual days", differences["signed"], 0, signed=True, scale=100),
+    ]
+    result["events"] = event_values(panel, peaks)
+    result["usual_days"] = len(usual)
+    return len(peaks), means, result
+
+
+def thirds(xs, ys):
+    """Average gap from the market (%) on the third of days with the most news and on the third with the least."""
+    size = len(xs) // 3
+    if size < 3:
+        return None
+    order = np.argsort(xs, kind="mergesort")
+    quiet, busy = ys[order[:size]], ys[order[-size:]]
+    return {"days": int(size), "busy": round(float(busy.mean()) * 100, 2), "quiet": round(float(quiet.mean()) * 100, 2)}
+
+
+def day_points(panel):
+    """One row per company and study day for the scatter plots and the company pages."""
+    rows = []
+    for company, ticker in enumerate(panel.tickers):
+        for t in panel.days:
+            z, ar, articles = panel.z[company, t], panel.ar[company, t], panel.articles[company, t]
+            rows.append({
+                "ticker": ticker, "day": panel.calendar[t].isoformat(),
+                "articles": None if np.isnan(articles) else int(articles),
+                "z": None if np.isnan(z) else round(float(z), 2),
+                "gap": None if np.isnan(ar) else round(float(ar) * 100, 2),
+                "results": bool(panel.earnings[company, t]),
+                "announcement": bool(panel.announcements[company, t]),
+                "peak": bool(not np.isnan(z) and z > PEAK),
+            })
+    return rows
 
 
 def company_rows(panel, companies, repetitions):
@@ -232,7 +309,8 @@ def company_rows(panel, companies, repetitions):
         draws = stats.bootstrap(lambda chosen: stats.spearman(xs[chosen], ys[chosen]), days, len(panel.days),
                                 repetitions=repetitions) if len(xs) >= 3 else np.array([])
         rows.append(dict(stats.interval(estimate, draws), n=int(len(xs)), ticker=ticker,
-                         name=companies[ticker]["name"], query=companies[ticker]["query"]))
+                         name=companies[ticker]["name"], query=companies[ticker]["query"],
+                         thirds=thirds(xs, ys)))
     q, significant = stats.benjamini_hochberg([row["p"] for row in rows])
     for row, value, flag in zip(rows, q, significant):
         row["q"] = float(value)
@@ -350,6 +428,8 @@ def analyze(store, companies, *, cutoff=None, now=None, repetitions=REPETITIONS)
         "regression": regression(panel),
         "robustness_unique_outlets": point(robustness) and {"same_day": point(robustness), "n": robustness["n"]},
         "companies": company_rows(panel, companies, max(200, repetitions // 2)),
+        "points": day_points(panel),
+        "thresholds": {"peak": PEAK, "usual": USUAL, "baseline_days": BASELINE_DAYS},
         "limits": list(LIMITS),
     }
     return clean(results), panel

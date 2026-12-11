@@ -251,7 +251,7 @@ class AnalysisTests(unittest.TestCase):
         self.assertNotIn(b"All categories", categories.get("/markets/AAA").data)
         company = client.get("/markets/AAA")
         self.assertEqual(company.status_code, 200)
-        for text in (b"Alpha Corp", b"Wider market (SPY)", b"Missing", b"Quarterly results"):
+        for text in (b"Alpha Corp", b"SPY (start = 100)", b"No data", b"\xc2\xb7 results"):
             self.assertIn(text, company.data)
 
 

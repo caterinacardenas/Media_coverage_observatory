@@ -131,3 +131,12 @@ La conclusione non cambia togliendo Microsoft (decisione 6) né restringendo la 
 ## Prossimi passi
 
 L'aggiornamento giornaliero continua. Dopo l'8 dicembre i risultati sono provvisori e si leggono nella pagina `/markets`. Con più sedute gli intervalli si restringono: se un legame dovesse emergere, si vedrà lì.
+
+## Aggiunte per la pagina (11 dicembre 2026)
+
+Le nuove viste della pagina non cambiano le stime del protocollo. Il file dei risultati contiene in più:
+
+- `points`: una riga per azienda e giorno di studio (copertura rispetto al solito, scarto dal mercato con segno, giorni dei risultati, picchi), usata dai grafici a punti;
+- `event.events`: ogni giorno di picco con lo scarto dal mercato da due giorni prima a due giorni dopo;
+- `event.difference`: differenza fra la media dei giorni di picco e quella dei giorni normali, con intervallo al 95% dallo stesso bootstrap a blocchi di 5 giorni, ricampionando insieme i due gruppi. È un riassunto **esplorativo**, non un'ipotesi del protocollo;
+- `companies[].thirds`: scarto medio nel terzo dei giorni con più notizie e nel terzo con meno, per azienda (descrittivo).

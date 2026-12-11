@@ -1,53 +1,74 @@
-{% macro markets_chart(chart, heading_id) %}
-{% if chart and chart.labels and chart.series %}
-<div class="chart markets-chart" data-markets-chart>
-  <div class="canvas-wrap">
-    <canvas tabindex="0" aria-labelledby="{{ heading_id }}" aria-describedby="{{ heading_id }}-hint"></canvas>
-    <div class="chart-tooltip" aria-live="polite" hidden></div>
-  </div>
-  <p id="{{ heading_id }}-hint" class="visually-hidden">Use the left and right arrow keys to inspect each value.</p>
-  <ul class="chart-legend markets-legend">
-    {% for series in chart.series %}
-      <li><span class="markets-swatch series-{{ series.color }}{% if series.dashed %} dashed{% endif %}" aria-hidden="true"></span>{{ series.label }}</li>
+{# Shared pieces of the coverage and markets pages. #}
+
+{% set QUESTIONS = {
+  'H1': ('Same day', 'On days with more news than usual, do the shares move further from the market?'),
+  'H2': ('News first', 'Is a day with more news followed by a bigger move the next day?'),
+  'H3': ('Move first', 'Is a big move followed by more news the next day?'),
+  'H4': ('Direction', 'On days with more news, do the shares do better or worse than the market?'),
+} %}
+
+{% set OFFSET_ROWS = (
+  (-2, 'Move 2 days before the news', ''),
+  (-1, 'Move 1 day before the news', 'H3'),
+  (0, 'Move on the same day', 'H1'),
+  (1, 'Move 1 day after the news', 'H2'),
+  (2, 'Move 2 days after the news', ''),
+) %}
+
+{# A small timeline: the news day in the middle, the day before and after on either side.
+   It shows which two things each hypothesis compares, in words and not only in shape. #}
+{% macro question_glyph(id) %}
+  {% set news = 1 %}
+  {% set move = {'H1': 1, 'H2': 2, 'H3': 0, 'H4': 1}[id] %}
+  <svg class="glyph" viewBox="0 0 210 74" role="img" aria-label="{{ {'H1': 'News and move on the same day', 'H2': 'News on one day, move on the next day', 'H3': 'Move on one day, news on the next day', 'H4': 'News and the direction of the move on the same day'}[id] }}">
+    {% for label in ('Day before', 'News day', 'Day after') %}
+      <text class="glyph-day{{ ' current' if loop.index0 == news }}" x="{{ 35 + 70 * loop.index0 }}" y="70" text-anchor="middle">{{ label }}</text>
+      <line class="glyph-axis" x1="{{ 70 * loop.index0 + 4 }}" x2="{{ 70 * loop.index0 + 66 }}" y1="56" y2="56"></line>
     {% endfor %}
-  </ul>
-  <details class="chart-data" open>
-    <summary>Show the numbers behind this chart</summary>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th scope="col">{{ 'Trading day' if chart.labels[0].day else 'Compared with the news day' }}</th>
-            {% for series in chart.series %}<th scope="col">{{ series.label }}</th>{% endfor %}
-          </tr>
-        </thead>
-        <tbody>
-          {% for label in chart.labels %}
-            {% set idx = loop.index0 %}
-            <tr>
-              <th scope="row">
-                {{ label.day|day_label('year') if label.day else label.text }}
-                {% if label.offset is defined %}<small>({{ '%+d'|format(label.offset) if label.offset else '0' }})</small>{% endif %}
-                {% if label.earnings %}<small>• Quarterly results</small>{% endif %}
-                {% if label.peak %}<small>• Big news day</small>{% endif %}
-                {% if label.early_close %}<small>• Early close</small>{% endif %}
-                {% if label.truncated %}<small>• First page capped</small>{% endif %}
-              </th>
-              {% for series in chart.series %}
-                {% set point = series.points[idx] %}
-                <td>{% if point is not none %}
-                  {{ point[0] }}{{ chart.unit }}
-                  {% if point|length == 3 %}<small>({{ point[1] }} to {{ point[2] }})</small>{% endif %}
-                {% else %}Missing{% endif %}</td>
-              {% endfor %}
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </details>
-  <script type="application/json">{{ chart|tojson }}</script>
-</div>
-{% else %}
-<p class="empty">There are too few observations to show this chart.</p>
-{% endif %}
+    <rect class="glyph-news" x="{{ 70 * news + 14 }}" y="6" width="42" height="18" rx="3"></rect>
+    <text class="glyph-label on-mark" x="{{ 70 * news + 35 }}" y="19" text-anchor="middle">News</text>
+    <rect class="glyph-move" x="{{ 70 * move + 14 }}" y="30" width="42" height="18" rx="3"></rect>
+    <text class="glyph-label" x="{{ 70 * move + 35 }}" y="43" text-anchor="middle">{{ '± Move' if id == 'H4' else 'Move' }}</text>
+  </svg>
 {% endmacro %}
+
+{# Day-by-day reading of the news window: both the article count and the price move of a trading
+   day span the same 24 hours, from one 16:00 close in New York to the next. #}
+{% macro window_diagram() %}
+  <svg class="window-diagram" viewBox="0 0 640 150" role="img" aria-labelledby="window-diagram-title">
+    <title id="window-diagram-title">The news window of Tuesday and Tuesday's share move both run from Monday's 16:00 close to Tuesday's 16:00 close in New York.</title>
+    {% for day in ('Monday', 'Tuesday', 'Wednesday') %}
+      <text class="wd-day" x="{{ 110 + 200 * loop.index0 }}" y="16" text-anchor="middle">{{ day }}</text>
+    {% endfor %}
+    {% for x in (170, 370, 570) %}
+      <line class="wd-close" x1="{{ x }}" x2="{{ x }}" y1="24" y2="132"></line>
+      <text class="wd-close-label" x="{{ x }}" y="146" text-anchor="middle">16:00 close</text>
+    {% endfor %}
+    <text class="wd-row" x="6" y="52">Articles</text>
+    <rect class="wd-news" x="170" y="36" width="200" height="24" rx="3"></rect>
+    <text class="wd-in" x="270" y="52" text-anchor="middle">counted for Tuesday</text>
+    <text class="wd-row" x="6" y="94">Shares</text>
+    <rect class="wd-move" x="170" y="78" width="200" height="24" rx="3"></rect>
+    <text class="wd-in dark" x="270" y="94" text-anchor="middle">Tuesday's move</text>
+    <circle class="wd-article" cx="214" cy="120" r="4"></circle>
+    <text class="wd-note" x="224" y="124">Monday 19:00: “Shares fell today”</text>
+  </svg>
+{% endmacro %}
+
+{% macro view_switch(chart, views, label) %}
+  <div class="view-switch" role="group" aria-label="{{ label }}" data-switch="{{ chart }}">
+    {% for value, text in views %}
+      <button type="button" data-view="{{ value }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ text }}</button>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro estimate(point) -%}
+  {%- if point and point[0] is not none -%}
+    {{ '%+.2f'|format(point[0]) }}{% if point|length == 3 %} <span class="range">({{ '%+.2f'|format(point[1]) }} to {{ '%+.2f'|format(point[2]) }})</span>{% endif %}
+  {%- else -%}Unavailable{%- endif -%}
+{%- endmacro %}
+
+{% macro verdict_class(interval) -%}
+  {%- if not interval -%}unknown{%- elif interval[0] > 0 -%}positive{%- elif interval[1] < 0 -%}negative{%- else -%}unclear{%- endif -%}
+{%- endmacro %}

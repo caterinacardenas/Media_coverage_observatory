@@ -1,0 +1,48 @@
+{# Headlines of the selected trading day. Rendered inside the company page and on its own when the
+   page script swaps the selected day without a full reload (?fragment=articles). #}
+{% if selected %}
+  {% set index = days.index(selected) %}
+  {% set before = days[index - 1] if index > 0 else none %}
+  {% set after = days[index + 1] if index + 1 < days|length else none %}
+  <div class="block-head">
+    <div>
+      <h2 id="day-heading">Headlines <span class="sep">·</span> <span class="when">{{ selected.day|day_label('year') }}</span></h2>
+      <p class="subtitle">
+        {% if selected.articles is none %}No data for this day: the news request failed.
+        {% else %}GNews found about {{ selected.articles|count }} {{ 'article' if selected.articles == 1 else 'articles' }}{% if selected.stored %}; we keep the {{ selected.stored }} most recent{% endif %}.{% endif %}
+        {% if selected.peak %} Big news day.{% endif %}{% if selected.announcement %} Results announcement.{% endif %}
+        {% if selected.gap is not none %} Shares {{ 'beat' if selected.gap > 0 else 'trailed' }} the market by {{ '%.2f'|format(selected.gap|abs) }} percentage points.{% endif %}
+      </p>
+    </div>
+    <nav class="day-nav" aria-label="Trading days">
+      {% if before %}<a href="?day={{ before.day }}#day-articles" data-day="{{ before.day }}">← Previous day</a>{% else %}<span>← Previous day</span>{% endif %}
+      {% if after %}<a href="?day={{ after.day }}#day-articles" data-day="{{ after.day }}">Next day →</a>{% else %}<span>Next day →</span>{% endif %}
+    </nav>
+  </div>
+  <div class="explain"><div class="explain-text">
+    <p>For each trading day we keep the first page of results that GNews returns: the {{ 25 }} most recent articles published before the 16:00 close in New York, newest first. They show what the coverage was about; they are not a ranking of the most important stories.</p>
+  </div></div>
+  <div class="chart-box">
+    {% if articles %}
+      <ol class="headline-list" start="{{ (page.number - 1) * page_size + 1 }}">
+        {% for article in articles %}
+          <li>
+            <a href="{{ article.url }}" target="_blank" rel="noopener noreferrer">{{ article.title }}</a>
+            <span class="headline-meta">{{ article.publisher }} · {{ article.published_at|local_time }} Rome time</span>
+          </li>
+        {% endfor %}
+      </ol>
+      <div class="list-controls">
+        <span>Showing {{ (page.number - 1) * page_size + 1 }}–{{ (page.number - 1) * page_size + articles|length }} of {{ selected.stored }} stored headlines</span>
+        <span class="pagination">
+          {% if page.number > 1 %}<a href="?day={{ selected.day }}&amp;page={{ page.number - 1 }}#day-articles" data-day="{{ selected.day }}" data-page="{{ page.number - 1 }}">Previous 5</a>{% endif %}
+          {% if page.number < page.count %}<a href="?day={{ selected.day }}&amp;page={{ page.number + 1 }}#day-articles" data-day="{{ selected.day }}" data-page="{{ page.number + 1 }}">Next 5</a>{% endif %}
+        </span>
+      </div>
+    {% else %}
+      <p class="empty">No headlines are stored for this day.</p>
+    {% endif %}
+  </div>
+{% else %}
+  <p class="empty">No trading days are available for this company yet.</p>
+{% endif %}
