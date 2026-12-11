@@ -7,14 +7,6 @@
   'H4': ('Direction', 'On days with more news, do the shares do better or worse than the market?'),
 } %}
 
-{% set OFFSET_ROWS = (
-  (-2, 'Move 2 days before the news', ''),
-  (-1, 'Move 1 day before the news', 'H3'),
-  (0, 'Move on the same day', 'H1'),
-  (1, 'Move 1 day after the news', 'H2'),
-  (2, 'Move 2 days after the news', ''),
-) %}
-
 {# A small timeline: the news day in the middle, the day before and after on either side.
    It shows which two things each hypothesis compares, in words and not only in shape. #}
 {% macro question_glyph(id) %}

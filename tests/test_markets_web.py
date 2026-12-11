@@ -46,7 +46,7 @@ class MarketsWebTests(unittest.TestCase):
         self.assertEqual(overview.status_code, 200)
         for label in (b"Example data", b"When a company is in the news", b"The four questions", b"How we measure",
                       b"When each company made news, day by day",
-                      b"Which comes first, the news or the move?", b"The four answers", b"View the numbers",
+                      b"The four answers", b"View the numbers",
                       b"What it cannot tell", b'id="markets-data"', b"answer-H4"):
             self.assertIn(label, overview.data)
         self.assertNotIn(b"All categories", overview.data)

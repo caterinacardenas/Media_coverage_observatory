@@ -142,36 +142,6 @@
       </details>
     </section>
 
-    <section class="block" aria-labelledby="lag-heading">
-      <div class="block-head">
-        <div><h2 id="lag-heading">Which comes first, the news or the move? <span class="tags-inline">H1 · H2 · H3 · H4</span></h2></div>
-        {{ m.view_switch('lag', (('size', 'Size of the move'), ('direction', 'Direction (H4)')), 'Measure') }}
-      </div>
-      <div class="explain"><div class="explain-text">
-        <p>This chart uses <strong>all trading days</strong>, not only big news days. Each row keeps the news day fixed and looks at the shares’ move on a different day: for news on a Wednesday, “Move 1 day before” is Tuesday’s move and “Move 1 day after” is Thursday’s. The dot shows how closely news and move go together across all days, from −1 to +1; 0 means not at all.</p>
-        <p><strong>If the news came first, the row “1 day after” would stand out; if the move came first, “1 day before” would.</strong> For example, “Move 1 day before the news” asks: when a company’s shares move a lot on Tuesday, does it get more news than usual on Wednesday?</p>
-      </div>{{ info('lag-more', 'Spearman rank correlation between news compared with usual and the gap from the market, with a 95% range from resampling blocks of 5 consecutive days. The shaded band marks values between −0.1 and +0.1, usually read as no link.') }}</div>
-      <figure class="chart-box"><div class="viz-canvas" data-chart="lag" data-view="size"></div>
-        {{ m.forest_legend() }}
-        <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements</label>
-      </figure>
-      <details class="viz-data">
-        <summary>View as table</summary>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th scope="col">Pair</th><th scope="col">Question</th><th scope="col" class="numeric">Size of the move</th><th scope="col" class="numeric">Direction</th></tr></thead>
-            <tbody>
-              {% for offset, text, id in m.OFFSET_ROWS %}
-                <tr><th scope="row">{{ text }}</th><td>{{ id }}{{ ' · H4' if offset == 0 }}</td>
-                  <td class="numeric">{{ m.estimate(results.lag.series[0].points[loop.index0]) }}</td>
-                  <td class="numeric">{{ m.estimate(results.lag.series[2].points[loop.index0]) }}</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </section>
-
     <section class="block" aria-labelledby="companies-heading">
       <div class="block-head"><div><h2 id="companies-heading">Company by company</h2></div></div>
       <div class="explain"><div class="explain-text">
@@ -190,6 +160,7 @@
       <div class="explain"><div class="explain-text">
         <p>{{ results.answer }}</p>
         <p>Each dot is our best estimate of the link; the bar is its 95% range. <strong>When a bar crosses zero, the data cannot tell a link from no link.</strong></p>
+        <p>All four answers use every trading day, not only big news days. H2 and H3 pair a day’s news with the shares’ move on a different day: for news on a Wednesday, H2 looks at Thursday’s move and H3 at Tuesday’s.</p>
       </div>{{ info('answers-more', 'Estimates are Spearman rank correlations pooled across companies. The q value adjusts each p value for testing four questions at once (Benjamini–Hochberg); a result counts only if q is below 0.05.') }}</div>
       <figure class="chart-box"><div class="viz-canvas" data-chart="answers"></div>
         {{ m.forest_legend() }}

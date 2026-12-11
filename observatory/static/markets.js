@@ -13,14 +13,6 @@
   };
   const OFFSETS = [-2, -1, 0, 1, 2];
   const OFFSET_TEXT = { "-2": "2 days before", "-1": "1 day before", 0: "News day", 1: "1 day after", 2: "2 days after" };
-  const LAG_ROWS = [
-    "Move 2 days before the news", "Move 1 day before the news · H3", "Move on the same day · H1",
-    "Move 1 day after the news · H2", "Move 2 days after the news",
-  ];
-  const LAG_ROWS_SIGNED = [
-    "Move 2 days before the news", "Move 1 day before the news", "Move on the same day · H4",
-    "Move 1 day after the news", "Move 2 days after the news",
-  ];
   const QUESTIONS = { H1: "H1 · Same day", H2: "H2 · News first", H3: "H3 · Move first", H4: "H4 · Direction" };
   const civil = (day) => new Date(`${day}T12:00:00Z`);
   const dayShort = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
@@ -209,17 +201,6 @@
     crosses: !point || point.length < 3 || (point[1] <= 0 && point[2] >= 0),
   });
 
-  function lagChart(node, data, view, withoutResults) {
-    const width = widthOf(node);
-    const index = (view === "direction" ? 2 : 0) + (withoutResults ? 1 : 0);
-    const short = narrow(width);
-    const labels = (view === "direction" ? LAG_ROWS_SIGNED : LAG_ROWS)
-      .map((text) => short ? text.replace("Move ", "").replace(" the news", "").replace("on the same day", "Same day") : text);
-    const rows = data.lag.series[index].points.map((point, position) => forestRow(labels[position], point));
-    return forest(rows, { width, marginLeft: short ? 118 : 230,
-      label: short ? "Link, −1 to +1 →" : view === "direction" ? "← Worse than the market with more news · link · better →" : "← Smaller moves with more news · link · bigger moves →" });
-  }
-
   function answersChart(node, data, withoutResults) {
     const width = widthOf(node);
     const rows = data.hypotheses.map((item) => forestRow(QUESTIONS[item.id] || item.id,
@@ -386,7 +367,6 @@
         calendar: (node) => calendar(node, data, state.views.calendar || "news"),
         scatter: (node) => scatter(node, data, state.views.scatter || "size"),
         event: (node) => eventChart(node, data, state.views.event || "average", !!state.options["event-results"]),
-        lag: (node) => lagChart(node, data, state.views.lag || "size", !!state.options.clean),
         answers: (node) => answersChart(node, data, !!state.options.clean),
         companies: (node) => companiesChart(node, data),
       };
