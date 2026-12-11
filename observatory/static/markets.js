@@ -311,6 +311,75 @@
     }));
   }
 
+  // Calendar heatmap: companies × trading days. Classes follow the study's own definitions
+  // (usual = within 1 sd, big news day = above 2 sd), so the colors read as words, not as a ramp.
+  function resolved(variable) {
+    return getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+  }
+
+  const NEWS_CLASSES = [
+    { label: "Less than usual", test: (z) => z < -1 },
+    { label: "Usual", test: (z) => z <= 1 },
+    { label: "More than usual", test: (z) => z <= 2 },
+    { label: "Big news day", test: () => true },
+  ];
+  const MOVE_CLASSES = [
+    { label: "2+ pp worse than the market", test: (g) => g < -2 },
+    { label: "1–2 pp worse", test: (g) => g < -1 },
+    { label: "Within 1 pp of the market", test: (g) => g <= 1 },
+    { label: "1–2 pp better", test: (g) => g <= 2 },
+    { label: "2+ pp better than the market", test: () => true },
+  ];
+
+  function calendarColors(view) {
+    const surface = resolved("--surface");
+    const mark = resolved("--viz-mark");
+    const accent = resolved("--viz-accent");
+    const toward = (color, amount) => d3.interpolateRgb(surface, color)(amount);
+    if (view === "moves") return [accent, toward(accent, 0.45), resolved("--viz-track"), toward(mark, 0.45), mark];
+    return [resolved("--viz-track"), toward(mark, 0.25), toward(mark, 0.6), mark];
+  }
+
+  function calendar(node, data, view) {
+    const width = widthOf(node);
+    const moves = view === "moves";
+    const classes = moves ? MOVE_CLASSES : NEWS_CLASSES;
+    const colors = calendarColors(view);
+    const names = Object.fromEntries(data.companies.map((company) => [company.ticker, company.name]));
+    const rows = data.points.map((row) => {
+      const value = moves ? row.gap : row.z;
+      const index = value === null ? -1 : classes.findIndex((item) => item.test(value));
+      return { ...row, name: names[row.ticker] || row.ticker, value, index };
+    });
+    const days = [...new Set(rows.map((row) => row.day))].sort();
+    const order = data.companies.map((company) => company.name);
+    const base = node.dataset.marketsBase || "/markets";
+    const compact = narrow(width);
+    legend("calendar", [
+      ...classes.map((item, index) => [KEY.bar(colors[index]), item.label]),
+      ...(moves ? [[KEY.dot("var(--ink)"), "Big news day"]] : []),
+      [KEY.diamond("var(--ink)"), "Results announcement"], [KEY.hatch(), "No data"],
+    ]);
+    return hatch((pattern) => Plot.plot({
+      width, height: 30 * order.length + 40, marginLeft: compact ? 52 : 150, marginRight: 8, marginBottom: 28,
+      x: { type: "band", domain: days, padding: 0.08, ticks: dayTicks(days.map((day) => ({ day })), width), tickFormat: (day) => dayShort.format(civil(day)), label: null },
+      y: { domain: order, label: null, tickSize: 0, padding: 0.1, tickFormat: compact ? (name) => (data.companies.find((company) => company.name === name) || {}).ticker || name : (name) => name },
+      marks: [
+        Plot.cell(rows.filter((row) => row.index < 0), { x: "day", y: "name", fill: pattern }),
+        Plot.cell(rows.filter((row) => row.index >= 0), {
+          x: "day", y: "name", fill: (row) => colors[row.index], inset: 0.5,
+          href: (row) => `${base}/${encodeURIComponent(row.ticker)}?day=${row.day}#day-articles`,
+        }),
+        Plot.dot(rows.filter((row) => row.peak), { x: "day", y: "name", r: compact ? 1.6 : 2.4, fill: moves ? C.ink : C.surface }),
+        Plot.dot(rows.filter((row) => row.announcement), { x: "day", y: "name", r: compact ? 3 : 4.5, symbol: "diamond", stroke: C.ink, strokeWidth: 1.3 }),
+        Plot.tip(rows, Plot.pointer({ x: "day", y: "name", title: (row) => `${row.name} · ${dayLong.format(civil(row.day))}\n` +
+          (row.articles === null ? "No article count" : `${count.format(row.articles)} articles found`) +
+          (row.z === null ? "" : `\nNews vs usual: ${signed(row.z, 1)} sd`) + (row.gap === null ? "\nNo price data" : `\nGap from the market: ${pp(row.gap)}`) +
+          (row.peak ? "\nBig news day" : "") + (row.announcement ? "\nResults announcement" : "") + "\nSelect to open the company on this day" })),
+      ],
+    }));
+  }
+
   // ---------- Wiring ----------
 
   const state = { views: {}, options: {} };
@@ -320,6 +389,7 @@
     if (overview) {
       const data = JSON.parse(overview.textContent);
       const charts = {
+        calendar: (node) => calendar(node, data, state.views.calendar || "news"),
         scatter: (node) => scatter(node, data, state.views.scatter || "size"),
         event: (node) => eventChart(node, data, state.views.event || "average", !!state.options["event-results"]),
         lag: (node) => lagChart(node, data, state.views.lag || "size", !!state.options.clean),

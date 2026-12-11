@@ -77,6 +77,19 @@
 
     <h2 class="part-heading">What the data show</h2>
 
+    <section class="block" aria-labelledby="calendar-heading">
+      <div class="block-head">
+        <div><h2 id="calendar-heading">When each company made news, day by day</h2></div>
+        {{ m.view_switch('calendar', (('news', 'News'), ('moves', 'Share moves')), 'What the colors show') }}
+      </div>
+      <div class="explain"><div class="explain-text">
+        <p>One row per company, one square per trading day. <strong>Darker squares are days with more news than usual for that company</strong>; a dot marks a big news day. Switch to “Share moves” to color the same squares by how the shares did against the market, and compare where the dark squares fall.</p>
+      </div>{{ info('calendar-more', 'News levels follow the study’s definitions: usual means within 1 standard deviation of the previous 20 trading days, a big news day is more than 2 above. A diamond marks a results announcement. Hatched squares are days without data, not zero. Select a square to open that company on that day; each company page has the numbers as a table.') }}</div>
+      <figure class="chart-box"><div class="viz-canvas" data-chart="calendar" data-markets-base="{{ url_for('markets.overview') }}"></div>
+        <ul class="viz-legend" data-legend="calendar"></ul>
+      </figure>
+    </section>
+
     <section class="block" aria-labelledby="scatter-heading">
       <div class="block-head">
         <div><h2 id="scatter-heading">News and share moves, one dot per company and day <span class="tags-inline">H1 · H4</span></h2></div>
