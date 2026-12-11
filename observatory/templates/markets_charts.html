@@ -7,6 +7,13 @@
   'H4': ('Direction', 'On days with more news, do the shares do better or worse than the market?'),
 } %}
 
+{% set PANEL_TITLES = {
+  'H1': 'Same day: news and move on the same day',
+  'H2': 'News first: the news, then the next day’s move',
+  'H3': 'Move first: the previous day’s move, then the news',
+  'H4': 'Direction: news and the move’s direction, same day',
+} %}
+
 {# A small timeline: the news day in the middle, the day before and after on either side.
    It shows which two things each hypothesis compares, in words and not only in shape. #}
 {% macro question_glyph(id) %}

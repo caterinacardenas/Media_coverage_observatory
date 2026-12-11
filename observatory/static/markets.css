@@ -136,3 +136,7 @@ code { font-size: 0.85em; background: var(--surface-sunken); padding: 0.05rem 0.
 .fk-band { fill: var(--surface-sunken); stroke: var(--viz-axis); stroke-width: 0.5; }
 [hidden] { display: none !important; }
 .markets-kpis .kpi-period { justify-content: center; }
+.multiples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1.6rem; }
+.multiple { min-width: 0; }
+.multiple-title.question-id { text-transform: none; letter-spacing: 0; font-size: 0.88rem; color: var(--ink); font-weight: 600; margin: 0 0 0.2rem; }
+@media (max-width: 760px) { .multiples { grid-template-columns: minmax(0, 1fr); } }

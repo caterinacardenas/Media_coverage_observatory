@@ -67,7 +67,7 @@
   <section class="block" aria-labelledby="company-result-heading">
     <div class="block-head"><h2 id="company-result-heading">Did more news go with bigger moves for {{ company.name }}?</h2></div>
     <div class="explain"><div class="explain-text">
-      <p>Each dot is one of {{ company.name }}’s trading days: further right means more news than usual for the company, higher means the shares moved further from the market. As on the overview, the days are grouped into five bands by how much news there was; each black dot shows the average gap of its band, placed at the band’s middle day (the median). <strong>If more news went with bigger moves, the line would rise to the right.</strong> Select a dot to read that day’s headlines.</p>
+      <p>Each dot is one of {{ company.name }}’s trading days: further right means more news than usual for the company, higher means the shares moved further from the market. As on the overview, the days are grouped into five bands by how much news there was; each black dot marks the middle of its band: half of the band’s days have less news and half more, and half have a smaller gap and half a bigger one (medians). <strong>If more news went with bigger moves, the line would rise to the right.</strong> Select a dot to read that day’s headlines.</p>
     </div></div>
     <figure class="chart-box">
       <div class="viz-canvas" data-chart="company-scatter"></div>

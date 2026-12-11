@@ -140,3 +140,9 @@ Le nuove viste della pagina non cambiano le stime del protocollo. Il file dei ri
 - `event.events`: ogni giorno di picco con lo scarto dal mercato da due giorni prima a due giorni dopo;
 - `event.difference`: differenza fra la media dei giorni di picco e quella dei giorni normali, con intervallo al 95% dallo stesso bootstrap a blocchi di 5 giorni, ricampionando insieme i due gruppi. È un riassunto **esplorativo**, non un'ipotesi del protocollo;
 - `companies[].thirds`: scarto medio nel terzo dei giorni con più notizie e nel terzo con meno, per azienda (descrittivo).
+
+Aggiornamento della pagina, sempre l'11 dicembre:
+
+- il grafico a punti diventa quattro pannelli affiancati, uno per ipotesi. H2 e H3 abbinano la copertura di un giorno allo scarto del giorno di borsa successivo o precedente, come `Panel.pairs`; con l'opzione "Leave out results announcements" la coppia è esclusa se uno dei due giorni è nel periodo dei risultati, come nelle stime;
+- la linea nera unisce le **mediane** di ogni fascia (copertura e scarto) e include i giorni dei risultati, perché le stime sono correlazioni di rango sugli stessi giorni;
+- sono stati tolti dalla pagina la vista "Difference" e il grafico dei ritardi: quest'ultimo disegnava gli stessi valori del grafico delle risposte. I campi `event.difference` e `lag` restano nel file dei risultati, ma la pagina non li mostra più. Anche `companies[].thirds` non è più mostrato.

@@ -98,15 +98,25 @@
 
     <section class="block" aria-labelledby="scatter-heading">
       <div class="block-head">
-        <div><h2 id="scatter-heading">News and share moves, one dot per company and day <span class="tags-inline">H1 · H4</span></h2></div>
-        {{ m.view_switch('scatter', (('size', 'Size of the move'), ('direction', 'Direction of the move')), 'Measure on the vertical axis') }}
+        <div><h2 id="scatter-heading">News and share moves, one dot per company and day <span class="tags-inline">H1 · H2 · H3 · H4</span></h2></div>
       </div>
       <div class="explain"><div class="explain-text">
-        <p>Each dot is one company on one trading day. Further right means more news than usual for that company; higher means the shares moved further from the market. <strong>If more news went with bigger moves, the cloud would rise to the right.</strong></p>
-        <p>The days are grouped into five bands by how much news there was (the shaded strips). In each band the black dot shows the average gap of its days, placed at the band’s middle day (the median), so half of the band’s days have less news and half more. The black line joins the five dots.</p>
-      </div>{{ info('scatter-more', 'News is compared with the same company’s previous 20 trading days, in standard deviations. In “Size of the move” the gap has no sign: 3 points above or below the market both count as 3. In “Direction”, dots above zero are days when the shares did better than the market. Results announcements and the following day are hollow diamonds and are left out of the black line.') }}</div>
-      <figure class="chart-box"><div class="viz-canvas" data-chart="scatter" data-view="size"></div>
+        <p>One panel for each question. Each dot is one company on one trading day: further right means more news than usual for that company; higher means the shares moved further from the market. <strong>If more news went with bigger moves, the black line would rise to the right.</strong></p>
+        <p>The panels differ only in which day’s move is paired with the news: the same day (H1), the next trading day (H2) or the previous one (H3). H4 keeps the sign of the move: above zero the shares did better than the market.</p>
+        <p>The days are grouped into five bands by how much news there was (the shaded strips). In each band the black dot marks the middle: half of the band’s days have less news and half more, and half have a smaller gap and half a bigger one (medians). The black line joins the five dots. These are the same days and pairs as the estimates in the answers.</p>
+      </div>{{ info('scatter-more', 'News is compared with the same company’s previous 20 trading days, in standard deviations. In H1–H3 the gap has no sign: 3 points above or below the market both count as 3. We use medians because the answers are rank correlations: a few extreme days, such as results announcements, do not pull a median, just as they do not pull a rank.') }}</div>
+      <figure class="chart-box">
+        <div class="multiples">
+          {% for id in ('H1', 'H2', 'H3', 'H4') %}
+            {% set title, question = m.QUESTIONS[id] %}
+            <div class="multiple">
+              <h3 class="question-id multiple-title"><span>{{ id }}</span> {{ m.PANEL_TITLES[id] }}</h3>
+              <div class="viz-canvas" data-chart="scatter-{{ id }}" role="img" aria-label="{{ id }}: {{ question }}"></div>
+            </div>
+          {% endfor %}
+        </div>
         <ul class="viz-legend" data-legend="scatter"></ul>
+        <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements (also in the answers)</label>
       </figure>
     </section>
 
@@ -164,7 +174,7 @@
       </div>{{ info('answers-more', 'Estimates are Spearman rank correlations pooled across companies. The q value adjusts each p value for testing four questions at once (Benjamini–Hochberg); a result counts only if q is below 0.05.') }}</div>
       <figure class="chart-box"><div class="viz-canvas" data-chart="answers"></div>
         {{ m.forest_legend() }}
-        <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements</label>
+        <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements (also in the panels above)</label>
       </figure>
       <ol class="answer-list">
         {% for id in ('H1', 'H2', 'H3', 'H4') %}

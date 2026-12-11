@@ -59,58 +59,98 @@
   // ---------- Overview ----------
 
   // Days are grouped into five bands of news compared with the usual level. In each band the
-  // black dot sits at the band's middle day (median news level) and at the band's average gap.
+  // black dot sits at the band's middle day (median news level) and at the band's median gap:
+  // medians, like the rank correlation behind the answers, are not pulled by a few extreme days,
+  // so the line uses the same days as the estimate, results announcements included.
   const BANDS = [
-    { low: -Infinity, high: -1, label: "Below −1" }, { low: -1, high: 0, label: "−1 to 0" },
-    { low: 0, high: 1, label: "0 to 1" }, { low: 1, high: 2, label: "1 to 2" }, { low: 2, high: Infinity, label: "Above 2: big news" },
+    { low: -Infinity, high: -1, label: "Below −1", short: "< −1" }, { low: -1, high: 0, label: "−1 to 0", short: "−1–0" },
+    { low: 0, high: 1, label: "0 to 1", short: "0–1" }, { low: 1, high: 2, label: "1 to 2", short: "1–2" },
+    { low: 2, high: Infinity, label: "Above 2: big news", short: "Big news" },
   ];
 
-  function bandScatter(node, source, { size = true, href = null, selected = null, compact = null, height = null, tipName = true } = {}) {
+  function bandScatter(node, source, { size = true, href = null, selected = null, compact = null, height = null, tipName = true,
+    xDomain = null, yDomain = null, yLabel = null, moveText = "Gap from the market" } = {}) {
     const width = widthOf(node);
     const short = compact === null ? narrow(width) : compact;
     const points = source.filter((row) => row.z !== null && row.gap !== null)
       .map((row) => ({ ...row, y: size ? Math.abs(row.gap) : row.gap }));
     const extent = d3.extent(points, (row) => row.z);
-    const left = Math.min(-3, Math.floor(extent[0] ?? -3));
-    const right = Math.max(5, Math.ceil(extent[1] ?? 5));
-    const means = BANDS.map((band) => {
-      const rows = points.filter((row) => row.z > band.low && row.z <= band.high && !row.results);
+    const [left, right] = xDomain || [Math.min(-3, Math.floor(extent[0] ?? -3)), Math.max(5, Math.ceil(extent[1] ?? 5))];
+    const middles = BANDS.map((band) => {
+      const rows = points.filter((row) => row.z > band.low && row.z <= band.high);
       if (rows.length < 3) return null;
-      return { z: d3.median(rows, (row) => row.z), y: d3.mean(rows, (row) => row.y), n: rows.length, band };
+      return { z: d3.median(rows, (row) => row.z), y: d3.median(rows, (row) => row.y), n: rows.length, band };
     }).filter(Boolean);
     const shaded = BANDS.map((band, index) => ({ ...band, x1: Math.max(band.low, left), x2: Math.min(band.high, right), index }));
     const dayLink = href ? { href } : {};
     return clean(Plot.plot({
       width, height: height || (short ? 300 : 380), marginLeft: 46, marginBottom: 42, marginTop: 46,
       x: { label: short ? "More news than usual (sd) →" : "News compared with the company’s usual level (standard deviations) →", domain: [left, right], grid: false },
-      y: { label: size ? "↑ Gap from the market, percentage points" : "↑ Better than the market · percentage points · worse ↓", grid: true, zero: size },
+      y: { label: yLabel || (size ? "↑ Gap from the market, percentage points" : "↑ Better than the market · percentage points · worse ↓"), grid: true, zero: size, ...(yDomain ? { domain: yDomain } : {}) },
       marks: [
         Plot.rectX(shaded.filter((band) => band.index % 2 === 0), { x1: "x1", x2: "x2", fill: C.band, fillOpacity: 0.75 }),
         Plot.ruleX([-1, 0, 1, 2], { stroke: C.muted, strokeOpacity: 0.35, strokeDasharray: "3 3" }),
-        Plot.text(shaded, { x: (band) => (band.x1 + band.x2) / 2, frameAnchor: "top", dy: -7, text: (band) => short && band.index === 4 ? "Big news" : band.label, fill: C.muted, fontSize: short ? 9 : 11 }),
+        Plot.text(shaded, { x: (band) => (band.x1 + band.x2) / 2, frameAnchor: "top", dy: -7, text: (band) => short ? band.short : band.label, fill: C.muted, fontSize: short ? 9 : 11 }),
         Plot.ruleY([0], { stroke: C.muted }),
-        Plot.dot(points.filter((row) => !row.results), { x: "z", y: "y", r: 2.8, fill: (row) => row.day === selected ? C.accent : C.context, fillOpacity: selected ? 0.8 : 0.55, ...dayLink }),
-        Plot.dot(points.filter((row) => row.results), { x: "z", y: "y", r: 4, symbol: "diamond", stroke: C.context, strokeWidth: 1.3, ...dayLink }),
-        Plot.line(means, { x: "z", y: "y", stroke: C.ink, strokeWidth: 2 }),
-        Plot.dot(means, { x: "z", y: "y", r: 4.5, fill: C.ink, stroke: C.surface, strokeWidth: 1.5 }),
+        Plot.dot(points.filter((row) => !row.results), { x: "z", y: "y", r: short ? 2.3 : 2.8, fill: (row) => row.day === selected ? C.accent : C.context, fillOpacity: selected ? 0.8 : 0.5, ...dayLink }),
+        Plot.dot(points.filter((row) => row.results), { x: "z", y: "y", r: short ? 3.4 : 4, symbol: "diamond", stroke: C.context, strokeWidth: 1.3, ...dayLink }),
+        Plot.line(middles, { x: "z", y: "y", stroke: C.ink, strokeWidth: 2 }),
+        Plot.dot(middles, { x: "z", y: "y", r: 4.5, fill: C.ink, stroke: C.surface, strokeWidth: 1.5 }),
         Plot.tip(points, Plot.pointer({
           x: "z", y: "y",
-          title: (row) => `${tipName ? row.ticker + " · " : ""}${dayLong.format(civil(row.day))}\n${row.articles === null ? "No article count" : count.format(row.articles) + " articles found"}\n` +
-            `News vs usual: ${signed(row.z, 1)} sd\nGap from the market: ${pp(row.gap)}${row.results ? "\nResults announcement period" : ""}`,
+          title: (row) => `${tipName ? row.ticker + " · " : ""}News: ${dayLong.format(civil(row.day))}\n${row.articles === null ? "No article count" : count.format(row.articles) + " articles found"}\n` +
+            `News vs usual: ${signed(row.z, 1)} sd\n${moveText}${row.moveDay && row.moveDay !== row.day ? " (" + dayLong.format(civil(row.moveDay)) + ")" : ""}: ${pp(row.gap)}${row.results ? "\nResults announcement period" : ""}`,
         })),
       ],
     }));
   }
 
-  function scatter(node, data, view) {
-    return bandScatter(node, data.points, { size: view === "size" });
+  // One panel per question: the news of a day paired with the move of the same, next or previous
+  // trading day, exactly as the estimates in the answers pair them.
+  const PANELS = {
+    H1: { lag: 0, size: true, move: "Move the same day" },
+    H2: { lag: 1, size: true, move: "Move the next trading day" },
+    H3: { lag: -1, size: true, move: "Move the previous trading day" },
+    H4: { lag: 0, size: false, move: "Move the same day" },
+  };
+
+  function pairedPoints(points, lag, withoutResults) {
+    const byTicker = d3.group(points, (row) => row.ticker);
+    const rows = [];
+    for (const days of byTicker.values()) {
+      days.forEach((row, index) => {
+        const other = days[index + lag];
+        if (!other) return;
+        const results = row.results || other.results;
+        if (withoutResults && results) return;
+        rows.push({ ...row, gap: other.gap, moveDay: other.day, results });
+      });
+    }
+    return rows;
+  }
+
+  function scatterPanel(node, data, id, withoutResults) {
+    const panel = PANELS[id];
+    const width = widthOf(node);
+    const all = data.points.filter((row) => row.z !== null);
+    const extent = d3.extent(all, (row) => row.z);
+    const xDomain = [Math.min(-3, Math.floor(extent[0] ?? -3)), Math.max(5, Math.ceil(extent[1] ?? 5))];
+    const gaps = data.points.filter((row) => row.gap !== null).map((row) => row.gap);
+    const reach = Math.ceil(d3.max(gaps, Math.abs) || 1);
+    const rows = pairedPoints(data.points, panel.lag, withoutResults);
+    return bandScatter(node, rows, {
+      size: panel.size, compact: width < 600, height: width < 600 ? 280 : 320, xDomain,
+      yDomain: panel.size ? [0, reach] : [-reach, reach],
+      yLabel: panel.size ? "↑ Gap from the market, points" : "↑ Better than the market · points · worse ↓",
+      moveText: panel.move,
+    });
   }
 
   function scatterLegend(name = "scatter") {
     legend(name, [
       [KEY.dot("var(--viz-context)"), name === "scatter" ? "One company on one trading day" : "One trading day"],
       [KEY.diamond("var(--viz-context)"), "Results announcement or the day after"],
-      [KEY.line("var(--ink)"), "Average gap of each band, placed at the band’s middle day (median); results left out"],
+      [KEY.line("var(--ink)"), "Middle of each band: median news level and median gap"],
     ]);
   }
 
@@ -365,7 +405,10 @@
       const data = JSON.parse(overview.textContent);
       const charts = {
         calendar: (node) => calendar(node, data, state.views.calendar || "news"),
-        scatter: (node) => scatter(node, data, state.views.scatter || "size"),
+        "scatter-H1": (node) => scatterPanel(node, data, "H1", !!state.options.clean),
+        "scatter-H2": (node) => scatterPanel(node, data, "H2", !!state.options.clean),
+        "scatter-H3": (node) => scatterPanel(node, data, "H3", !!state.options.clean),
+        "scatter-H4": (node) => scatterPanel(node, data, "H4", !!state.options.clean),
         event: (node) => eventChart(node, data, state.views.event || "average", !!state.options["event-results"]),
         answers: (node) => answersChart(node, data, !!state.options.clean),
         companies: (node) => companiesChart(node, data),
