@@ -144,17 +144,6 @@
     const xAxis = { label: null, domain: [-2.5, 2.5], ticks: OFFSETS, tickFormat: (value) => narrow(width) ? String(value === 0 ? "News day" : signed(value, 0)) : OFFSET_TEXT[value] };
     const base = { width, height: narrow(width) ? 300 : 360, marginLeft: 46, marginBottom: 34, x: xAxis };
     const newsDay = Plot.rectX([0], { x1: -0.42, x2: 0.42, fill: C.band, fillOpacity: 0.8 });
-    if (view === "difference") {
-      const rows = asRows(source.difference[0]);
-      legend("event", [[KEY.dot("var(--viz-mark)"), "Big news days minus usual news days, with 95% range"]]);
-      return clean(Plot.plot({
-        ...base,
-        y: { label: "↑ Bigger moves on big news days · percentage points · smaller ↓", grid: true },
-        marks: [newsDay, Plot.ruleY([0], { stroke: C.muted }), ...intervalMarks(rows, C.mark),
-          Plot.tip(rows.filter((row) => row.value !== null), Plot.pointerX({ x: "x", y: "value",
-            title: (row) => `${OFFSET_TEXT[row.x]}\nDifference: ${pp(row.value)}${row.low !== undefined ? `\n95% range: ${pp(row.low)} to ${pp(row.high)}` : ""}` }))],
-      }));
-    }
     const big = asRows(source.series[0]);
     const usual = asRows(source.series[1]);
     if (view === "each") {

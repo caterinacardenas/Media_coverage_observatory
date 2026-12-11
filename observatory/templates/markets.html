@@ -113,27 +113,26 @@
     <section class="block" aria-labelledby="event-heading">
       <div class="block-head">
         <div><h2 id="event-heading">Shares around big news days</h2></div>
-        {{ m.view_switch('event', (('average', 'Average'), ('difference', 'Difference'), ('each', 'Each day')), 'How to show the moves') }}
+        {{ m.view_switch('event', (('average', 'Average'), ('each', 'Each day')), 'How to show the moves') }}
       </div>
       <div class="explain"><div class="explain-text">
         <p>Each column is a day counted from a big news day: two days before, the news day itself, two days after. <strong>Compare the two marks in the same column</strong>: big news days with usual news days. A taller mark on the left of the news day means the shares moved before the news peaked.</p>
-      </div>{{ info('event-more', 'Usual news days are days within 1 standard deviation of the company’s usual level. Bars show the 95% range of each average, estimated by resampling blocks of 5 consecutive days. “Difference” shows big minus usual directly. “Each day” shows every big news day, one dot each.') }}</div>
+      </div>{{ info('event-more', 'Usual news days are days within 1 standard deviation of the company’s usual level. Bars show the 95% range of each average, estimated by resampling blocks of 5 consecutive days. “Average” shows each average with its 95% range, so you can see how certain it is; “Each day” shows every big news day as a dot, so you can see how much the days differ from one another.') }}</div>
       <figure class="chart-box"><div class="viz-canvas" data-chart="event" data-view="average"></div>
         <ul class="viz-legend" data-legend="event"></ul>
         <label class="check"><input type="checkbox" data-option="event-results"> Include results announcements ({{ results.peaks_with_earnings }} big news days)</label>
       </figure>
-      <details class="viz-data" data-only-view="event:average,difference" data-default-view="average">
+      <details class="viz-data" data-only-view="event:average" data-default-view="average">
         <summary>View as table</summary>
         <div class="table-wrap">
           <table>
-            <thead><tr><th scope="col">Day</th><th scope="col" class="numeric">Big news days</th><th scope="col" class="numeric">Usual news days</th><th scope="col" class="numeric">Difference</th></tr></thead>
+            <thead><tr><th scope="col">Day</th><th scope="col" class="numeric">Big news days</th><th scope="col" class="numeric">Usual news days</th></tr></thead>
             <tbody>
               {% for label in results.event.labels %}
                 <tr>
                   <th scope="row">{{ label.text }}</th>
                   <td class="numeric">{{ m.estimate(results.event.series[0].points[loop.index0]) }} pp</td>
                   <td class="numeric">{{ m.estimate(results.event.series[1].points[loop.index0]) }} pp</td>
-                  <td class="numeric">{{ m.estimate(results.event.difference[0].points[loop.index0]) if results.event.difference else '—' }}</td>
                 </tr>
               {% endfor %}
             </tbody>
