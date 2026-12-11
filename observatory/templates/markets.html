@@ -24,9 +24,14 @@
       <ul class="markets-status">
         <li class="badge {{ results.status }}">{{ ('Official result as of ' ~ (results.official_as_of|day_label('year'))) if results.status == 'official' else 'Provisional, updated daily' }}</li>
         <li><strong>Period:</strong> {{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</li>
-        <li><strong>{{ results.days }}</strong> trading days</li>
-        <li><strong>{{ results.companies|length }}</strong> companies</li>
       </ul>
+      {% set counted = (results.points or [])|selectattr('articles')|map(attribute='articles')|sum %}
+      <dl class="markets-kpis">
+        <div><dt>Trading days</dt><dd>{{ results.days }}</dd></div>
+        <div><dt>Companies</dt><dd>{{ results.companies|length }}</dd></div>
+        <div><dt>Big news days</dt><dd>{{ results.peaks }}</dd></div>
+        {% if counted %}<div><dt>Articles found by GNews</dt><dd>{{ counted|count }}</dd></div>{% endif %}
+      </dl>
       <p class="markets-short"><strong>Short answer so far:</strong> {{ results.answer }} <a href="#answers">Read the four answers</a></p>
     {% endif %}
   </header>

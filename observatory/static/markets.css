@@ -115,3 +115,10 @@ code { font-size: 0.85em; background: var(--surface-sunken); padding: 0.05rem 0.
   .view-switch button { padding: 0.35rem 0.55rem; }
 }
 .viz-legend svg.mkey-line { width: 22px; height: 12px; }
+
+/* Key figures of the study: large numbers right under the question. */
+.markets-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin: 1.1rem 0 0; max-width: 62rem; }
+.markets-kpis div { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--viz-mark); border-radius: 8px; padding: 0.7rem 0.9rem 0.75rem; display: flex; flex-direction: column; }
+.markets-kpis dt { order: 2; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-top: 0.15rem; }
+.markets-kpis dd { order: 1; margin: 0; font-size: clamp(1.7rem, 4vw, 2.3rem); font-weight: 750; line-height: 1.05; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .markets-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
