@@ -32,7 +32,7 @@
         <div><dt>Big news days</dt><dd>{{ results.peaks }}</dd></div>
         {% if counted %}<div><dt>Articles found by GNews</dt><dd>{{ counted|count }}</dd></div>{% endif %}
       </dl>
-      <p class="markets-short"><strong>Short answer so far:</strong> {{ results.answer }} <a href="#answers">Read the four answers</a></p>
+      <p class="markets-short"><strong>Short answer so far:</strong> {{ results.answer }} <span class="see-below">See the answers below.</span></p>
     {% endif %}
   </header>
 
@@ -48,7 +48,7 @@
             <p class="question-id"><span>{{ id }}</span> {{ m.QUESTIONS[id][0] }}</p>
             <p class="question-text">{{ m.QUESTIONS[id][1] }}</p>
             {{ m.question_glyph(id) }}
-            <a href="#answer-{{ id }}">See the answer</a>
+            <p class="see-below">Answer at the end of the page</p>
           </li>
         {% endfor %}
       </ol>
