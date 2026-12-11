@@ -72,3 +72,14 @@
 {% macro verdict_class(interval) -%}
   {%- if not interval -%}unknown{%- elif interval[0] > 0 -%}positive{%- elif interval[1] < 0 -%}negative{%- else -%}unclear{%- endif -%}
 {%- endmacro %}
+
+{# Key of the forest charts (estimate, 95% range, colors and the band of negligible values). #}
+{% macro forest_legend() %}
+  <ul class="viz-legend forest-legend" aria-label="Key">
+    <li><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" class="fk-mark"></circle></svg>Estimate</li>
+    <li><svg class="mkey-line" viewBox="0 0 22 12" aria-hidden="true"><line x1="1" y1="6" x2="21" y2="6" class="fk-range"></line></svg>95% range (longer = less certain)</li>
+    <li><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" class="fk-context"></circle></svg>Grey: the range crosses zero, the data cannot tell a link from no link</li>
+    <li><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" class="fk-mark"></circle></svg>Teal: the range is all on one side of zero</li>
+    <li><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" class="fk-band"></rect></svg>Shaded band: values between −0.1 and +0.1, too small to matter</li>
+  </ul>
+{% endmacro %}

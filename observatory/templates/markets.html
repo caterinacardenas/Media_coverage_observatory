@@ -23,10 +23,10 @@
     {% if results %}
       <ul class="markets-status">
         <li class="badge {{ results.status }}">{{ ('Official result as of ' ~ (results.official_as_of|day_label('year'))) if results.status == 'official' else 'Provisional, updated daily' }}</li>
-        <li><strong>Period:</strong> {{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</li>
       </ul>
       {% set counted = (results.points or [])|selectattr('articles')|map(attribute='articles')|sum %}
       <dl class="markets-kpis">
+        <div class="kpi-period"><dt>Period</dt><dd>{{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</dd></div>
         <div><dt>Trading days</dt><dd>{{ results.days }}</dd></div>
         <div><dt>Companies</dt><dd>{{ results.companies|length }}</dd></div>
         <div><dt>Big news days</dt><dd>{{ results.peaks }}</dd></div>
@@ -89,8 +89,9 @@
       </div>
       <div class="explain"><div class="explain-text">
         <p>One row per company, one square per trading day. <strong>Darker squares are days with more news than usual for that company</strong>; a dot marks a big news day. Switch to “Share moves” to color the same squares by how the shares did against the market, and compare where the dark squares fall.</p>
-      </div>{{ info('calendar-more', 'News levels follow the study’s definitions: usual means within 1 standard deviation of the previous 20 trading days, a big news day is more than 2 above. A diamond marks a results announcement. Hatched squares are days without data, not zero. Select a square to open that company on that day; each company page has the numbers as a table.') }}</div>
+      </div>{{ info('calendar-more', 'A big news day is a day when a company had far more articles than usual: more than 2 standard deviations above its average of the previous 20 trading days. “Usual” means within 1 standard deviation of that average.') }}</div>
       <figure class="chart-box"><div class="viz-canvas" data-chart="calendar" data-markets-base="{{ url_for('markets.overview') }}"></div>
+        <p class="viz-note" data-only-view="calendar:moves" data-default-view="news">Points = the shares’ daily change minus the market’s (SPY), in percentage points. Example: the market +0.5%, the shares −1.8% → 2.3 points below the market.</p>
         <ul class="viz-legend" data-legend="calendar"></ul>
       </figure>
     </section>
@@ -101,8 +102,9 @@
         {{ m.view_switch('scatter', (('size', 'Size of the move'), ('direction', 'Direction of the move')), 'Measure on the vertical axis') }}
       </div>
       <div class="explain"><div class="explain-text">
-        <p>Further right means more news than usual for that company; higher means the shares moved further from the market. <strong>If more news went with bigger moves, the cloud would rise to the right.</strong> The dark line joins the average move of days grouped by how much news there was.</p>
-      </div>{{ info('scatter-more', 'Each dot is one company on one trading day. In “Direction”, dots above zero are days when the shares did better than the market. Results announcements and the following day are drawn as hollow diamonds.') }}</div>
+        <p>Each dot is one company on one trading day. Further right means more news than usual for that company; higher means the shares moved further from the market. <strong>If more news went with bigger moves, the cloud would rise to the right.</strong></p>
+        <p>The days are grouped into five bands by how much news there was (the shaded strips). In each band the black dot shows the average gap of its days, placed at the band’s middle day (the median), so half of the band’s days have less news and half more. The black line joins the five dots.</p>
+      </div>{{ info('scatter-more', 'News is compared with the same company’s previous 20 trading days, in standard deviations. In “Size of the move” the gap has no sign: 3 points above or below the market both count as 3. In “Direction”, dots above zero are days when the shares did better than the market. Results announcements and the following day are hollow diamonds and are left out of the black line.') }}</div>
       <figure class="chart-box"><div class="viz-canvas" data-chart="scatter" data-view="size"></div>
         <ul class="viz-legend" data-legend="scatter"></ul>
       </figure>
@@ -120,7 +122,7 @@
         <ul class="viz-legend" data-legend="event"></ul>
         <label class="check"><input type="checkbox" data-option="event-results"> Include results announcements ({{ results.peaks_with_earnings }} big news days)</label>
       </figure>
-      <details class="viz-data">
+      <details class="viz-data" data-only-view="event:average,difference" data-default-view="average">
         <summary>View as table</summary>
         <div class="table-wrap">
           <table>
@@ -147,9 +149,11 @@
         {{ m.view_switch('lag', (('size', 'Size of the move'), ('direction', 'Direction (H4)')), 'Measure') }}
       </div>
       <div class="explain"><div class="explain-text">
-        <p>Each row pairs a day’s news with the shares’ move on a different day. The dot shows how closely the two go together, from −1 to +1; 0 means not at all. <strong>If the news came first, the row “1 day after” would stand out; if the move came first, “1 day before” would.</strong></p>
+        <p>This chart uses <strong>all trading days</strong>, not only big news days. Each row keeps the news day fixed and looks at the shares’ move on a different day: for news on a Wednesday, “Move 1 day before” is Tuesday’s move and “Move 1 day after” is Thursday’s. The dot shows how closely news and move go together across all days, from −1 to +1; 0 means not at all.</p>
+        <p><strong>If the news came first, the row “1 day after” would stand out; if the move came first, “1 day before” would.</strong> For example, “Move 1 day before the news” asks: when a company’s shares move a lot on Tuesday, does it get more news than usual on Wednesday?</p>
       </div>{{ info('lag-more', 'Spearman rank correlation between news compared with usual and the gap from the market, with a 95% range from resampling blocks of 5 consecutive days. The shaded band marks values between −0.1 and +0.1, usually read as no link.') }}</div>
       <figure class="chart-box"><div class="viz-canvas" data-chart="lag" data-view="size"></div>
+        {{ m.forest_legend() }}
         <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements</label>
       </figure>
       <details class="viz-data">
@@ -174,7 +178,7 @@
       <div class="explain"><div class="explain-text">
         <p>The same-day question (H1) for each company on its own. With about {{ (results.days) }} days each, single companies give only a rough guide. Select a company to see its news and its share price day by day.</p>
       </div></div>
-      <figure class="chart-box"><div class="viz-canvas" data-chart="companies" data-markets-base="{{ url_for('markets.overview') }}"></div></figure>
+      <figure class="chart-box"><div class="viz-canvas" data-chart="companies" data-markets-base="{{ url_for('markets.overview') }}"></div>{{ m.forest_legend() }}</figure>
       <ul class="company-links">
         {% for company in results.companies %}
           <li><a href="{{ url_for('markets.company', ticker=company.ticker) }}"><span class="ticker">{{ company.ticker }}</span> {{ company.name }}</a></li>
@@ -189,6 +193,7 @@
         <p>Each dot is our best estimate of the link; the bar is its 95% range. <strong>When a bar crosses zero, the data cannot tell a link from no link.</strong></p>
       </div>{{ info('answers-more', 'Estimates are Spearman rank correlations pooled across companies. The q value adjusts each p value for testing four questions at once (Benjamini–Hochberg); a result counts only if q is below 0.05.') }}</div>
       <figure class="chart-box"><div class="viz-canvas" data-chart="answers"></div>
+        {{ m.forest_legend() }}
         <label class="check"><input type="checkbox" data-option="clean"> Leave out results announcements</label>
       </figure>
       <ol class="answer-list">

@@ -66,46 +66,59 @@
 
   // ---------- Overview ----------
 
-  function scatter(node, data, view) {
+  // Days are grouped into five bands of news compared with the usual level. In each band the
+  // black dot sits at the band's middle day (median news level) and at the band's average gap.
+  const BANDS = [
+    { low: -Infinity, high: -1, label: "Below −1" }, { low: -1, high: 0, label: "−1 to 0" },
+    { low: 0, high: 1, label: "0 to 1" }, { low: 1, high: 2, label: "1 to 2" }, { low: 2, high: Infinity, label: "Above 2: big news" },
+  ];
+
+  function bandScatter(node, source, { size = true, href = null, selected = null, compact = null, height = null, tipName = true } = {}) {
     const width = widthOf(node);
-    const size = view === "size";
-    const points = data.points.filter((row) => row.z !== null && row.gap !== null)
+    const short = compact === null ? narrow(width) : compact;
+    const points = source.filter((row) => row.z !== null && row.gap !== null)
       .map((row) => ({ ...row, y: size ? Math.abs(row.gap) : row.gap }));
-    // Averages of days grouped by news level: a summary drawn over the data, not instead of it.
-    const groups = [[-Infinity, -1, "Less news"], [-1, 0, ""], [0, 1, ""], [1, 2, ""], [2, Infinity, "Big news days"]];
     const extent = d3.extent(points, (row) => row.z);
-    const means = groups.map(([low, high]) => {
-      const rows = points.filter((row) => row.z > low && row.z <= high && !row.results);
+    const left = Math.min(-3, Math.floor(extent[0] ?? -3));
+    const right = Math.max(5, Math.ceil(extent[1] ?? 5));
+    const means = BANDS.map((band) => {
+      const rows = points.filter((row) => row.z > band.low && row.z <= band.high && !row.results);
       if (rows.length < 3) return null;
-      return { z: d3.median(rows, (row) => row.z), y: d3.mean(rows, (row) => row.y), n: rows.length };
+      return { z: d3.median(rows, (row) => row.z), y: d3.mean(rows, (row) => row.y), n: rows.length, band };
     }).filter(Boolean);
-    const peak = data.thresholds ? data.thresholds.peak : 2;
+    const shaded = BANDS.map((band, index) => ({ ...band, x1: Math.max(band.low, left), x2: Math.min(band.high, right), index }));
+    const dayLink = href ? { href } : {};
     return clean(Plot.plot({
-      width, height: narrow(width) ? 300 : 380, marginLeft: 46, marginBottom: 42,
-      x: { label: narrow(width) ? "More news than usual (sd) →" : "News compared with the company’s usual level (standard deviations) →", domain: [Math.min(-3, extent[0]), Math.max(6, extent[1])], grid: true },
-      y: { label: size ? "↑ Gap from the market, percentage points" : "↑ Better than the market · percentage points · worse ↓", grid: true },
+      width, height: height || (short ? 300 : 380), marginLeft: 46, marginBottom: 42, marginTop: 46,
+      x: { label: short ? "More news than usual (sd) →" : "News compared with the company’s usual level (standard deviations) →", domain: [left, right], grid: false },
+      y: { label: size ? "↑ Gap from the market, percentage points" : "↑ Better than the market · percentage points · worse ↓", grid: true, zero: size },
       marks: [
-        Plot.rectX([peak], { x1: peak, x2: Math.max(6, extent[1]), fill: C.band, fillOpacity: 0.7 }),
-        Plot.text([peak], { x: peak, frameAnchor: "top", dx: 4, dy: 4, textAnchor: "start", text: () => "Big news days", fill: C.muted }),
+        Plot.rectX(shaded.filter((band) => band.index % 2 === 0), { x1: "x1", x2: "x2", fill: C.band, fillOpacity: 0.75 }),
+        Plot.ruleX([-1, 0, 1, 2], { stroke: C.muted, strokeOpacity: 0.35, strokeDasharray: "3 3" }),
+        Plot.text(shaded, { x: (band) => (band.x1 + band.x2) / 2, frameAnchor: "top", dy: -7, text: (band) => short && band.index === 4 ? "Big news" : band.label, fill: C.muted, fontSize: short ? 9 : 11 }),
         Plot.ruleY([0], { stroke: C.muted }),
-        Plot.dot(points.filter((row) => !row.results), { x: "z", y: "y", r: 2.6, fill: C.context, fillOpacity: 0.55 }),
-        Plot.dot(points.filter((row) => row.results), { x: "z", y: "y", r: 4, symbol: "diamond", stroke: C.context, strokeWidth: 1.3 }),
+        Plot.dot(points.filter((row) => !row.results), { x: "z", y: "y", r: 2.8, fill: (row) => row.day === selected ? C.accent : C.context, fillOpacity: selected ? 0.8 : 0.55, ...dayLink }),
+        Plot.dot(points.filter((row) => row.results), { x: "z", y: "y", r: 4, symbol: "diamond", stroke: C.context, strokeWidth: 1.3, ...dayLink }),
         Plot.line(means, { x: "z", y: "y", stroke: C.ink, strokeWidth: 2 }),
-        Plot.dot(means, { x: "z", y: "y", r: 4, fill: C.ink, stroke: C.surface, strokeWidth: 1.5 }),
+        Plot.dot(means, { x: "z", y: "y", r: 4.5, fill: C.ink, stroke: C.surface, strokeWidth: 1.5 }),
         Plot.tip(points, Plot.pointer({
           x: "z", y: "y",
-          title: (row) => `${row.ticker} · ${dayLong.format(civil(row.day))}\n${row.articles === null ? "No article count" : count.format(row.articles) + " articles found"}\n` +
+          title: (row) => `${tipName ? row.ticker + " · " : ""}${dayLong.format(civil(row.day))}\n${row.articles === null ? "No article count" : count.format(row.articles) + " articles found"}\n` +
             `News vs usual: ${signed(row.z, 1)} sd\nGap from the market: ${pp(row.gap)}${row.results ? "\nResults announcement period" : ""}`,
         })),
       ],
     }));
   }
 
-  function scatterLegend() {
-    legend("scatter", [
-      [KEY.dot("var(--viz-context)"), "One company on one trading day"],
+  function scatter(node, data, view) {
+    return bandScatter(node, data.points, { size: view === "size" });
+  }
+
+  function scatterLegend(name = "scatter") {
+    legend(name, [
+      [KEY.dot("var(--viz-context)"), name === "scatter" ? "One company on one trading day" : "One trading day"],
       [KEY.diamond("var(--viz-context)"), "Results announcement or the day after"],
-      [KEY.line("var(--ink)"), "Average of days with similar news (results left out)"],
+      [KEY.line("var(--ink)"), "Average gap of each band, placed at the band’s middle day (median); results left out"],
     ]);
   }
 
@@ -153,14 +166,16 @@
         [KEY.line("var(--viz-mark)"), "Their average"],
         [KEY.line("var(--viz-context)", true), "Average of usual news days"],
       ]);
+      const counts = OFFSETS.map((offset, index) => ({ x: offset, n: source.events.filter((event) => event.gaps[index] !== null).length }));
       return clean(Plot.plot({
-        ...base,
+        ...base, marginBottom: 50,
         y: { label: "↑ Gap from the market, percentage points", grid: true },
         marks: [newsDay,
           Plot.dot(events, { x: "x", y: "y", r: 3.2, stroke: C.mark, strokeWidth: 1.2, symbol: (row) => row.event.results ? "diamond" : "circle" }),
           Plot.ruleY(big.filter((row) => row.value !== null), { x1: (row) => row.x - 0.32, x2: (row) => row.x + 0.32, y: "value", stroke: C.mark, strokeWidth: 3 }),
           Plot.ruleY(usual.filter((row) => row.value !== null), { x1: (row) => row.x - 0.32, x2: (row) => row.x + 0.32, y: "value", stroke: C.context, strokeWidth: 2, strokeDasharray: "4 3" }),
           Plot.ruleY([0], { stroke: C.muted }),
+          Plot.text(counts, { x: "x", frameAnchor: "bottom", dy: 44, text: (row) => `${row.n} days`, fill: C.muted }),
           Plot.tip(events, Plot.pointer({ x: "x", y: "y",
             title: (row) => `${row.event.ticker} · big news on ${dayLong.format(civil(row.event.day))}\n${OFFSET_TEXT[row.offset]}: ${pp(row.gap)}` }))],
       }));
@@ -298,17 +313,7 @@
   }
 
   function companyScatter(node, payload) {
-    const width = widthOf(node);
-    const rows = payload.days.filter((day) => day.z !== null && day.gap !== null).map((day) => ({ ...day, y: Math.abs(day.gap) }));
-    return clean(Plot.plot({
-      width, height: 260, marginLeft: 42, marginBottom: 40,
-      x: { label: "More news than usual →", grid: true }, y: { label: "↑ Gap from the market, pp", grid: true, zero: true },
-      marks: [
-        Plot.dot(rows.filter((day) => !day.results), { x: "z", y: "y", r: 4, fill: (day) => day.day === payload.selected ? C.accent : C.mark, fillOpacity: 0.75, href: (day) => `?day=${day.day}#day-articles` }),
-        Plot.dot(rows.filter((day) => day.results), { x: "z", y: "y", r: 5, symbol: "diamond", stroke: C.mark, strokeWidth: 1.4, href: (day) => `?day=${day.day}#day-articles` }),
-        Plot.tip(rows, Plot.pointer({ x: "z", y: "y", title: (day) => `${dayLong.format(civil(day.day))}\n${day.articles === null ? "No article count" : count.format(day.articles) + " articles found"}\nGap from the market: ${pp(day.gap)}` })),
-      ],
-    }));
+    return bandScatter(node, payload.days, { size: true, href: (day) => `?day=${day.day}#day-articles`, selected: payload.selected, tipName: false });
   }
 
   // Calendar heatmap: companies × trading days. Classes follow the study's own definitions
@@ -324,11 +329,11 @@
     { label: "Big news day", test: () => true },
   ];
   const MOVE_CLASSES = [
-    { label: "2+ pp worse than the market", test: (g) => g < -2 },
-    { label: "1–2 pp worse", test: (g) => g < -1 },
-    { label: "Within 1 pp of the market", test: (g) => g <= 1 },
-    { label: "1–2 pp better", test: (g) => g <= 2 },
-    { label: "2+ pp better than the market", test: () => true },
+    { label: "2 points or more below the market", test: (g) => g < -2 },
+    { label: "1 to 2 points below", test: (g) => g < -1 },
+    { label: "Within 1 point of the market", test: (g) => g <= 1 },
+    { label: "1 to 2 points above", test: (g) => g <= 2 },
+    { label: "2 points or more above the market", test: () => true },
   ];
 
   function calendarColors(view) {
@@ -420,11 +425,20 @@
         const kind = node.dataset.chart;
         node.replaceChildren(kind === "company-scatter" ? companyScatter(node, payload) : timeline(kind, node, payload));
       }
+      scatterLegend("company-scatter");
       legend("timeline", [
         [KEY.bar("var(--viz-mark)"), "Articles found"], [KEY.bar("var(--viz-accent)"), "Selected day"],
         [KEY.dot("var(--ink)"), "Big news day"], [KEY.diamond("var(--ink)"), "Results announcement"],
         [KEY.line("var(--viz-mark)"), "Shares"], [KEY.line("var(--viz-context)", true), "SPY (the market)"], [KEY.hatch(), "No data"],
       ]);
+    }
+  }
+
+  // Parts of the page that belong to one view only (a table of averages, a note on the colors).
+  function syncViews() {
+    for (const node of document.querySelectorAll("[data-only-view]")) {
+      const [chart, views] = node.dataset.onlyView.split(":");
+      node.hidden = !views.split(",").includes(state.views[chart] || node.dataset.defaultView);
     }
   }
 
@@ -455,6 +469,7 @@
       const group = button.closest("[data-switch]");
       for (const other of group.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));
       state.views[group.dataset.switch] = button.dataset.view;
+      syncViews();
       draw();
       return;
     }
@@ -482,6 +497,7 @@
     clearTimeout(resizing);
     resizing = setTimeout(draw, 150);
   });
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", draw);
-  else draw();
+  const start = () => { syncViews(); draw(); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();

@@ -57,7 +57,7 @@ class MarketsWebTests(unittest.TestCase):
         detail = client.get("/markets/NSTAR")
         self.assertEqual(detail.status_code, 200)
         for label in (b"Northstar Computing", b"Day by day", b"Headlines", b"Next 5", b"No data",
-                      b"Busiest", b"Quietest", b'id="company-data"'):
+                      b'data-legend="company-scatter"', b'id="company-data"'):
             self.assertIn(label, detail.data)
         self.assertNotIn(b"Latest headlines", detail.data)
         day = client.get("/markets/NSTAR?day=2026-10-07&page=2")
