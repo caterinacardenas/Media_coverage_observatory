@@ -20,6 +20,8 @@ from experiments.clustering.day_fusion import DayFusion  # noqa: E402
 from experiments.clustering.replay import EventReplay  # noqa: E402
 from experiments.clustering.story_anchors import NameLexicon  # noqa: E402
 from experiments.clustering.story_benchmark import TopicStream  # noqa: E402
+from experiments.clustering.story_score import dashboard_score, gold_stories, primary_bins  # noqa: E402
+from experiments.clustering.story_titles import StoryTitles  # noqa: E402
 from experiments.clustering.story_replay import NearTopics  # noqa: E402
 from experiments.clustering.story_input import (  # noqa: E402
     load_archive_window, load_gold_json, load_reference, load_stream,
@@ -145,6 +147,28 @@ def worst_stories(ordered, gold, plain, merged, topics, limit=15):
     return {"wrong_added_pairs": total, "wrong_same_gold_topic": same, "stories": worst[:limit]}
 
 
+def main_pages(ordered, vectors, reference, event_of, topic_of):
+    """The ten largest gold topics of the last week, scored on the page the dashboard would open for each."""
+    articles = {article.id: article for article in ordered}
+    end = max(article.publication_day for article in ordered if article.scored)
+    bins = primary_bins(parse_timestamp(end + "T12:00:00Z").date())
+    gold = gold_stories(articles, articles, reference, bins)
+    labels = StoryTitles(articles, vectors, {}, live_label="opening")
+    members = defaultdict(list)
+    for article in sorted(topic_of):
+        members[topic_of[article]].append(article)
+    titles = {topic: labels.live(topic, ids) for topic, ids in members.items()}
+    pages = dashboard_score(articles, event_of, topic_of, titles, gold, reference, bins)
+    keys = ("missing_articles", "unrelated_articles", "unjudged_extra_articles", "matched_articles", "gold_articles")
+    return {"window": [bins[0].isoformat(), bins[-1].isoformat()],
+            **{key: sum(page[key] for page in pages) for key in keys},
+            "peak_bin_correct": sum(page["peak_bin_correct"] for page in pages),
+            "top_list_visible": sum(page["top_list_visible"] for page in pages),
+            "distinct_pages": len({page["page_topic"] for page in pages}),
+            "pages": [{k: v for k, v in page.items() if k not in ("bins", "page_events_shown_at_gold_peak")}
+                      for page in pages]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, help="Annotated snapshot (with --gold)")
@@ -166,6 +190,8 @@ def main():
                         help="Fuse the events joined by --day-merge once each day is closed, as the worker does")
     parser.add_argument("--day-fusion-max-days", type=int, default=3,
                         help="Fuse only while the resulting event spans at most these local days")
+    parser.add_argument("--dump-fusion", type=Path, help="Write every fusion and topic move, with articles, as JSON lines")
+    parser.add_argument("--pages", action="store_true", help="Also score the ten main pages of the last week")
     parser.add_argument("--day-fusion-retopic", action="store_true",
                         help="Move an event kept apart by the span limit into the surviving event's topic")
     args = parser.parse_args()
@@ -236,6 +262,10 @@ def main():
             if day not in fusion.fused_days:
                 fusion.fuse_day(day)
         predicted_event = {article: fusion.resolve(event) for article, event in predicted_event.items()}
+        if args.dump_fusion:
+            with args.dump_fusion.open("w", encoding="utf-8") as dump:
+                for decision in fusion.decisions:
+                    dump.write(json.dumps(decision) + "\n")
 
     scored = {article.id for article in ordered if article.scored}
     gold_events = {a: e for a, e in reference.events.items() if a in scored}
@@ -252,6 +282,9 @@ def main():
             article_topic = {a: topics[stream.event_for[a]] for a in gold_topics}
             results["article_topic_end_to_end"] = both(gold_topics, article_topic)
             results["pending_events_at_end"] = len(rule.pending)
+            if args.pages:
+                topic_of = {a: topics[d] for a, d in stream.event_for.items()}
+                results["main_pages"] = main_pages(ordered, vectors, reference, predicted_event, topic_of)
     args.output.write_text(json.dumps({
         "settings": {**asdict(settings), **options, "topic_rule": "anchor" if args.near_threshold is None else "near"},
         "reference": reference.metadata, "input": {**metadata, "articles": len(ordered), "scored": len(scored)},

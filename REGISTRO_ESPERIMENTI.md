@@ -362,6 +362,25 @@ Riferimento: `var/experiments/gold-2026-12-05--2026-12-08/gold.json` (fuori dal 
 
 La vista del giorno con unione a 0,88 (pairwise per giorno) passa da 94,2 / 47,1 a 93,1 / 50,0 con la fusione a 3 giorni. La fusione senza limite ha il richiamo degli eventi più alto ma la precisione pairwise più bassa; il gold valuta solo quattro giorni, quindi gli eventi lunghi che crea (fino a 17 giorni sulla copia del live) pesano poco qui. Scelta proposta: fusione a 3 giorni con spostamento di topic (`OBS_EVENT_DAY_FUSION_RETOPIC=1`), dopo una regola più severa per mercati e pagine di campionato, dove cadevano 5 errori su 30 spostamenti controllati a mano il 9 dicembre (variante provata su una copia del live: 111 eventi spostati, eventi uniti in topic diversi da 161 a 59). Non attivato nel live.
 
+## 13 dicembre 2026 · Regola più severa, dieci pagine e seconda passata della fusione
+
+Stesso gold e stesso replay della voce del 10 dicembre.
+
+**Regola più severa.** Il replay della variante proposta (fusione a 3 giorni con spostamento di topic) ha scritto ogni decisione con `--dump-fusion`; ognuna è stata giudicata sul gold (fusione giusta se i due eventi hanno lo stesso evento annotato prevalente, spostamento giusto se hanno lo stesso topic annotato prevalente). Fusioni: 179 giuste e 45 sbagliate (precisione 0,80; le altre 525 cadono nei giorni di riscaldamento, non annotati); spostamenti: 86 giusti e 10 sbagliati (0,90). Gli errori non si concentrano su mercati (6 / 2 fusioni, 16 / 4 spostamenti) né sport (59 / 14, 9 / 0), e la precisione non cresce con la somiglianza (0,73 sopra 0,95), quindi alzare la soglia non serve. Tre regole provate come filtri sulle decisioni giudicate: partite diverse nei titoli ("X vs Y"), giri di golf, titoli di dirette o anteprime ("week ahead", "updates & report", "live blog"). Ciascuna blocca al più una fusione sbagliata e altrettante giuste; sugli spostamenti la terza ne bloccherebbe 25 giusti per 4 sbagliati. Nessuna regola adottata. Circa metà delle 31 fusioni sbagliate fra topic annotati diversi sono la stessa notizia divisa in due eventi dal gold (morte di Marlyne Barrett, campionamento di Tianwen-2, consorzio Nvidia/OpenAI in due lingue, sorteggio della FA Cup): la precisione reale è più alta di 0,80.
+
+**Dieci pagine principali.** `scripts/live_metrics.py --pages` valuta, con il codice della dashboard (`dashboard_score`), la pagina che si aprirebbe per ciascuno dei dieci topic annotati più grandi della settimana 2–8 dicembre (566 articoli annotati). Risultati in `var/experiments/gold-1205-1208-pages/`.
+
+| Variante | Articoli trovati | Mancanti | Di altre storie | Estranei non annotati | Picco giusto | Nella lista principale |
+|---|---|---|---|---|---|---|
+| `near` 24 ore (live) | 198 | 368 | 15 | 39 | 8 / 10 | 3 |
+| + fusione 3 giorni | 225 | 341 | 13 | 25 | 10 / 10 | 3 |
+| **+ fusione 3 giorni e spostamento di topic** | **257** | **309** | **15** | **125** | **8 / 10** | **4** |
+| + fusione senza limite | 258 | 308 | 19 | 132 | 8 / 10 | 4 |
+
+Con lo spostamento di topic la pagina Nvidia/Huang raccoglie 76 articoli dei giorni 2–4 dicembre, fuori dal gold ma nella finestra di sette giorni: sono in gran parte la stessa vicenda (audizione al Congresso, Megaspeed; 32–39 titoli su Huang al giorno in quei giorni) e la pagina diventa la prima della settimana; il suo picco passa al 3 dicembre, che il gold non può confermare. La pagina Eisenkot guadagna 19 articoli e sposta il picco dal 7 al 6 dicembre. Restano le pagine con più articoli mancanti: Abu Dhabi (75 su 86), Huang (54 su 72), Ebola (38 su 58).
+
+**Seconda passata.** `fuse-days --dry-run` dal 1° all'8 dicembre sulle copie già fuse: 53 eventi assorbiti e 95 articoli spostati, contro 703 e 1.515 della prima passata (circa il 7%); con lo spostamento di topic, 12 spostamenti in più. La fusione converge in fretta; le unioni rimaste nascono da centroidi già allargati e non sono state controllate. Si resta a una passata per giorno.
+
 ## Mappa delle cartelle del progetto
 
 Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.

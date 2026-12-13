@@ -25,6 +25,7 @@ class DayFusion:
         # Variant: an event kept apart by the span limit takes the survivor's topic.
         self.retopic = retopic
         self.moved_to = {}
+        self.decisions = []
         self.threshold = threshold
         self.delay = delay
         self.rows = defaultdict(list)
@@ -49,6 +50,11 @@ class DayFusion:
             if day_start(date.fromisoformat(day) + timedelta(days=1)) + self.delay > when:
                 break
             self.fuse_day(day)
+
+    def _decide(self, kind, day, event, survivor, score):
+        self.decisions.append({"kind": kind, "day": day, "event": event, "survivor": survivor, "score": score,
+                               "event_articles": list(self.members[event]),
+                               "survivor_articles": list(self.members[survivor])})
 
     def resolve(self, event):
         while event in self.absorbed:
@@ -88,7 +94,9 @@ class DayFusion:
                     skipped += 1
                     if self.retopic:
                         self.moved_to[event] = survivor
+                        self._decide("move", day, event, survivor, scores[event])
                     continue
+                self._decide("fuse", day, event, survivor, scores[event])
                 target.vector_sum = target.vector_sum + cluster.vector_sum
                 target.centroid = normalized(target.vector_sum)
                 target.first_at = min(target.first_at, cluster.first_at)
