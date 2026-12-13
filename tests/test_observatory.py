@@ -1241,6 +1241,38 @@ class ArchiveTests(unittest.TestCase):
         # Una seconda passata non trova più nulla da fondere.
         self.assertEqual(worker.fuse_closed_days(revisit={DAY.isoformat()})[0]["events_absorbed"], 0)
 
+    def test_day_fusion_keeps_events_apart_beyond_the_span_limit(self):
+        # "Harbor opening" torna tre giorni dopo: l'evento unito coprirebbe quattro giorni.
+        later = Window.for_day(DAY + timedelta(days=3)).start + timedelta(hours=9)
+        self.stage([
+            payload("1", "Harbor trial"),
+            payload("2", "Harbor trial", outlet="two"),
+            payload("3", "Harbor opening", outlet="three"),
+        ])
+        self.stage([payload("5", "Harbor opening", outlet="four", published_at=later)],
+                   window=Window.for_day(DAY + timedelta(days=3)))
+        self.fusion_worker((DAY + timedelta(days=30)).isoformat()).process()
+        from observatory.event_fusion import fuse_day
+
+        for max_days, absorbed in ((3, 0), (4, 1)):
+            with self.subTest(max_days=max_days), self.archive.transaction(write=True) as connection:
+                version = archive_summary(connection)["version"]
+                stats = fuse_day(connection, version, DAY.isoformat(), TestEmbedder.cache_key, 0.80,
+                                 dry_run=True, max_days=max_days, retopic=False)
+                self.assertEqual(stats["events_absorbed"], absorbed)
+
+        # Variante: l'evento tenuto separato passa almeno nel topic dell'altro.
+        with self.archive.transaction(write=True) as connection:
+            stats = fuse_day(connection, version, DAY.isoformat(), TestEmbedder.cache_key, 0.80,
+                             max_days=3, retopic=True)
+        self.assertEqual((stats["events_absorbed"], stats["kept_apart"], stats["topic_moves"]), (0, 1, 1))
+        with self.archive.transaction() as connection:
+            topics = {row[0] for row in connection.execute("SELECT DISTINCT topic_id FROM events")}
+            move = connection.execute("SELECT event_id, topic_id, story_topic_id FROM event_topic_moves").fetchone()
+            self.assertEqual(len(topics), 1)
+            self.assertEqual(topics, {move["story_topic_id"]})
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0], 1)
+
     def test_day_fusion_waits_for_the_day_to_close_and_needs_the_day_merge(self):
         self.stage_harbor_story()
         worker = self.fusion_worker(DAY.isoformat())

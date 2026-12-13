@@ -214,6 +214,21 @@ CREATE TABLE IF NOT EXISTS event_fusions (
 CREATE INDEX IF NOT EXISTS event_fusions_by_event ON event_fusions(event_id);
 CREATE INDEX IF NOT EXISTS event_fusions_by_day ON event_fusions(version, day);
 
+-- Variante in prova (OBS_EVENT_DAY_FUSION_RETOPIC=1): evento unito nella vista del giorno ma
+-- non fuso per il limite di durata, spostato nel topic dell'evento che sarebbe rimasto.
+CREATE TABLE IF NOT EXISTS event_topic_moves (
+    id INTEGER PRIMARY KEY,
+    version TEXT NOT NULL REFERENCES clustering_versions(id),
+    day TEXT NOT NULL,
+    event_id INTEGER NOT NULL,
+    story_id INTEGER NOT NULL,
+    score REAL NOT NULL,
+    topic_id INTEGER NOT NULL,
+    story_topic_id INTEGER NOT NULL,
+    moved_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS event_topic_moves_by_event ON event_topic_moves(event_id);
+
 -- Evento che il matcher avrebbe unito a soglia più larga (OBS_TOPIC_ASSIGNMENT=near).
 CREATE TABLE IF NOT EXISTS story_near_links (
     event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,

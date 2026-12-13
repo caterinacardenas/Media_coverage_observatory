@@ -332,6 +332,36 @@ Termini rari, due termini o un controllo contro le catene aiutano solo sotto 0,8
 
 **In produzione dal 9 dicembre** come strato di lettura: `observatory/event_merges.py`, tabella `event_merges`, `OBS_EVENT_DAY_MERGE=0.88` sul worker. A fine ciclo il worker ricalcola da zero le unioni dei giorni toccati; la classifica del giorno conta gli eventi uniti come una storia e la pagina dell'evento mostra anche gli eventi uniti. Eventi, membership, topic ed etichette non cambiano; per tornare indietro basta togliere la variabile (le righe restano ma la dashboard le usa comunque: svuotare la tabella). La funzione di produzione riproduce l'esperimento (0,978 / 0,546 con le regole contro le catene) in meno di un secondo per giorno. Backup prima del deploy: `~/.local/share/media-coverage-observatory/backups/day-merge-20261209T103851Z` (`quick_check` superato), con il drop-in precedente del worker. Release `main-20261209-daymerge2` (worker e dashboard `8012` e `8015`). Limite: tarata sul giorno completo, non ancora misurata ciclo per ciclo.
 
+## 9 dicembre 2026 · Fusione a giorno chiuso degli eventi uniti
+
+Decisione dell'operatore: un evento è la storia del giorno, ed eventi, topic e vista del giorno vanno allineati. Nel live, dal 1° al 9 dicembre, 330 eventi uniti su 802 stavano in un topic diverso da quello dell'evento in cui confluivano. `observatory/event_fusion.py` (spento finché non si imposta `OBS_EVENT_DAY_FUSION_FROM`) fonde a giorno chiuso gli eventi uniti a 0,88: resta l'evento con più articoli, con il suo topic, e riceve tutti gli articoli degli altri. Ogni fusione è registrata in `event_fusions`. `OBS_EVENT_DAY_FUSION_MAX_DAYS` (predefinito 3) blocca le fusioni che porterebbero l'evento oltre quel numero di giorni di calendario: senza limite, sulla copia del live, "Eisenkot" diventava un evento di 17 giorni e un evento sul prezzo del Bitcoin copriva il 25 novembre–8 dicembre.
+
+Misure (replay con fusione a fine giornata: `scripts/live_metrics.py --day-fusion --day-fusion-max-days N`, `scripts/day_fusion_reference.py`):
+
+| Lettura | v0364 articolo → topic, pairwise P / R | v0364 articolo → topic, BCubed P / R | v0364 articolo → evento, pairwise P / R | 8 dicembre, coppie P / R |
+|---|---|---|---|---|
+| Senza fusione (live) | 76,8 / 22,4 | 77,1 / 52,8 | 69,3 / 34,0 | 0,965 / 0,254 (vista del giorno 0,978 / 0,550) |
+| **Fusione, limite 3 giorni** | **80,0 / 30,0** | **77,6 / 55,4** | 51,2 / 52,1 | **0,974 / 0,459** |
+| Fusione, limite 7 o 14 giorni, o senza limite | 80,3 / 33,9 | 77,8 / 56,5 | 43,3 / 60,8 | 0,978 / 0,538 |
+
+v0364 copre cinque giorni e lo snapshot dell'8 dicembre il 4–8 dicembre: oltre 7 giorni il limite non agisce. Sulla copia del live (1–8 dicembre) con limite 3: 449 eventi assorbiti, nessun nuovo evento di 5 o più giorni (79 come nel live; 88 con limite 7), unioni rimaste nella vista del giorno da 755 a 337 (in topic diversi da 314 a 161). Controllo a mano di 50 fusioni senza limite: circa 45 giuste, una sbagliata (anteprima settimanale di borsa con il resoconto della giornata), 3–4 al limite. La precisione articolo → evento su v0364 scende perché il riferimento annota eventi a grana fine; a livello di storia (8 dicembre) resta 0,97–0,98. Copie in `var/experiments/day-fusion/` (fuori dal repository). Non attivato nel live.
+
+## 10 dicembre 2026 · Fusione e regole topic sul gold 5–8 dicembre
+
+Riferimento: `var/experiments/gold-2026-12-05--2026-12-08/gold.json` (fuori dal repository), annotato con la nuova definizione: evento = storia del giorno, al massimo 3 giorni di calendario; topic = saga. 12.692 articoli, di cui 11.317 valutati (esclusi 1.285 `escluso` e 90 `multi-storia`). Replay dell'archivio copiato (`source.sqlite3`) dal 28 novembre, con i giorni prima del 5 dicembre come riscaldamento: `scripts/live_metrics.py --archive … --gold-json … --from-day 2026-11-28 --day-merge 0.88`, impostazioni live. Risultati in `var/experiments/gold-1205-1208-metrics/`.
+
+| Variante | Articolo → evento, BCubed P / R | Articolo → evento, pairwise P / R | Articolo → topic, BCubed P / R | Articolo → topic, pairwise P / R |
+|---|---|---|---|---|
+| Ancore (live fino al 6 dicembre) | 72,4 / 33,3 | 77,3 / 18,3 | 73,8 / 34,3 | 80,1 / 12,4 |
+| `near` 96 ore | 72,4 / 33,3 | 77,3 / 18,3 | 64,9 / 49,2 | 74,7 / 29,6 |
+| `near` 24 ore (live) | 72,4 / 33,3 | 77,3 / 18,3 | 69,7 / 47,8 | 77,3 / 24,8 |
+| + fusione 3 giorni | 73,1 / 41,6 | 77,9 / 29,8 | 70,1 / 49,6 | 78,9 / 27,3 |
+| **+ fusione 3 giorni e spostamento di topic** | **73,1 / 41,6** | **77,9 / 29,8** | **69,9 / 51,6** | **78,9 / 32,9** |
+| + fusione 7 giorni | 73,1 / 43,6 | 76,8 / 32,5 | 70,2 / 50,4 | 79,8 / 28,5 |
+| + fusione senza limite | 72,9 / 45,3 | 74,1 / 42,4 | 70,1 / 51,2 | 80,6 / 32,0 |
+
+La vista del giorno con unione a 0,88 (pairwise per giorno) passa da 94,2 / 47,1 a 93,1 / 50,0 con la fusione a 3 giorni. La fusione senza limite ha il richiamo degli eventi più alto ma la precisione pairwise più bassa; il gold valuta solo quattro giorni, quindi gli eventi lunghi che crea (fino a 17 giorni sulla copia del live) pesano poco qui. Scelta proposta: fusione a 3 giorni con spostamento di topic (`OBS_EVENT_DAY_FUSION_RETOPIC=1`), dopo una regola più severa per mercati e pagine di campionato, dove cadevano 5 errori su 30 spostamenti controllati a mano il 9 dicembre (variante provata su una copia del live: 111 eventi spostati, eventi uniti in topic diversi da 161 a 59). Non attivato nel live.
+
 ## Mappa delle cartelle del progetto
 
 Inventario di `var/experiments` verificato il 6 dicembre 2026. La tabella delle release è aggiornata all’allineamento del 6 dicembre. I percorsi senza il prefisso `~/` sono relativi alla radice del checkout. I sottolivelli ripetuti sono identificati per famiglia, come i checkpoint, le dipendenze e i profili browser.

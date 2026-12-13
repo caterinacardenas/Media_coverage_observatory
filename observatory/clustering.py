@@ -385,13 +385,14 @@ class ClusterWorker:
         self.version = self.configured_version
         # Unione giornaliera per la vista del giorno: fuori dalla versione, perché
         # non tocca eventi né membership (observatory/event_merges.py).
-        from .event_fusion import fusion_start
+        from .event_fusion import fusion_max_days, fusion_start
         from .event_merges import merge_threshold
 
         self.day_merge_threshold = merge_threshold()
         self.touched_days = set()
         # Fusione a giorno chiuso degli eventi uniti (observatory/event_fusion.py).
         self.fusion_from = fusion_start()
+        fusion_max_days()  # Un valore non valido ferma l'avvio, non il primo giorno da fondere.
         if self.fusion_from is not None and self.day_merge_threshold is None:
             raise ValueError("Day fusion needs OBS_EVENT_DAY_MERGE: set both or leave OBS_EVENT_DAY_FUSION_FROM empty")
 

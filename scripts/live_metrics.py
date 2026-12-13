@@ -16,11 +16,14 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from experiments.clustering.day_fusion import DayFusion  # noqa: E402
 from experiments.clustering.replay import EventReplay  # noqa: E402
 from experiments.clustering.story_anchors import NameLexicon  # noqa: E402
 from experiments.clustering.story_benchmark import TopicStream  # noqa: E402
 from experiments.clustering.story_replay import NearTopics  # noqa: E402
-from experiments.clustering.story_input import load_reference, load_stream  # noqa: E402
+from experiments.clustering.story_input import (  # noqa: E402
+    load_archive_window, load_gold_json, load_reference, load_stream,
+)
 from observatory.clustering import ClusteringSettings  # noqa: E402
 from observatory.event_merges import day_groups  # noqa: E402
 from observatory.models import parse_timestamp  # noqa: E402
@@ -72,13 +75,25 @@ def both(gold, predicted):
     return {"all": score(gold, predicted), "gold_groups_of_two_or_more": score(grouped, predicted)}
 
 
-def topic_of_gold_events(reference, stream, rule):
+def fused_topics(stream, rule, fusion):
+    """Topic of each development after day fusion: an absorbed event follows the event that took it."""
+    if fusion is None or stream.mode != "predicted":
+        return rule.assignments
+    topics = dict(rule.assignments)
+    for (mode, event), development in stream.event_ids.items():
+        holder = fusion.topic_holder(event) if mode == "predicted" else event
+        if holder != event:
+            topics[development] = rule.assignments[stream.event_ids[("predicted", holder)]]
+    return topics
+
+
+def topic_of_gold_events(reference, stream, topics):
     """Each gold event votes the topic most of its articles landed in."""
     votes = defaultdict(Counter)
     for article, development in stream.event_for.items():
         event = reference.events.get(article)
         if event in reference.event_topics:
-            votes[event][rule.assignments[development]] += 1
+            votes[event][topics[development]] += 1
     gold = {event: reference.event_topics[event] for event in votes}
     predicted = {event: min(v, key=lambda topic: (-v[topic], topic)) for event, v in votes.items()}
     return gold, predicted
@@ -132,8 +147,11 @@ def worst_stories(ordered, gold, plain, merged, topics, limit=15):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--snapshot", type=Path, required=True)
-    parser.add_argument("--gold", type=Path, required=True)
+    parser.add_argument("--snapshot", type=Path, help="Annotated snapshot (with --gold)")
+    parser.add_argument("--gold", type=Path, help="Gold reference database for --snapshot")
+    parser.add_argument("--archive", type=Path, help="Archive copy to replay instead of a snapshot (with --gold-json)")
+    parser.add_argument("--gold-json", type=Path, help="gold.json reference for --archive")
+    parser.add_argument("--from-day", help="First publication day replayed from --archive (warm-up before the gold)")
     parser.add_argument("--history", type=Path)
     parser.add_argument("--embedding-archive", type=Path)
     parser.add_argument("--output", type=Path, required=True, help="JSON file to write")
@@ -144,13 +162,27 @@ def main():
                         help="Only link to events active in these hours (default: the event gap)")
     parser.add_argument("--day-merge", type=float,
                         help="Also score the daily view with same-day events joined at this similarity")
+    parser.add_argument("--day-fusion", action="store_true",
+                        help="Fuse the events joined by --day-merge once each day is closed, as the worker does")
+    parser.add_argument("--day-fusion-max-days", type=int, default=3,
+                        help="Fuse only while the resulting event spans at most these local days")
+    parser.add_argument("--day-fusion-retopic", action="store_true",
+                        help="Move an event kept apart by the span limit into the surviving event's topic")
     args = parser.parse_args()
     settings = ClusteringSettings.from_env()
     paths = {k: getattr(args, k).resolve(strict=True) if getattr(args, k) else None
-             for k in ("snapshot", "gold", "history", "embedding_archive")}
-    reference = load_reference(paths["gold"], paths["snapshot"])
-    ordered, vectors, metadata = load_stream(paths["snapshot"], paths["history"], paths["embedding_archive"],
-                                             reference=reference)
+             for k in ("snapshot", "gold", "history", "embedding_archive", "archive", "gold_json")}
+    if paths["archive"]:
+        if not (paths["gold_json"] and args.from_day):
+            parser.error("--archive needs --gold-json and --from-day")
+        reference, days = load_gold_json(paths["gold_json"])
+        ordered, vectors, metadata = load_archive_window(paths["archive"], args.from_day, set(days))
+    else:
+        if not (paths["snapshot"] and paths["gold"]):
+            parser.error("Give --snapshot and --gold, or --archive with --gold-json")
+        reference = load_reference(paths["gold"], paths["snapshot"])
+        ordered, vectors, metadata = load_stream(paths["snapshot"], paths["history"], paths["embedding_archive"],
+                                                 reference=reference)
     options = {"review_hours": 48, "neighbors": 10, "similarity": 0.65, "anchor_min": 2, "anchor_df": 10,
                "anchor_cos": 0.80, "anchor_days": 7, "anchor_specific": True}
     dimensions = len(vectors[ordered[0].id])
@@ -159,6 +191,10 @@ def main():
         for stream in streams:
             stream.rules = [NearTopics(settings, dimensions, **options)]
     events, lexicon, predicted_event = EventReplay(settings), NameLexicon(), {}
+    if args.day_fusion and args.day_merge is None:
+        parser.error("--day-fusion needs --day-merge")
+    fusion = (DayFusion(events, args.day_merge, max_days=args.day_fusion_max_days, retopic=args.day_fusion_retopic)
+              if args.day_fusion else None)
     near_links = 0
     near_gap = timedelta(hours=args.near_gap_hours) if args.near_gap_hours else events.gap
 
@@ -167,6 +203,8 @@ def main():
 
     for position, article in enumerate(ordered, 1):
         vector = vectors[article.id]
+        if fusion is not None:
+            fusion.close(article.seen_at)
         loose = None
         if args.near_threshold is not None and article.language in events.by_language:
             loose, _ = events.by_language[article.language].match(
@@ -174,6 +212,8 @@ def main():
                 title=article.title, terms=settings.event_min_shared_terms, override=args.near_override,
             )
         predicted_event[article.id] = events.add(article, vector)
+        if fusion is not None:
+            fusion.observe(article, vector, predicted_event[article.id])
         if loose is not None and loose.id != predicted_event[article.id]:
             stream = streams[1]
             key = ("predicted", predicted_event[article.id])
@@ -190,6 +230,12 @@ def main():
             print(f"Replayed {position}/{len(ordered)}", file=sys.stderr, flush=True)
     for stream in streams:
         stream.advance(ordered[-1].seen_at, ignore)
+    if fusion is not None:
+        # Score the period as it reads once every day is closed.
+        for day in sorted(fusion.rows):
+            if day not in fusion.fused_days:
+                fusion.fuse_day(day)
+        predicted_event = {article: fusion.resolve(event) for article, event in predicted_event.items()}
 
     scored = {article.id for article in ordered if article.scored}
     gold_events = {a: e for a, e in reference.events.items() if a in scored}
@@ -198,17 +244,24 @@ def main():
         results.update(daily_view(ordered, vectors, predicted_event, gold_events, reference.topics, args.day_merge))
     for stream in streams:
         rule = stream.rules[0]
-        gold, predicted = topic_of_gold_events(reference, stream, rule)
+        topics = fused_topics(stream, rule, fusion)
+        gold, predicted = topic_of_gold_events(reference, stream, topics)
         results[f"event_topic_{stream.mode}_events"] = both(gold, predicted)
         if stream.mode == "predicted":
             gold_topics = {a: t for a, t in reference.topics.items() if a in scored}
-            article_topic = {a: rule.assignments[stream.event_for[a]] for a in gold_topics}
+            article_topic = {a: topics[stream.event_for[a]] for a in gold_topics}
             results["article_topic_end_to_end"] = both(gold_topics, article_topic)
             results["pending_events_at_end"] = len(rule.pending)
     args.output.write_text(json.dumps({
         "settings": {**asdict(settings), **options, "topic_rule": "anchor" if args.near_threshold is None else "near"},
         "reference": reference.metadata, "input": {**metadata, "articles": len(ordered), "scored": len(scored)},
-        "results": results, "near": {"threshold": args.near_threshold, "override": args.near_override,
+        "results": results,
+        "day_fusion": None if fusion is None else {
+            "threshold": args.day_merge, "max_days": args.day_fusion_max_days, "retopic": args.day_fusion_retopic,
+            "events_absorbed": len(fusion.absorbed), "topic_moves": len(fusion.moved_to),
+            "articles_moved": sum(row["articles_moved"] for row in fusion.stats), "days": fusion.stats,
+        },
+        "near": {"threshold": args.near_threshold, "override": args.near_override,
                                      "gap_hours": args.near_gap_hours,
                                      "new_events_with_near_candidate": near_links},
     }, indent=2) + "\n", encoding="utf-8")

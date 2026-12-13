@@ -4,6 +4,7 @@ from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 import sqlite3
 
 import numpy as np
@@ -148,4 +149,62 @@ def load_stream(snapshot, history=None, vector_db=None, experiment_cache=None, c
         "experiment_revision": revision, "embedded_for_run": len(missing),
         "time_source": "earliest article_origins.acquired_at, then article ID",
         "reviewed_only": reviewed_only, "history_sha256": file_digest(history) if history else None,
+    }
+
+
+GOLD_SKIPPED = frozenset({"escluso", "multi-storia"})
+
+
+def load_gold_json(path):
+    """Reference from a gold.json (articles -> event and topic); excluded and multi-story pages are not scored."""
+    import json
+
+    data = json.loads(open(path, encoding="utf-8").read())
+    events, topics, event_topics = {}, {}, {}
+    for article, labels in data["articles"].items():
+        if labels["event"] in GOLD_SKIPPED:
+            continue
+        events[int(article)] = labels["event"]
+        topics[int(article)] = labels["topic"]
+        event_topics[labels["event"]] = labels["topic"]
+    return Reference(events, topics, event_topics, {
+        "gold_json": str(path), "definition": data.get("definition"), "days": data["days"],
+        "reference_sha256": file_digest(Path(path)), "skipped": sorted(GOLD_SKIPPED),
+    }, frozenset(events)), data["days"]
+
+
+def load_archive_window(path, first_day, scored_days):
+    """Articles of an archive copy published from first_day to the last scored day, with the archive's vectors.
+
+    Articles of scored_days are marked scored; the earlier days warm up events, anchors and topics.
+    """
+    model = Ollama().cache_key
+    path = Path(path).resolve(strict=True)
+    last_day = max(scored_days)
+    articles, vectors = {}, {}
+    with closing(sqlite3.connect(readonly_uri(path), uri=True)) as db:
+        for row in db.execute("""
+            SELECT a.id, a.title, a.description, a.language, a.published_at, a.publication_day,
+                   p.domain, p.name, origins.first_seen, emb.vector
+            FROM articles a
+            JOIN publishers p ON p.id = a.publisher_id
+            JOIN embeddings emb ON emb.article_id = a.id AND emb.model = ?
+            LEFT JOIN (
+                SELECT article_id, MIN(acquired_at) AS first_seen FROM article_origins GROUP BY article_id
+            ) origins ON origins.article_id = a.id
+            WHERE a.publication_day BETWEEN ? AND ?
+        """, (model, first_day, last_day)):
+            *fields, seen, blob = row
+            if seen is None:
+                raise ValueError(f"Article {fields[0]} has no recorded acquisition timestamp")
+            fields[4] = utc_text(parse_timestamp(fields[4]))
+            article = ObservedArticle(*fields, parse_timestamp(seen), fields[5] in scored_days)
+            articles[article.id] = article
+            vectors[article.id] = normalized(read_vector(blob))
+    if not articles:
+        raise ValueError("No replay articles")
+    ordered = sorted(articles.values(), key=lambda article: (article.seen_at, article.id))
+    return ordered, vectors, {
+        "model_key": model, "archive_sha256": None, "first_day": first_day, "last_day": last_day,
+        "time_source": "earliest article_origins.acquired_at, then article ID",
     }
