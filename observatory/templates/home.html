@@ -133,10 +133,11 @@
       <figure class="viz" data-viz aria-label="Lines of articles per day, one per topic">
         <ul class="series-key" aria-label="Topics in the chart">
           {% for series in chart.series %}
-            <li data-series="{{ loop.index0 }}">{{ series_symbol(loop.index0) }}<a href="{{ series.url }}" title="{{ series.title }}">{{ series.label }}</a></li>
+            <li data-series="{{ loop.index0 }}" data-series-id="{{ series.id }}">{{ series_symbol(loop.index0) }}<a href="{{ series.url }}" title="{{ series.title }}">{{ series.label }}</a></li>
           {% endfor %}
         </ul>
         <div class="chart-box"><div class="viz-canvas"></div></div>
+        <div class="symbol-bank" hidden>{% for slot in range(5) %}{{ series_symbol(slot) }}{{ series_symbol(slot, line=false) }}{% endfor %}</div>
         {{ chart_key(context=true, lines=true) }}
         <details class="viz-data">
           <summary>View as table</summary>
@@ -195,7 +196,7 @@
           <tbody>
             {% for topic in topics %}
               <tr>
-                <th scope="row">{{ topic_link(url_for('topic', topic_id=topic.id, **params), topic.tags, topic.label, featured_index.get(topic.id)) }}</th>
+                <th scope="row">{{ topic_link(url_for('topic', topic_id=topic.id, **params), topic.tags, topic.label, featured_index.get(topic.id), topic.id) }}</th>
                 <td class="numeric"><span class="table-bar"><strong>{{ topic.outlets|count }}</strong> {{ bar(topic.outlets, maximum) }}</span></td>
                 <td class="numeric">{{ topic.articles|count }}</td>
                 <td class="numeric hide-narrow">{{ topic.events|count }}</td>

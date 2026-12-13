@@ -136,7 +136,9 @@ con anche una forma di marcatore propria, perché la palette non regge il confro
   evidenza attiva dell'utente.
 - Il colore categoriale si usa solo dove servono identità multiple (confronto di topic): al
   massimo 8 colori, in **ordine fisso**, e il colore **segue il topic**, non la sua posizione.
-  Un topic mantiene il suo colore tra le viste per tutta la sessione.
+  Un topic mantiene il suo colore tra le viste per tutta la sessione: nella panoramica
+  `charts.js` (`topicSlots`) ricorda in sessionStorage topic → slot; i topic già visti
+  riprendono il loro slot se libero, i nuovi prendono gli slot liberi.
 - Sequenziale (heatmap): una sola tinta, dal chiaro allo scuro. Nessun colore per lo zero
   diverso dalla scala; il **no data** ha una texture (tratteggio), non un colore della scala.
 - I colori di stato (warning per "data gap", "partial day") sono riservati e vanno sempre con

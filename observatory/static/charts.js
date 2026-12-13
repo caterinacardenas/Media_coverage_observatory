@@ -160,11 +160,68 @@
   const SYMBOLS = ["circle", "square", "triangle", "diamond", "cross"];
   const GLYPHS = ["●", "■", "▲", "◆", "✚"];
 
+  // A topic keeps its color and marker for the whole browser session: when the period changes,
+  // topics already seen get their slot back if it is free, new topics take the free slots.
+  // Without sessionStorage the slots follow the rank, as the server drew them.
+  const SLOTS_KEY = "observatory-topic-slots";
+
+  function topicSlots(figure, series) {
+    if (figure.dataset.slots) return JSON.parse(figure.dataset.slots);
+    let slots = series.map((_, index) => index);
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(SLOTS_KEY) || "[]");
+      const remembered = new Map(stored);
+      const taken = new Set();
+      slots = series.map((item) => {
+        const slot = remembered.get(item.id);
+        if (Number.isInteger(slot) && slot >= 0 && slot < SYMBOLS.length && !taken.has(slot)) {
+          taken.add(slot);
+          return slot;
+        }
+        return null;
+      });
+      slots = slots.map((slot) => {
+        if (slot !== null) return slot;
+        let free = 0;
+        while (taken.has(free)) free++;
+        taken.add(free);
+        return free;
+      });
+      const shown = new Set(series.map((item) => item.id));
+      const kept = stored.filter(([id]) => !shown.has(id));
+      sessionStorage.setItem(SLOTS_KEY, JSON.stringify([...series.map((item, index) => [item.id, slots[index]]), ...kept].slice(0, 60)));
+    } catch (error) {
+      slots = series.map((_, index) => index);
+    }
+    figure.dataset.slots = JSON.stringify(slots);
+    recolor(figure, series, slots);
+    return slots;
+  }
+
+  // The key and the topic table are drawn by the server in rank order: give each name its slot's symbol.
+  function recolor(figure, series, slots) {
+    const bank = document.querySelector(".symbol-bank");
+    if (!bank) return;
+    series.forEach((item, index) => {
+      const slot = slots[index];
+      const entry = figure.querySelector(`.series-key [data-series-id="${item.id}"]`);
+      const line = bank.querySelector(`.series-symbol.with-line.sym-${slot}`);
+      if (entry && line) {
+        entry.dataset.series = String(slot);
+        entry.querySelector(".series-symbol")?.replaceWith(line.cloneNode(true));
+      }
+      const mark = bank.querySelector(`.series-symbol:not(.with-line).sym-${slot}`);
+      for (const symbol of document.querySelectorAll(`[data-topic="${item.id}"] .series-symbol`)) {
+        if (mark) symbol.replaceWith(mark.cloneNode(true));
+      }
+    });
+  }
+
   function linesTip(data, day, index, focus) {
-    const lines = data.series.map((series, slot) => {
+    const lines = data.series.map((series) => {
       const value = series.points[index];
       const amount = value === null ? "no data" : value === 0 ? "no articles" : `at least ${plural(value, "article")}`;
-      return `${slot === focus ? "▸" : " "} ${GLYPHS[slot]} ${series.label}: ${amount}`;
+      return `${series.slot === focus ? "▸" : " "} ${GLYPHS[series.slot]} ${series.label}: ${amount}`;
     });
     const partial = day.status !== "covered" && !day.today && day.status !== "missing" ? " (partial day)" : "";
     return `${dayName(day)}${partial}\n${lines.join("\n")}`;
@@ -192,7 +249,10 @@
       Plot.ruleY([0], { stroke: COLORS.axis }),
     ];
     const points = [];
-    data.series.forEach((series, slot) => {
+    const slots = topicSlots(figure, data.series);
+    data.series.forEach((series, position) => {
+      const slot = slots[position];
+      series.slot = slot;
       const color = `var(--viz-cat-${slot})`;
       const rows = data.days.map((day, index) => ({ ...day, value: series.points[index], slot, index }));
       // Solid segments join two complete days; a segment touching a partial day (today included)

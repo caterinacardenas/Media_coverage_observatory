@@ -156,8 +156,8 @@
 {%- endmacro %}
 
 {# Nome breve di un topic (i suoi tag), con il titolo completo al passaggio del mouse. #}
-{% macro topic_link(url, tags, label, slot=none) -%}
-  <a class="topic-name" href="{{ url }}" title="{{ label }}" aria-label="{{ short_topic(tags, label) }}: {{ label }}">
+{% macro topic_link(url, tags, label, slot=none, topic_id=none) -%}
+  <a class="topic-name" href="{{ url }}" title="{{ label }}" aria-label="{{ short_topic(tags, label) }}: {{ label }}"{% if topic_id is not none %} data-topic="{{ topic_id }}"{% endif %}>
     {%- if slot is not none %}{{ series_symbol(slot, line=false) }}{% endif -%}
     {{ short_topic(tags, label) }}</a>
 {%- endmacro %}
