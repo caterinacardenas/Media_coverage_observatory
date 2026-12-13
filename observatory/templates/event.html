@@ -15,7 +15,6 @@
     </dl>
     <p class="detail-facts">
       <span>{% if first == last %}Active on {{ first|day_label('year') }}{% else %}Active from {{ first|day_label('year') if first.year != last.year else first|day_label }} to {{ last|day_label('year') }}{% endif %}</span>
-      {% if merged_count %}<span>Includes {{ plural(merged_count, 'similar event') }} from the same day, joined for the daily view</span>{% endif %}
       {% for item in merged_into %}<span>On {{ item.day }} counted with <a href="{{ url_for('event', event_id=item.story_id, **params) }}">a larger event</a></span>{% endfor %}
       <span>
         {% if topic_events > 1 %}
