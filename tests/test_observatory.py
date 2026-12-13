@@ -1132,7 +1132,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertNotIn("joined for the daily view", story)
         self.assertIn("https://three.example/3", story)
         part = client.get(f"/events/{opening}").get_data(as_text=True)
-        self.assertIn(f"/events/{trial}", part)
+        self.assertNotIn("counted with", part)
 
         # Una soglia più alta ricalcola il giorno da zero e toglie l'unione.
         with patch.dict("os.environ", {"OBS_EVENT_DAY_MERGE": "0.90"}):
