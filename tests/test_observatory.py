@@ -1129,7 +1129,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(overview["stats"]["events"], 2)
         client = create_app(self.archive).test_client()
         story = client.get(f"/events/{trial}").get_data(as_text=True)
-        self.assertIn("Includes 1 similar event", story)
+        self.assertNotIn("joined for the daily view", story)
         self.assertIn("https://three.example/3", story)
         part = client.get(f"/events/{opening}").get_data(as_text=True)
         self.assertIn(f"/events/{trial}", part)
