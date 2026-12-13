@@ -54,8 +54,11 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
     il tooltip elenca i valori di tutti e cinque i topic in quel giorno.
   - Sotto, la striscia "All articles collected" con stessa x e scala propria (mai secondo asse).
 - **Elementi iniziali**: 5 topic (i primi per Outlets nel periodo), ricalcolati per ogni
-  periodo. Nella panoramica il periodo **finisce sul giorno scelto** e si sposta con le frecce
-  del giorno (parametro `days`, predefinito 7; preset 7 / 14 / 30).
+  periodo. Nella panoramica il periodo si sceglie **nella sezione dei topic, indipendente dal
+  giorno degli eventi**: preset 7 / 14 / 30, "Custom" (N giorni fino a una data) e frecce che
+  spostano il periodo di un giorno (parametri `end` e `days`, predefinito 7 giorni fino a oggi).
+  Il giorno degli eventi si sceglie nell'intestazione degli eventi. Niente barra di filtri in
+  alto e niente filtro per testata nella panoramica.
 - **Interazioni**: selettore periodo (7 / 30 / 90 giorni / custom), aggiungi/rimuovi topic,
   crosshair con tooltip per giorno, click su un giorno → Peak & cause di quel topic.
 - **Evita**: streamgraph e stacked area (implicano un totale che non esiste, i topic non

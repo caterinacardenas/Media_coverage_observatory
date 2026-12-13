@@ -41,29 +41,26 @@ def _day_arg(name, start, end):
 
 
 def _home_period(filters):
-    """Il periodo dei topic finisce sempre sul giorno scelto e si sposta con lui.
+    """Il periodo dei topic è indipendente dal giorno degli eventi: finisce su `end`.
 
-    La lunghezza arriva da `days`; i link delle altre pagine portano ancora start/end,
-    e allora se ne conserva solo la lunghezza.
+    La lunghezza arriva da `days`; i link delle altre pagine portano start/end, e allora
+    la lunghezza è quella di start/end. La panoramica non filtra per testata.
     """
     if request.args.get("days"):
         length = positive_arg("days")
-    elif "start" in request.args or "end" in request.args:
+    elif "start" in request.args:
         length = (filters["end"] - filters["start"]).days + 1
     else:
         length = reports.PRIMARY_TOPIC_WINDOW_DAYS
-    day = filters["day"]
-    start = day - timedelta(days=length - 1) if length <= (day - EARLIEST_DATE).days + 1 else None
-    if start is None:
+    end = filters["end"]
+    if length > (end - EARLIEST_DATE).days + 1:
         raise FilterError("Choose a shorter topic period.")
-    return dict(filters, start=start, end=day), length
+    return dict(filters, start=end - timedelta(days=length - 1), outlet=None), length
 
 
 def _home_params(filters, length, **changes):
-    """Parametri dei link che restano sulla panoramica: giorno, lunghezza del periodo, testata."""
-    result = {"day": filters["day"].isoformat(), "days": length}
-    if filters["outlet"] is not None:
-        result["outlet"] = filters["outlet"]
+    """Parametri dei link che restano sulla panoramica: giorno degli eventi, fine e lunghezza del periodo."""
+    result = {"day": filters["day"].isoformat(), "end": filters["end"].isoformat(), "days": length}
     return result | changes
 
 
@@ -162,6 +159,7 @@ def register_dashboard(app, archive):
             topic_offset=(topic_page - 1) * per_page, topic_max=leading[0]["outlets"] if leading else 0,
             featured_index={topic["id"]: index for index, topic in enumerate(featured)}, presets=presets, period_length=period_length,
             previous_day=day - timedelta(days=1), next_day=day + timedelta(days=1) if day < today else None,
+            previous_end=end - timedelta(days=1), next_end=end + timedelta(days=1) if end < today else None,
             last_update=summary["last_success"],
         )
 

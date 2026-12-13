@@ -1049,7 +1049,8 @@ class ArchiveTests(unittest.TestCase):
         home = client.get("/" + query)
         self.assertEqual(home.status_code, 200)
         data = re.search(rb'<script type="application/json">(.*?)</script>', home.data).group(1)
-        self.assertEqual(json.loads(data)["series"][0]["points"], [1])
+        # La panoramica non filtra per testata: conta gli articoli di tutte le testate.
+        self.assertEqual(json.loads(data)["series"][0]["points"], [2])
         response = client.get(f"/events/{event['id']}" + query)
         self.assertIn(b'href="https://two.example/2" target="_blank" rel="noopener noreferrer"', response.data)
         self.assertIn(b'https://one.example/1', response.data)
@@ -1354,7 +1355,7 @@ class ArchiveTests(unittest.TestCase):
         # Le immagini delle testate non vengono caricate dalla dashboard principale.
         self.assertNotIn("https://photos.example/", home)
 
-    def test_dashboard_topic_period_ends_on_the_chosen_day(self):
+    def test_dashboard_topic_period_is_chosen_apart_from_the_event_day(self):
         self.stage([payload("1", "Harbor trial")])
         self.worker.process()
         client = create_app(self.archive).test_client()
@@ -1363,16 +1364,23 @@ class ArchiveTests(unittest.TestCase):
         def period(html):
             return re.search(r'id="period-heading">.*?<span class="when">(.*?)</span>', html, re.S).group(1)
 
-        home = client.get(f"/?day={DAY}&days=5").get_data(as_text=True)
+        home = client.get(f"/?day={DAY}&end={DAY}&days=5").get_data(as_text=True)
         self.assertEqual(period(home), "Nov 14 – Nov 18, 2025")
-        # La freccia del giorno precedente sposta tutto il periodo, con la stessa lunghezza.
-        self.assertIn(f'href="/?day={previous}&amp;days=5#day"', home)
-        self.assertIn('href="/?day=2025-11-18&amp;days=14#period"', home)
-        moved = client.get(f"/?day={previous}&days=5").get_data(as_text=True)
-        self.assertEqual(period(moved), "Nov 13 – Nov 17, 2025")
-        # I link delle altre pagine portano start/end: se ne tiene solo la lunghezza.
-        linked = client.get(f"/?day={previous}&start={DAY - timedelta(days=2)}&end={DAY}").get_data(as_text=True)
-        self.assertEqual(period(linked), "Nov 15 – Nov 17, 2025")
+        # Niente barra dei filtri in alto: il giorno si sceglie negli eventi, il periodo nei topic.
+        self.assertNotIn('class="filters"', home)
+        self.assertIn('name="day" value="2025-11-18"', home)
+        self.assertIn('name="days" value="5"', home)
+        # La freccia degli eventi cambia solo il giorno; quella dei topic sposta solo il periodo.
+        self.assertIn(f'href="/?day={previous}&amp;end={DAY}&amp;days=5#day"', home)
+        self.assertIn(f'href="/?day={DAY}&amp;end={previous}&amp;days=5#period"', home)
+        self.assertIn(f'href="/?day={DAY}&amp;end={DAY}&amp;days=14#period"', home)
+        self.assertEqual(period(client.get(f"/?day={previous}&end={DAY}&days=5").get_data(as_text=True)),
+                         "Nov 14 – Nov 18, 2025")
+        self.assertEqual(period(client.get(f"/?day={DAY}&end={previous}&days=5").get_data(as_text=True)),
+                         "Nov 13 – Nov 17, 2025")
+        # I link delle altre pagine portano start/end e si leggono così come sono.
+        linked = client.get(f"/?day={DAY}&start={DAY - timedelta(days=2)}&end={previous}").get_data(as_text=True)
+        self.assertEqual(period(linked), "Nov 16 – Nov 17, 2025")
         self.assertEqual(client.get(f"/?day={DAY}&days=0").status_code, 400)
 
     def test_dashboard_filters_possessive_duplicates_from_stored_tags(self):

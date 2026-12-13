@@ -58,7 +58,9 @@ Visibile in ogni pagina con grafici (header o footer fisso della vista), con:
 - Source: GNews API (nome della fonte, aggiornabile).
 - Period covered: prima e ultima data con dati.
 - Last successful update: data e ora, Europe/Rome.
-- Gaps: numero di giorni senza dati nel periodo mostrato, con link alla lista dei giorni.
+- Gaps: non più nella barra (la riga "This view" è stata tolta su richiesta, dicembre 2026):
+  i buchi si vedono nei grafici (giorni tratteggiati, giorni parziali) e nella pagina
+  "Data and gaps", raggiungibile dalla navigazione.
 - Se l'ultimo aggiornamento è più vecchio dell'intervallo di raccolta atteso: stato warning
   con icona + testo "Data may be out of date", mai solo colore.
 

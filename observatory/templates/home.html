@@ -1,23 +1,21 @@
 {% extends "base.html" %}
-{% from "macros.html" import bar, day_state, state_label, chart_key, outlet_picker, date_input, period_label, pager, plural, explain, topic_link, series_symbol %}
+{% from "macros.html" import bar, day_state, state_label, chart_key, period_label, pager, plural, explain, topic_link, series_symbol %}
 {% block scripts %}{% include "chart_scripts.html" %}{% endblock %}
 {% block main %}
-  <form class="filters" method="get" action="{{ url_for('home') }}" aria-label="Choose day, period and outlet">
-    {{ date_input('day', 'Day', filters.day, filters.today) }}
-    <label class="field">
-      <span>Topic period, days up to this day</span>
-      <input required type="number" name="days" value="{{ period_length }}" min="1" step="1" inputmode="numeric">
-    </label>
-    {{ outlet_picker(outlets, filters.outlet) }}
-    <button class="button" type="submit">Apply</button>
-  </form>
-
   {# Livello: eventi del giorno. Misura: testate distinte (barra), articoli come valore secondario. #}
   <section class="block" id="day" aria-labelledby="day-heading">
     <header class="block-head">
       <h1 id="day-heading">Events <span class="sep" aria-hidden="true">·</span> <span class="when">{{ filters.day|day_label('full') }}</span></h1>
       <nav class="day-nav" aria-label="Change day">
         <a href="{{ url_for('home', **dict(home_params, day=previous_day.isoformat(), _anchor='day')) }}" aria-label="Previous day, {{ previous_day|day_label }}"><span aria-hidden="true">←</span> {{ previous_day|day_label }}</a>
+        <form class="date-pick" method="get" action="{{ url_for('home', _anchor='day') }}">
+          <input type="hidden" name="end" value="{{ filters.end }}">
+          <input type="hidden" name="days" value="{{ period_length }}">
+          <label><span class="visually-hidden">Choose the day of events</span>
+            <input type="date" name="day" value="{{ filters.day }}" min="{{ summary.first_article_day or '' }}" max="{{ filters.today }}" required data-autosubmit>
+          </label>
+          <button type="submit">Go</button>
+        </form>
         {% if next_day %}
           <a href="{{ url_for('home', **dict(home_params, day=next_day.isoformat(), _anchor='day')) }}" aria-label="Next day, {{ next_day|day_label }}">{{ next_day|day_label }} <span aria-hidden="true">→</span></a>
         {% else %}
@@ -70,7 +68,7 @@
     {% elif day_status.status == 'missing' %}
       <p class="empty">No data was collected on this day. This does not mean that nothing was covered.</p>
     {% else %}
-      <p class="empty">No events match this day{{ ' and outlet' if filters.outlet }}.</p>
+      <p class="empty">No events match this day.</p>
     {% endif %}
 
     {% if events %}
@@ -101,14 +99,33 @@
   <section class="block" id="period" aria-labelledby="period-heading">
     <header class="block-head">
       <h2 id="period-heading">Topics over time <span class="sep" aria-hidden="true">·</span> <span class="when">{{ period_label(filters.start, filters.end) }}</span></h2>
-      <nav class="chips" aria-label="Period length">
-        {% for preset in presets %}
-          {% if preset.current %}<span class="current">{{ preset.days }} days</span>{% else %}<a href="{{ preset.url }}">{{ preset.days }} days</a>{% endif %}
-        {% endfor %}
-      </nav>
+      <div class="period-controls">
+        <nav class="chips" aria-label="Period length">
+          {% for preset in presets %}
+            {% if preset.current %}<span class="current">{{ preset.days }} days</span>{% else %}<a href="{{ preset.url }}">{{ preset.days }} days</a>{% endif %}
+          {% endfor %}
+          <details class="custom-period"{% if not presets|selectattr('current')|list %} open{% endif %}>
+            <summary{% if not presets|selectattr('current')|list %} class="current"{% endif %}>Custom</summary>
+            <form method="get" action="{{ url_for('home', _anchor='period') }}">
+              <input type="hidden" name="day" value="{{ filters.day }}">
+              <label><input type="number" name="days" value="{{ period_length }}" min="1" step="1" inputmode="numeric" required> days</label>
+              <label>up to <input type="date" name="end" value="{{ filters.end }}" min="{{ summary.first_article_day or '' }}" max="{{ filters.today }}" required></label>
+              <button type="submit">Show</button>
+            </form>
+          </details>
+        </nav>
+        <nav class="day-nav" aria-label="Move the period">
+          <a href="{{ url_for('home', **dict(home_params, end=previous_end.isoformat(), _anchor='period')) }}" aria-label="Move the period one day back, to end on {{ previous_end|day_label }}"><span aria-hidden="true">←</span></a>
+          {% if next_end %}
+            <a href="{{ url_for('home', **dict(home_params, end=next_end.isoformat(), _anchor='period')) }}" aria-label="Move the period one day forward, to end on {{ next_end|day_label }}"><span aria-hidden="true">→</span></a>
+          {% else %}
+            <span aria-disabled="true"><span aria-hidden="true">→</span><span class="visually-hidden">Next day</span></span>
+          {% endif %}
+        </nav>
+      </div>
     </header>
 
-    {% call explain('period-explain', more="The period ends on the day chosen above and moves with it. Topics are chosen again for each period by the number of outlets that covered them in it. Counts are minimums, because articles about one story are sometimes split into separate groups. Dashed segments and hollow markers are partial days; the line breaks on days without data (hatched): they are gaps, not days without coverage.") %}
+    {% call explain('period-explain', more="The period is chosen here, separately from the day of events. Topics are chosen again for each period by the number of outlets that covered them in it. Counts are minimums, because articles about one story are sometimes split into separate groups. Dashed segments and hollow markers are partial days; the line breaks on days without data (hatched): they are gaps, not days without coverage.") %}
       <p><strong>Articles per day for the {{ chart.series|length }} topics covered by the most outlets</strong>, one line each, on the same scale. The grey strip below shows <strong>all articles collected</strong>: when it dips (for example at weekends), every topic dips with it.</p>
     {% endcall %}
 
@@ -150,7 +167,7 @@
         <script type="application/json">{{ chart|tojson }}</script>
       </figure>
     {% else %}
-      <p class="empty">No topics match this period{{ ' and outlet' if filters.outlet }}.</p>
+      <p class="empty">No topics match this period.</p>
     {% endif %}
   </section>
 
@@ -197,7 +214,7 @@
         </div>
       {% endif %}
     {% else %}
-      <p class="empty">No topics match this period{{ ' and outlet' if filters.outlet }}.</p>
+      <p class="empty">No topics match this period.</p>
     {% endif %}
   </section>
 {% endblock %}

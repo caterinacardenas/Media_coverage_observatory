@@ -86,7 +86,7 @@ Specifiche complete, quantità iniziali e anti-pattern per vista: `references/vi
 | Peak & cause | Barre giornaliere del topic + giorno selezionato → eventi che contribuiscono quel giorno, con marcatore "first seen" | Giorno di picco del range selezionato |
 | Outlet distribution | Barre orizzontali ordinate + "Other (N outlets)" | 15 testate |
 | Event detail | Dot timeline articoli × testata + tabella articoli con link originali | Tutti, paginati a 50 |
-| Data status | Componente persistente: fonte, periodo coperto, ultimo aggiornamento, buchi | Sempre visibile |
+| Data status | Componente persistente: fonte, periodo coperto, ultimo aggiornamento (i buchi stanno nei grafici e in "Data and gaps") | Sempre visibile |
 
 Forme escluse in tutto il prodotto: torte e donut con più di 3 fette, word cloud, treemap e
 bubble pack per confrontare gruppi, streamgraph e stacked area di topic, grafici 3D, doppio

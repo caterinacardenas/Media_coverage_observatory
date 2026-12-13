@@ -64,3 +64,16 @@
     if (event.key === "Escape") closeAll(null);
   });
 })();
+
+// Day of events: choosing a date in the calendar loads that day, without a Go button.
+// A date being typed is sent only once it is a full date inside the allowed range.
+(function () {
+  "use strict";
+  document.documentElement.classList.add("js");
+  document.addEventListener("change", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.hasAttribute("data-autosubmit")) return;
+    if (!input.value || !input.checkValidity()) return;
+    input.form.requestSubmit();
+  });
+})();

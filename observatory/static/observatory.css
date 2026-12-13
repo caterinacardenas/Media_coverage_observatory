@@ -148,6 +148,19 @@ main { padding: 1.6rem 0 1rem; }
 .day-nav > a, .day-nav > span { padding: 0.3rem 0.6rem; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: var(--ink); white-space: nowrap; }
 .day-nav > span { color: var(--muted); opacity: 0.6; }
 .day-nav a:hover { border-color: var(--link); color: var(--link); }
+.date-pick { display: flex; align-items: center; gap: 0.3rem; margin: 0; }
+.date-pick input { height: 32px; padding: 0 0.4rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.date-pick button, .custom-period button { height: 32px; padding: 0 0.6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.js .date-pick button { display: none; }
+.period-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+.custom-period { display: inline-flex; align-items: center; gap: 0.4rem; }
+.custom-period summary { padding: 0.25rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; list-style: none; }
+.custom-period summary::-webkit-details-marker { display: none; }
+.custom-period summary:hover { border-color: var(--link); color: var(--link); }
+.custom-period summary.current { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
+.custom-period form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0; }
+.custom-period input { height: 32px; padding: 0 0.4rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.custom-period input[type="number"] { width: 4.5rem; }
 
 /* Day state and KPI strip */
 .day-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.4rem; margin-bottom: 0.9rem; }

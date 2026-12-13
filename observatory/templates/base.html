@@ -35,16 +35,6 @@
         {% endif %}
         <span><strong>Last update:</strong> {{ status.last_success|local_time if status.last_success else 'none yet' }}{% if status.last_success %} Rome time{% endif %}</span>
         {% if status.stale %}<span class="stale"><span aria-hidden="true">⚠</span> Data may be out of date</span>{% endif %}
-        {% if status.start %}
-          <span>
-            <strong>This view:</strong> {{ period_label(status.start, status.end) }}
-            {%- if status.missing %} · {{ status.missing }} {{ 'day' if status.missing == 1 else 'days' }} without data{% endif %}
-            {%- if status.partial %} · {{ status.partial }} partial {{ 'day' if status.partial == 1 else 'days' }}{% endif %}
-            {%- if status.today_partial %} · today still in progress{% endif %}
-            {%- if not status.missing and not status.partial %} · every day collected{% endif %}
-            · <a href="{{ url_for('coverage', **dict(params, start=status.start.isoformat(), end=status.end.isoformat())) }}">See gaps</a>
-          </span>
-        {% endif %}
       </div>
     </section>
   {% endif %}
