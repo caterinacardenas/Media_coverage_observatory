@@ -277,36 +277,6 @@
     return text.length > length ? `${text.slice(0, length - 1)}…` : text;
   }
 
-  // Event timeline. Top: articles from every outlet per time slot (a histogram, like the marginal
-  // histogram of a scatter plot), so the moments of most coverage stand out even where dots overlap.
-  // Below: one dot per article for the outlets with the most articles, rows ordered by each outlet's
-  // first article, so the order in which outlets picked the story up reads from top to bottom.
-  // Semi-transparent dots show overlapping articles. Days without data are hatched in both parts.
-  const SLOT_HOURS = [1, 2, 3, 6, 12, 24];
-
-  function timeSlots(bounds, days, width) {
-    const hours = (bounds[bounds.length - 1] - bounds[0]) / 3600e3;
-    const room = Math.max(24, Math.floor(width / 9));
-    const step = SLOT_HOURS.find((size) => hours / size <= room) ?? 24;
-    const slots = [];
-    for (let index = 0; index < bounds.length - 1; index++) {
-      const status = days[index]?.status ?? "covered";
-      // Slots restart at every Rome midnight, so they stay aligned also on daylight-saving days.
-      for (let from = bounds[index].getTime(); from < bounds[index + 1].getTime(); from += step * 3600e3) {
-        slots.push({ x1: new Date(from), x2: new Date(Math.min(from + step * 3600e3, bounds[index + 1].getTime())), status, value: 0 });
-      }
-    }
-    return { step, slots };
-  }
-
-  function slotTip(slot) {
-    const when = `${romeDay.format(slot.x1)}, ${romeClock.format(slot.x1)}–${romeClock.format(slot.x2)}`;
-    if (slot.status === "missing") return `${when}\nNo data collected`;
-    const partial = slot.status === "covered" ? "" : " (partial day)";
-    if (!slot.value) return `${when}\nNo articles collected${partial}`;
-    return `${when}\nAt least ${plural(slot.value, "article")}${partial}`;
-  }
-
   function renderDots(canvas, data, width) {
     if (!data.articles.length) return;
     const bounds = data.bounds.map((bound) => new Date(bound.start));
@@ -319,62 +289,20 @@
       ticks.push(bounds[index]);
       for (const hour of hours) ticks.push(new Date(bounds[index].getTime() + hour * 3600e3));
     }
-    const tickFormat = (value) => (bounds.some((bound) => bound.getTime() === value.getTime())
-      ? romeDay.format(value) : romeClock.format(value));
     const nameLength = width < 700 ? 18 : 26;
-    const marginLeft = nameLength * 6.4 + 34;
-    const days = data.days || [];
-    const gaps = days.map((day, index) => ({ ...day, x1: bounds[index], x2: bounds[index + 1] }))
-      .filter((day) => day.status === "missing" && day.x2);
-
-    // Histogram of every article in the event.
-    const { step, slots } = timeSlots(bounds, days, width - marginLeft);
-    const times = (data.times || data.articles.map((article) => article.published_at)).map((value) => new Date(value));
-    let cursor = 0;
-    for (const time of times) {
-      while (cursor < slots.length - 1 && time >= slots[cursor].x2) cursor++;
-      if (time >= slots[cursor].x1 && time < slots[cursor].x2) slots[cursor].value++;
-    }
-    const peak = Math.max(1, ...slots.map((slot) => slot.value));
-    const title = document.createElement("p");
-    title.className = "viz-strip-title";
-    title.textContent = `Articles from all outlets per ${step === 1 ? "hour" : `${step} hours`}`;
-    canvas.append(title, withHatch((hatch) => Plot.plot({
-      width, height: 120, marginLeft, marginRight: 14, marginTop: 26, marginBottom: 6,
-      className: "viz-plot",
-      ariaLabel: `Articles in this event from all outlets, per ${step === 1 ? "hour" : `${step} hours`}`,
-      x: { type: "utc", domain: [start, end], ticks, axis: "top", label: null, tickFormat },
-      y: { domain: [0, peak], nice: true, ticks: 3, grid: true, label: null, tickFormat: integerTicks(peak) },
-      marks: [
-        Plot.rectY(gaps, { x1: "x1", x2: "x2", y: peak, fill: hatch }),
-        Plot.ruleX(bounds, { stroke: COLORS.axis, strokeWidth: 1 }),
-        Plot.ruleY([0], { stroke: COLORS.axis }),
-        Plot.rectY(slots.filter((slot) => slot.value > 0), {
-          x1: "x1", x2: "x2", y: "value", insetLeft: 0.5, insetRight: 0.5, fill: COLORS.mark,
-          fillOpacity: (slot) => (slot.status === "covered" ? 1 : 0.4),
-        }),
-        Plot.tip(slots, Plot.pointerX({ x1: "x1", x2: "x2", y: "value", title: slotTip, fontSize: 12 })),
-      ],
-    })));
-
-    // Dots: one row per outlet, ordered by first article.
     const articles = data.articles.map((article) => ({ ...article, time: new Date(article.published_at) }));
-    const first = new Map();
-    for (const article of articles) if (!first.has(article.publisher)) first.set(article.publisher, article.time);
-    const outlets = [...data.outlets].sort((a, b) => (first.get(a) ?? end) - (first.get(b) ?? end));
-    const counts = data.outlet_articles || {};
-    const label = (name) => (counts[name] ? `${truncate(name, nameLength)} · ${counts[name]}` : truncate(name, nameLength));
-    const plot = clean(withHatch((hatch) => Plot.plot({
-      width, height: 22 + 28 * outlets.length, marginLeft, marginRight: 14, marginTop: 8, marginBottom: 14,
+    const plot = clean(Plot.plot({
+      width, height: 46 + 30 * data.outlets.length, marginLeft: nameLength * 6.4 + 10, marginRight: 14, marginTop: 30,
       className: "viz-plot",
       ariaLabel: "Articles by outlet over time",
-      x: { type: "utc", domain: [start, end], ticks, axis: null, grid: true },
-      y: { type: "band", domain: outlets, label: null, tickFormat: label, tickSize: 0 },
+      x: { type: "utc", domain: [start, end], ticks, axis: "top", label: null, grid: true,
+        tickFormat: (value) => (bounds.some((bound) => bound.getTime() === value.getTime())
+          ? romeDay.format(value) : romeClock.format(value)) },
+      y: { type: "band", domain: data.outlets, label: null, tickFormat: (name) => truncate(name, nameLength), tickSize: 0 },
       marks: [
-        Plot.rectX(gaps, { x1: "x1", x2: "x2", fill: hatch }),
         Plot.ruleX(bounds, { stroke: COLORS.axis, strokeWidth: 1 }),
         Plot.dot(articles, {
-          x: "time", y: "publisher", r: 4.5, fill: COLORS.mark, fillOpacity: 0.7, stroke: COLORS.surface, strokeWidth: 1,
+          x: "time", y: "publisher", r: 5, fill: COLORS.mark, stroke: COLORS.surface, strokeWidth: 1.5,
           href: "url", target: "_blank",
           ariaLabel: (article) => `${article.publisher}, ${romeFull.format(article.time)}: ${article.title}`,
         }),
@@ -383,7 +311,7 @@
           title: (article) => `${article.publisher} · ${romeFull.format(article.time)} Rome time\n${truncate(article.title, 90)}`,
         })),
       ],
-    })));
+    }));
     // Links to articles open a new tab without passing this page to the outlet.
     for (const link of plot.querySelectorAll("a")) link.setAttribute("rel", "noopener noreferrer");
     canvas.append(plot);

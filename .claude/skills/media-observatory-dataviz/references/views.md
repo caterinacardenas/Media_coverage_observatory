@@ -108,16 +108,9 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
 - **Forma**:
   1. Header: nome dell'evento, "Active from 5 Dec to 9 Dec", "at least 41 articles from 23
      outlets", topic di appartenenza (link).
-  2. Timeline (dal 14 dicembre 2026):
-     - Sopra, istogramma degli articoli di **tutte** le testate per fascia oraria (1, 2, 3, 6,
-       12 o 24 ore secondo la durata, fasce allineate alla mezzanotte di Roma): mostra quando
-       la storia è stata coperta di più, anche dove i punti si sovrappongono (istogramma
-       marginale, slide "Scatterplots with histograms").
-     - Sotto, dot timeline: righe = testate (prime 15 per articoli) **ordinate per primo
-       articolo**, così si legge l'ordine in cui le testate hanno ripreso la storia; dopo il
-       nome il numero di articoli della testata. Punti semitrasparenti (le sovrapposizioni
-       risultano più scure); hover → titolo + testata + ora; click → articolo in nuova scheda.
-     - Giorni senza dati tratteggiati in entrambe le parti; fasce dei giorni parziali più chiare.
+  2. Dot timeline: righe = testate (prime 15 per articoli), asse x = tempo (giorni o ore in
+     Europe/Rome), un punto per articolo, punti ≥ 8px; hover → titolo + testata + ora;
+     click → articolo originale in nuova scheda.
   3. Tabella articoli: Published (Rome time) · Outlet · Title (link originale, `rel="noopener
      noreferrer"`, `target="_blank"`). Ordinabile, paginata a 50.
 - **Evita**: anteprime con testo dell'articolo copiato; riassunti generati.

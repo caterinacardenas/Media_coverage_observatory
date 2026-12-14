@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import period_label, plural, outlet_rows, pager, explain, topic_link, chart_key %}
+{% from "macros.html" import period_label, plural, outlet_rows, pager, explain, topic_link %}
 {% block title %}{{ group.label }} · Media Coverage Observatory{% endblock %}
 {% block scripts %}{% include "chart_scripts.html" %}{% endblock %}
 {% block main %}
@@ -30,12 +30,11 @@
     <header class="block-head">
       <h2 id="timeline-heading">Timeline <span class="sep" aria-hidden="true">·</span> <span class="when">Rome time</span></h2>
     </header>
-    {% call explain('timeline-explain', more="The columns count every article of the event, from all outlets. Rows are ordered by each outlet's first article; the number after a name is its articles. Overlapping dots look darker. Similar articles from different outlets count separately, also when they reuse the same agency text. Hatched days have no data: they are gaps, not days without coverage.") %}
-      <p><strong>When the story was covered, and by whom.</strong> The columns show articles from all outlets over time. Below, one dot per article and one row per outlet{% if outlet_count > dot_outlets %} (the {{ dot_outlets }} with the most articles; every article is in the table below){% endif %}, in the order they first covered it. Select a dot to open the article.</p>
+    {% call explain('timeline-explain', more="Outlets are ordered by their first article. Similar articles from different outlets count separately, also when they reuse the same agency text.") %}
+      <p><strong>When each outlet published.</strong> One dot per article, one row per outlet{% if outlet_count > dot_outlets %} (the {{ dot_outlets }} with the most articles; every article is in the table below){% endif %}. Select a dot to open the article.</p>
     {% endcall %}
     <figure class="viz viz-wide-only" data-viz aria-label="Timeline of articles by outlet">
       <div class="chart-box"><div class="viz-canvas"></div></div>
-      {{ chart_key(weekend=false) }}
       <p class="viz-fallback-note empty">The timeline needs a wider screen. Every article is listed in the table below.</p>
       <script type="application/json">{{ chart|tojson }}</script>
     </figure>

@@ -771,19 +771,6 @@ def event_dots(connection, event_id, publishers, *, outlets=DOT_TIMELINE_OUTLETS
     return [dict(row) for row in rows]
 
 
-def event_times(connection, event_id):
-    """Ora di pubblicazione di ogni articolo dell'evento, per l'istogramma della timeline."""
-    events, parameters = _event_ids(event_id)
-    rows = connection.execute(
-        f"""
-        SELECT a.published_at FROM memberships m JOIN articles a ON a.id = m.article_id
-        WHERE m.event_id IN ({events}) ORDER BY a.published_at
-        """,
-        parameters,
-    ).fetchall()
-    return [row["published_at"] for row in rows]
-
-
 def day_bounds(first, last):
     """Mezzanotti di Roma (in UTC) dal primo all'ultimo giorno, per le griglie orarie."""
     return [

@@ -248,19 +248,13 @@ def register_dashboard(app, archive):
                 connection, event_ids, sort=sort, page=positive_arg("article_page", 1), total=info["articles"],
             )
             dots = reports.event_dots(connection, event_ids, info["publishers"])
-            times = reports.event_times(connection, event_ids)
             days = _days(reports.coverage_by_day(connection, first, last), filters["today"])
         params = url_filters(filters)
-        # Livello: un evento. Sopra: articoli di tutte le testate per fascia oraria (istogramma).
-        # Sotto: un punto per articolo, righe = testate con più articoli, ordinate per primo articolo.
-        shown = info["publishers"][:reports.DOT_TIMELINE_OUTLETS]
+        # Livello: un evento. Un punto per articolo; righe = testate con più articoli.
         chart = {
             "kind": "dots",
             "articles": dots,
-            "outlets": [row["name"] for row in shown],
-            "outlet_articles": {row["name"]: row["articles"] for row in shown},
-            "times": times,
-            "days": [{"day": day["day"], "status": day["status"]} for day in days],
+            "outlets": [row["name"] for row in info["publishers"][:reports.DOT_TIMELINE_OUTLETS]],
             "bounds": reports.day_bounds(first, last),
         }
         top_outlets, other_outlets = reports.split_outlets(info["publishers"])
