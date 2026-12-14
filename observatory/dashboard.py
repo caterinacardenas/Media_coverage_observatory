@@ -125,8 +125,9 @@ def register_dashboard(app, archive):
 
         params = url_filters(filters)
         # Livello: topic. Misura: articoli al giorno (minimi), scala y condivisa fra i pannelli.
+        totals = {topic["id"]: topic for topic in featured}
         chart = {
-            "kind": "lines",
+            "kind": "panels",
             "days": days,
             "series": [
                 {
@@ -135,6 +136,8 @@ def register_dashboard(app, archive):
                     "title": item["label"],
                     "url": url_for("topic", topic_id=item["id"], **params),
                     "points": reports.daily_points(days, item["totals"]),
+                    "articles": totals[item["id"]]["articles"],
+                    "outlets": totals[item["id"]]["outlets"],
                 }
                 for item in timeline
             ],
@@ -245,13 +248,19 @@ def register_dashboard(app, archive):
                 connection, event_ids, sort=sort, page=positive_arg("article_page", 1), total=info["articles"],
             )
             dots = reports.event_dots(connection, event_ids, info["publishers"])
+            times = reports.event_times(connection, event_ids)
             days = _days(reports.coverage_by_day(connection, first, last), filters["today"])
         params = url_filters(filters)
-        # Livello: un evento. Un punto per articolo; righe = testate con più articoli.
+        # Livello: un evento. Sopra: articoli di tutte le testate per fascia oraria (istogramma).
+        # Sotto: un punto per articolo, righe = testate con più articoli, ordinate per primo articolo.
+        shown = info["publishers"][:reports.DOT_TIMELINE_OUTLETS]
         chart = {
             "kind": "dots",
             "articles": dots,
-            "outlets": [row["name"] for row in info["publishers"][:reports.DOT_TIMELINE_OUTLETS]],
+            "outlets": [row["name"] for row in shown],
+            "outlet_articles": {row["name"]: row["articles"] for row in shown},
+            "times": times,
+            "days": [{"day": day["day"], "status": day["status"]} for day in days],
             "bounds": reports.day_bounds(first, last),
         }
         top_outlets, other_outlets = reports.split_outlets(info["publishers"])

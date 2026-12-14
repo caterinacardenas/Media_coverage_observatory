@@ -64,7 +64,7 @@
     {% if context %}<li>{{ swatch('context') }}All articles collected</li>{% endif %}
     <li>{{ swatch('partial') }}Partial day</li>
     <li>{{ hatch_swatch(id ~ '-legend-hatch') }}No data collected</li>
-    <li>{{ swatch('weekend') }}Weekend</li>
+    {% if weekend %}<li>{{ swatch('weekend') }}Weekend</li>{% endif %}
   </ul>
 {% endmacro %}
 
@@ -162,13 +162,13 @@
     {{ short_topic(tags, label) }}</a>
 {%- endmacro %}
 
-{% macro chart_key(selected=false, context=false, partial=true, lines=false) %}
+{% macro chart_key(selected=false, context=false, partial=true, lines=false, weekend=true) %}
   <ul class="viz-legend" aria-label="Key">
     {% if selected %}<li>{{ swatch('accent') }}Selected day</li>{% endif %}
     {% if context %}<li>{{ swatch('context') }}All articles collected</li>{% endif %}
     {% if partial and lines %}<li><svg class="key-line" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="0" y1="6" x2="17" y2="6"></line><circle cx="17" cy="6" r="3.4"></circle></svg>Partial day (dashed, hollow marker)</li>
     {% elif partial %}<li>{{ swatch('partial') }}Partial day</li>{% endif %}
     <li>{{ hatch_swatch('key-hatch-' ~ (1 if selected else 0) ~ (1 if context else 0)) }}No data</li>
-    <li>{{ swatch('weekend') }}Weekend</li>
+    {% if weekend %}<li>{{ swatch('weekend') }}Weekend</li>{% endif %}
   </ul>
 {% endmacro %}

@@ -1097,8 +1097,18 @@ class ArchiveTests(unittest.TestCase):
         self.assertLess(home.index("Harbor trial"), home.index("Research grant"))
         self.assertIn("at least 3 articles", home)
         chart = json.loads(re.search(r'<script type="application/json">(.*?)</script>', home, re.S).group(1))
-        self.assertEqual(chart["kind"], "lines")
+        self.assertEqual(chart["kind"], "panels")
         self.assertEqual(chart["collected"], [5])
+        # Ogni pannello porta i totali del topic nel periodo, mostrati sopra la sua riga.
+        for series in chart["series"]:
+            self.assertEqual(series["articles"], sum(point or 0 for point in series["points"]))
+            self.assertGreaterEqual(series["outlets"], 1)
+        event_id = re.search(r'href="/events/(\d+)', home).group(1)
+        event = create_app(self.archive).test_client().get(f"/events/{event_id}").get_data(as_text=True)
+        timeline = json.loads(re.search(r'<script type="application/json">(.*?)</script>', event, re.S).group(1))
+        # L'istogramma della timeline conta tutti gli articoli dell'evento, con lo stato dei giorni.
+        self.assertEqual(len(timeline["times"]), sum(timeline["outlet_articles"].values()))
+        self.assertEqual([day["status"] for day in timeline["days"]], ["covered"])
         for invalid in ("/?events=7", "/?topics=some", f"/events/1?sort=random"):
             with self.subTest(path=invalid):
                 self.assertEqual(create_app(self.archive).test_client().get(invalid).status_code, 400)

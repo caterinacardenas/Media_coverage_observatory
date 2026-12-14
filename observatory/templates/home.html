@@ -125,12 +125,12 @@
       </div>
     </header>
 
-    {% call explain('period-explain', more="The period is chosen here, separately from the day of events. Topics are chosen again for each period by the number of outlets that covered them in it. Counts are minimums, because articles about one story are sometimes split into separate groups. Dashed segments and hollow markers are partial days; the line breaks on days without data (hatched): they are gaps, not days without coverage.") %}
-      <p><strong>Articles per day for the {{ chart.series|length }} topics covered by the most outlets</strong>, one line each, on the same scale. The grey strip below shows <strong>all articles collected</strong>: when it dips (for example at weekends), every topic dips with it.</p>
+    {% call explain('period-explain', more="The period is chosen here, separately from the day of events. Topics are chosen again for each period by the number of outlets that covered them in it. Counts are minimums, because articles about one story are sometimes split into separate groups. Lighter columns with a dashed outline are partial days; hatched days have no data: they are gaps, not days without coverage.") %}
+      <p><strong>Articles per day for the {{ chart.series|length }} topics covered by the most outlets</strong>, one row each, all on the same scale, so heights compare across rows. The grey strip below shows <strong>all articles collected</strong>: when it dips (for example at weekends), every topic dips with it.</p>
     {% endcall %}
 
     {% if chart.series %}
-      <figure class="viz" data-viz aria-label="Lines of articles per day, one per topic">
+      <figure class="viz" data-viz aria-label="Articles per day, one row per topic">
         <ul class="series-key" aria-label="Topics in the chart">
           {% for series in chart.series %}
             <li data-series="{{ loop.index0 }}" data-series-id="{{ series.id }}">{{ series_symbol(loop.index0) }}<a href="{{ series.url }}" title="{{ series.title }}">{{ series.label }}</a></li>
@@ -138,7 +138,7 @@
         </ul>
         <div class="chart-box"><div class="viz-canvas"></div></div>
         <div class="symbol-bank" hidden>{% for slot in range(5) %}{{ series_symbol(slot) }}{{ series_symbol(slot, line=false) }}{% endfor %}</div>
-        {{ chart_key(context=true, lines=true) }}
+        {{ chart_key(context=true) }}
         <details class="viz-data">
           <summary>View as table</summary>
           <div class="table-wrap">

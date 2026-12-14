@@ -87,7 +87,7 @@
 
   // Daily columns shared by the topic chart and the context strips.
   function dailyColumns({ days, points, width, height, maximum, fill, hatch, selected = null, urls = null,
-    tip, ariaLabel, xAxis = true, marginLeft = 40 }) {
+    tip, ariaLabel, xAxis = true, marginLeft = 40, yTicks = 3 }) {
     const keys = days.map((day) => day.day);
     const rows = days.map((day, index) => ({ ...day, value: points[index] }));
     const top = Math.max(1, maximum);
@@ -133,7 +133,7 @@
       ariaLabel,
       x: { type: "band", domain: keys, padding, label: null, tickSize: 0, axis: xAxis ? "bottom" : null,
         tickFormat: tickLabels(keys, width - marginLeft) },
-      y: { domain: [0, top], nice: true, ticks: 3, grid: true, label: null, tickFormat: integerTicks(top) },
+      y: { domain: [0, top], nice: true, ticks: yTicks, grid: true, label: null, tickFormat: integerTicks(top) },
       marks,
     });
   }
@@ -155,10 +155,11 @@
     return Math.max(0, ...values.filter((value) => value !== null));
   }
 
-  // Topics over time: one line per topic on a shared scale. Identity = color + marker shape,
-  // named only in the key above the chart (the template draws it with the same symbols).
-  const SYMBOLS = ["circle", "square", "triangle", "diamond", "cross"];
-  const GLYPHS = ["●", "■", "▲", "◆", "✚"];
+  // Topics over time: small multiples, one row of daily columns per topic (slides "multiple lines
+  // visual": no tangle of lines, no legend to decode). Every row shares the same x and y scale, so
+  // heights compare across rows and the days line up with the "all articles collected" strip below.
+  // Identity: the topic's name above its row, plus its color and marker kept for the session.
+  const SLOT_COUNT = 5;
 
   // A topic keeps its color and marker for the whole browser session: when the period changes,
   // topics already seen get their slot back if it is free, new topics take the free slots.
@@ -174,7 +175,7 @@
       const taken = new Set();
       slots = series.map((item) => {
         const slot = remembered.get(item.id);
-        if (Number.isInteger(slot) && slot >= 0 && slot < SYMBOLS.length && !taken.has(slot)) {
+        if (Number.isInteger(slot) && slot >= 0 && slot < SLOT_COUNT && !taken.has(slot)) {
           taken.add(slot);
           return slot;
         }
@@ -217,82 +218,37 @@
     });
   }
 
-  function linesTip(data, day, index, focus) {
-    const lines = data.series.map((series) => {
-      const value = series.points[index];
-      const amount = value === null ? "no data" : value === 0 ? "no articles" : `at least ${plural(value, "article")}`;
-      return `${series.slot === focus ? "▸" : " "} ${GLYPHS[series.slot]} ${series.label}: ${amount}`;
-    });
-    const partial = day.status !== "covered" && !day.today && day.status !== "missing" ? " (partial day)" : "";
-    return `${dayName(day)}${partial}\n${lines.join("\n")}`;
-  }
-
-  function renderLines(canvas, data, width) {
+  function renderPanels(canvas, data, width) {
     const figure = canvas.closest("figure");
-    const keys = data.days.map((day) => day.day);
-    const marginLeft = 40;
-    // The rounded top of the axis, so weekend and no-data bands reach the top of the plot.
-    const top = d3.nice(0, Math.max(1, maxOf(data.series.flatMap((series) => series.points))), 4)[1];
-    const padding = 0.18;
-    const step = (width - marginLeft - 6) / (keys.length + padding);
-    const spread = -(step * padding) / 2 - 0.5;
-    const solidPoint = (day) => day.status === "covered";
-    // withHatch (below) attaches the pattern with this id to the finished SVG.
-    const hatch = `url(#viz-hatch-${patternCount + 1})`;
-    const marks = [
-      Plot.barY(data.days.filter((day) => day.weekend), {
-        x: "day", y: top, fill: COLORS.weekend, insetLeft: spread, insetRight: spread,
-      }),
-      Plot.barY(data.days.filter((day) => day.status === "missing"), {
-        x: "day", y: top, fill: hatch, insetLeft: spread, insetRight: spread,
-      }),
-      Plot.ruleY([0], { stroke: COLORS.axis }),
-    ];
-    const points = [];
     const slots = topicSlots(figure, data.series);
+    // Shared y scale for every row; each row labels only zero and the top of that scale.
+    const top = d3.nice(0, Math.max(1, maxOf(data.series.flatMap((series) => series.points))), 4)[1];
+    const bank = document.querySelector(".symbol-bank");
+    const rowHeight = width < 520 ? 64 : 72;
     data.series.forEach((series, position) => {
       const slot = slots[position];
-      series.slot = slot;
-      const color = `var(--viz-cat-${slot})`;
-      const rows = data.days.map((day, index) => ({ ...day, value: series.points[index], slot, index }));
-      // Solid segments join two complete days; a segment touching a partial day (today included)
-      // is dashed. A day without data is NaN, so the line breaks there instead of crossing it.
-      const partialAt = (index) => rows[index] && rows[index].value !== null && !solidPoint(rows[index]);
-      const solid = rows.map((row) => ({ ...row, y: row.value !== null && solidPoint(row) ? row.value : NaN }));
-      const dashed = rows.map((row, index) => ({
-        ...row,
-        y: row.value !== null && (partialAt(index) || partialAt(index - 1) || partialAt(index + 1)) ? row.value : NaN,
-      }));
-      const className = `vs${slot}`;
-      marks.push(
-        Plot.lineY(dashed, { x: "day", y: "y", stroke: color, strokeWidth: 2, strokeDasharray: "4 3", className }),
-        Plot.lineY(solid, { x: "day", y: "y", stroke: color, strokeWidth: 2, className }),
-        Plot.dot(rows.filter((row) => row.value !== null), {
-          x: "day", y: "value", symbol: () => SYMBOLS[slot], r: 3.6, stroke: color, strokeWidth: 1.5,
-          fill: (row) => (solidPoint(row) ? color : COLORS.surface), className,
-        }),
-      );
-      points.push(...rows.filter((row) => row.value !== null));
+      const panel = document.createElement("div");
+      panel.className = "topic-panel";
+      const head = document.createElement("p");
+      head.className = "panel-head";
+      const symbol = bank?.querySelector(`.series-symbol:not(.with-line).sym-${slot}`);
+      if (symbol) head.append(symbol.cloneNode(true));
+      const link = document.createElement("a");
+      link.href = series.url;
+      link.title = series.title;
+      link.textContent = series.label;
+      const meta = document.createElement("span");
+      meta.className = "panel-meta";
+      meta.textContent = `at least ${plural(series.articles, "article")} · ${plural(series.outlets, "outlet")}`;
+      head.append(link, meta);
+      const last = position === data.series.length - 1;
+      panel.append(head, withHatch((hatch) => dailyColumns({
+        days: data.days, points: series.points, width, height: rowHeight + (last ? 18 : 0), maximum: top,
+        fill: `var(--viz-cat-${slot})`, hatch, xAxis: last, yTicks: [0, top],
+        tip: (row) => `${series.label}\n${groupTip(row)}`, ariaLabel: `Articles per day about ${series.label}`,
+      })));
+      canvas.append(panel);
     });
-    let focus = null;
-    marks.push(Plot.tip(points, Plot.pointer({
-      x: "day", y: "value", fontSize: 12, lineWidth: 48, title: (row) => linesTip(data, data.days[row.index], row.index, row.slot),
-    })));
-    const plot = withHatch(() => Plot.plot({
-      width, height: width < 520 ? 230 : 290, marginLeft, marginRight: 6, marginTop: 10, marginBottom: 24,
-      className: "viz-plot",
-      ariaLabel: "Articles per day for each topic, one line per topic",
-      x: { type: "band", domain: keys, padding, label: null, tickSize: 0, tickFormat: tickLabels(keys, width - marginLeft) },
-      y: { domain: [0, top], nice: true, ticks: 4, grid: true, label: null, tickFormat: integerTicks(top) },
-      marks,
-    }));
-    plot.classList.add("viz-lines");
-    // Pointing at a point (or at a name in the key) brings its topic forward and dims the others.
-    plot.addEventListener("input", () => {
-      focus = plot.value ? plot.value.slot : null;
-      setFocus(figure, focus);
-    });
-    canvas.append(plot);
     const title = document.createElement("p");
     title.className = "viz-strip-title";
     title.textContent = "All articles collected per day (own scale), for reference";
@@ -300,25 +256,6 @@
       days: data.days, points: data.collected, width, height: 78, maximum: maxOf(data.collected),
       fill: COLORS.context, hatch, tip: collectedTip, ariaLabel: "All articles collected per day",
     })));
-    bindKey(figure);
-  }
-
-  function setFocus(figure, slot) {
-    if (!figure) return;
-    if (slot === null || slot === undefined) delete figure.dataset.focus;
-    else figure.dataset.focus = String(slot);
-  }
-
-  function bindKey(figure) {
-    if (!figure || figure.dataset.keyBound) return;
-    figure.dataset.keyBound = "1";
-    for (const item of figure.querySelectorAll("[data-series]")) {
-      const slot = Number(item.dataset.series);
-      item.addEventListener("mouseenter", () => setFocus(figure, slot));
-      item.addEventListener("mouseleave", () => setFocus(figure, null));
-      item.addEventListener("focusin", () => setFocus(figure, slot));
-      item.addEventListener("focusout", () => setFocus(figure, null));
-    }
   }
 
   function renderColumns(canvas, data, width) {
@@ -340,6 +277,36 @@
     return text.length > length ? `${text.slice(0, length - 1)}…` : text;
   }
 
+  // Event timeline. Top: articles from every outlet per time slot (a histogram, like the marginal
+  // histogram of a scatter plot), so the moments of most coverage stand out even where dots overlap.
+  // Below: one dot per article for the outlets with the most articles, rows ordered by each outlet's
+  // first article, so the order in which outlets picked the story up reads from top to bottom.
+  // Semi-transparent dots show overlapping articles. Days without data are hatched in both parts.
+  const SLOT_HOURS = [1, 2, 3, 6, 12, 24];
+
+  function timeSlots(bounds, days, width) {
+    const hours = (bounds[bounds.length - 1] - bounds[0]) / 3600e3;
+    const room = Math.max(24, Math.floor(width / 9));
+    const step = SLOT_HOURS.find((size) => hours / size <= room) ?? 24;
+    const slots = [];
+    for (let index = 0; index < bounds.length - 1; index++) {
+      const status = days[index]?.status ?? "covered";
+      // Slots restart at every Rome midnight, so they stay aligned also on daylight-saving days.
+      for (let from = bounds[index].getTime(); from < bounds[index + 1].getTime(); from += step * 3600e3) {
+        slots.push({ x1: new Date(from), x2: new Date(Math.min(from + step * 3600e3, bounds[index + 1].getTime())), status, value: 0 });
+      }
+    }
+    return { step, slots };
+  }
+
+  function slotTip(slot) {
+    const when = `${romeDay.format(slot.x1)}, ${romeClock.format(slot.x1)}–${romeClock.format(slot.x2)}`;
+    if (slot.status === "missing") return `${when}\nNo data collected`;
+    const partial = slot.status === "covered" ? "" : " (partial day)";
+    if (!slot.value) return `${when}\nNo articles collected${partial}`;
+    return `${when}\nAt least ${plural(slot.value, "article")}${partial}`;
+  }
+
   function renderDots(canvas, data, width) {
     if (!data.articles.length) return;
     const bounds = data.bounds.map((bound) => new Date(bound.start));
@@ -352,20 +319,62 @@
       ticks.push(bounds[index]);
       for (const hour of hours) ticks.push(new Date(bounds[index].getTime() + hour * 3600e3));
     }
+    const tickFormat = (value) => (bounds.some((bound) => bound.getTime() === value.getTime())
+      ? romeDay.format(value) : romeClock.format(value));
     const nameLength = width < 700 ? 18 : 26;
+    const marginLeft = nameLength * 6.4 + 34;
+    const days = data.days || [];
+    const gaps = days.map((day, index) => ({ ...day, x1: bounds[index], x2: bounds[index + 1] }))
+      .filter((day) => day.status === "missing" && day.x2);
+
+    // Histogram of every article in the event.
+    const { step, slots } = timeSlots(bounds, days, width - marginLeft);
+    const times = (data.times || data.articles.map((article) => article.published_at)).map((value) => new Date(value));
+    let cursor = 0;
+    for (const time of times) {
+      while (cursor < slots.length - 1 && time >= slots[cursor].x2) cursor++;
+      if (time >= slots[cursor].x1 && time < slots[cursor].x2) slots[cursor].value++;
+    }
+    const peak = Math.max(1, ...slots.map((slot) => slot.value));
+    const title = document.createElement("p");
+    title.className = "viz-strip-title";
+    title.textContent = `Articles from all outlets per ${step === 1 ? "hour" : `${step} hours`}`;
+    canvas.append(title, withHatch((hatch) => Plot.plot({
+      width, height: 120, marginLeft, marginRight: 14, marginTop: 26, marginBottom: 6,
+      className: "viz-plot",
+      ariaLabel: `Articles in this event from all outlets, per ${step === 1 ? "hour" : `${step} hours`}`,
+      x: { type: "utc", domain: [start, end], ticks, axis: "top", label: null, tickFormat },
+      y: { domain: [0, peak], nice: true, ticks: 3, grid: true, label: null, tickFormat: integerTicks(peak) },
+      marks: [
+        Plot.rectY(gaps, { x1: "x1", x2: "x2", y: peak, fill: hatch }),
+        Plot.ruleX(bounds, { stroke: COLORS.axis, strokeWidth: 1 }),
+        Plot.ruleY([0], { stroke: COLORS.axis }),
+        Plot.rectY(slots.filter((slot) => slot.value > 0), {
+          x1: "x1", x2: "x2", y: "value", insetLeft: 0.5, insetRight: 0.5, fill: COLORS.mark,
+          fillOpacity: (slot) => (slot.status === "covered" ? 1 : 0.4),
+        }),
+        Plot.tip(slots, Plot.pointerX({ x1: "x1", x2: "x2", y: "value", title: slotTip, fontSize: 12 })),
+      ],
+    })));
+
+    // Dots: one row per outlet, ordered by first article.
     const articles = data.articles.map((article) => ({ ...article, time: new Date(article.published_at) }));
-    const plot = clean(Plot.plot({
-      width, height: 46 + 30 * data.outlets.length, marginLeft: nameLength * 6.4 + 10, marginRight: 14, marginTop: 30,
+    const first = new Map();
+    for (const article of articles) if (!first.has(article.publisher)) first.set(article.publisher, article.time);
+    const outlets = [...data.outlets].sort((a, b) => (first.get(a) ?? end) - (first.get(b) ?? end));
+    const counts = data.outlet_articles || {};
+    const label = (name) => (counts[name] ? `${truncate(name, nameLength)} · ${counts[name]}` : truncate(name, nameLength));
+    const plot = clean(withHatch((hatch) => Plot.plot({
+      width, height: 22 + 28 * outlets.length, marginLeft, marginRight: 14, marginTop: 8, marginBottom: 14,
       className: "viz-plot",
       ariaLabel: "Articles by outlet over time",
-      x: { type: "utc", domain: [start, end], ticks, axis: "top", label: null, grid: true,
-        tickFormat: (value) => (bounds.some((bound) => bound.getTime() === value.getTime())
-          ? romeDay.format(value) : romeClock.format(value)) },
-      y: { type: "band", domain: data.outlets, label: null, tickFormat: (name) => truncate(name, nameLength), tickSize: 0 },
+      x: { type: "utc", domain: [start, end], ticks, axis: null, grid: true },
+      y: { type: "band", domain: outlets, label: null, tickFormat: label, tickSize: 0 },
       marks: [
+        Plot.rectX(gaps, { x1: "x1", x2: "x2", fill: hatch }),
         Plot.ruleX(bounds, { stroke: COLORS.axis, strokeWidth: 1 }),
         Plot.dot(articles, {
-          x: "time", y: "publisher", r: 5, fill: COLORS.mark, stroke: COLORS.surface, strokeWidth: 1.5,
+          x: "time", y: "publisher", r: 4.5, fill: COLORS.mark, fillOpacity: 0.7, stroke: COLORS.surface, strokeWidth: 1,
           href: "url", target: "_blank",
           ariaLabel: (article) => `${article.publisher}, ${romeFull.format(article.time)}: ${article.title}`,
         }),
@@ -374,13 +383,13 @@
           title: (article) => `${article.publisher} · ${romeFull.format(article.time)} Rome time\n${truncate(article.title, 90)}`,
         })),
       ],
-    }));
+    })));
     // Links to articles open a new tab without passing this page to the outlet.
     for (const link of plot.querySelectorAll("a")) link.setAttribute("rel", "noopener noreferrer");
     canvas.append(plot);
   }
 
-  const renderers = { lines: renderLines, columns: renderColumns, dots: renderDots };
+  const renderers = { panels: renderPanels, columns: renderColumns, dots: renderDots };
 
   function render(figure) {
     const data = JSON.parse(figure.querySelector('script[type="application/json"]').textContent);

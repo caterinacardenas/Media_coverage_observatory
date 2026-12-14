@@ -312,16 +312,16 @@ th a.sort[aria-current] { color: var(--ink); text-decoration: none; }
 .sym-3 { fill: var(--viz-cat-3); stroke: var(--viz-cat-3); }
 .sym-4 { fill: var(--viz-cat-4); stroke: var(--viz-cat-4); }
 .series-key { display: flex; flex-wrap: wrap; gap: 0.45rem 1.4rem; list-style: none; margin: 0 0 0.6rem; padding: 0; font-size: 0.88rem; }
-.series-key li { display: inline-flex; align-items: center; gap: 0.45rem; transition: opacity 120ms; }
+.series-key li { display: inline-flex; align-items: center; gap: 0.45rem; }
 .series-key a { color: var(--ink); font-weight: 600; text-decoration: none; }
-.series-key a:hover, .series-key a:focus-visible { text-decoration: underline; }
-.viz-lines :is(.vs0, .vs1, .vs2, .vs3, .vs4) { transition: opacity 120ms; }
-[data-focus="0"] :is(.vs1, .vs2, .vs3, .vs4), [data-focus="1"] :is(.vs0, .vs2, .vs3, .vs4),
-[data-focus="2"] :is(.vs0, .vs1, .vs3, .vs4), [data-focus="3"] :is(.vs0, .vs1, .vs2, .vs4),
-[data-focus="4"] :is(.vs0, .vs1, .vs2, .vs3),
-[data-focus="0"] .series-key li:not([data-series="0"]), [data-focus="1"] .series-key li:not([data-series="1"]),
-[data-focus="2"] .series-key li:not([data-series="2"]), [data-focus="3"] .series-key li:not([data-series="3"]),
-[data-focus="4"] .series-key li:not([data-series="4"]) { opacity: 0.18; }
+/* With JavaScript the names sit above their own row of the chart, so the key is not needed. */
+.js .series-key { display: none; }
+.topic-panel + .topic-panel { margin-top: 0.35rem; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; margin: 0 0 0.1rem; font-size: 0.88rem; }
+.panel-head .series-symbol { align-self: center; }
+.panel-head a { color: var(--ink); font-weight: 650; text-decoration: none; }
+.panel-head a:hover, .panel-head a:focus-visible { text-decoration: underline; }
+.panel-meta { color: var(--muted); font-size: 0.8rem; }
 
 @media (max-width: 900px) {
   .two-columns { grid-template-columns: minmax(0, 1fr); }

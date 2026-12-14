@@ -31,16 +31,22 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
 - **Livello**: topic.
 - **Misura**: Articles per day ("at least"), con la striscia "Total articles collected" sotto
   (stessa scala x, scala y propria, grigio) e i weekend marcati sull'asse. Share rinviata (D2).
-- **Forma A — small multiples** (fino a 8 topic):
-  - Un piccolo grafico per topic, griglia 2–4 colonne, **stessa scala x e y** per tutti
-    (indispensabile per confrontare); area o colonne giornaliere sottili.
-  - Ordine dei pannelli: per Outlets nel periodo, decrescente (stabile, non per crescita).
-  - Etichetta del topic sopra ogni pannello, niente legenda.
+- **Forma A — small multiples (decisa e in uso dal 14 dicembre 2026, sostituisce la C)**:
+  - Una riga di colonne giornaliere per topic, una sotto l'altra a tutta larghezza, **stessa
+    scala x e y** per tutte; i giorni sono allineati tra le righe e con la striscia "All
+    articles collected" sotto. Ogni riga etichetta solo 0 e il massimo della scala comune.
+  - Ordine delle righe: per Outlets nel periodo, decrescente (stabile, non per crescita).
+  - Nome del topic sopra la sua riga (link alla pagina topic) con simbolo e colore della
+    sessione e i totali del periodo ("at least N articles · M outlets"); niente legenda.
+  - Giorni parziali: colonna chiara con bordo tratteggiato; giorni senza dati tratteggiati.
+  - Motivo (slide "Multiple lines visual", Data visualization p. 110–113): le linee
+    sovrapposte con legenda si intrecciano e costringono a decodificare colori e marcatori;
+    gli small multiples a scala condivisa si leggono riga per riga e restano confrontabili.
 - **Forma B — heatmap topic × giorno** (più di 8 topic o periodi > 60 giorni):
   - Righe = topic, colonne = giorni, colore sequenziale a una tinta = articoli al giorno.
   - Celle No data tratteggiate; legenda con scala e voce "No data".
   - Ordine righe: per prima attività (cronologico) o per Outlets nel periodo; selezionabile.
-- **Forma C — linee sovrapposte (decisa e in uso, dicembre 2026)**: una linea per topic,
+- **Forma C — linee sovrapposte (usata fino al 13 dicembre 2026, sostituita dalla A)**: una linea per topic,
   **un punto al giorno** (i conteggi orari sono troppo piccoli e diventerebbero rumore),
   **scala condivisa in articoli "at least"** (scelta A: niente indicizzazione al picco).
   - Segmenti diritti, **niente smoothing** (sposta i picchi e inventa valori); un marcatore
@@ -102,9 +108,16 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
 - **Forma**:
   1. Header: nome dell'evento, "Active from 5 Dec to 9 Dec", "at least 41 articles from 23
      outlets", topic di appartenenza (link).
-  2. Dot timeline: righe = testate (prime 15 per articoli), asse x = tempo (giorni o ore in
-     Europe/Rome), un punto per articolo, punti ≥ 8px; hover → titolo + testata + ora;
-     click → articolo originale in nuova scheda.
+  2. Timeline (dal 14 dicembre 2026):
+     - Sopra, istogramma degli articoli di **tutte** le testate per fascia oraria (1, 2, 3, 6,
+       12 o 24 ore secondo la durata, fasce allineate alla mezzanotte di Roma): mostra quando
+       la storia è stata coperta di più, anche dove i punti si sovrappongono (istogramma
+       marginale, slide "Scatterplots with histograms").
+     - Sotto, dot timeline: righe = testate (prime 15 per articoli) **ordinate per primo
+       articolo**, così si legge l'ordine in cui le testate hanno ripreso la storia; dopo il
+       nome il numero di articoli della testata. Punti semitrasparenti (le sovrapposizioni
+       risultano più scure); hover → titolo + testata + ora; click → articolo in nuova scheda.
+     - Giorni senza dati tratteggiati in entrambe le parti; fasce dei giorni parziali più chiare.
   3. Tabella articoli: Published (Rome time) · Outlet · Title (link originale, `rel="noopener
      noreferrer"`, `target="_blank"`). Ordinabile, paginata a 50.
 - **Evita**: anteprime con testo dell'articolo copiato; riassunti generati.
