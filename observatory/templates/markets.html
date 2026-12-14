@@ -21,9 +21,11 @@
     <h1>When a company is in the news, does its share price move differently from the market?</h1>
     <p class="subtitle">We compare how many English-language articles GNews found about {{ results.companies|length if results else 'eight' }} Dow Jones companies on each trading day with how far their shares moved away from the wider market.</p>
     {% if results %}
+      {% if results.mode != "demo" %}
       <ul class="markets-status">
-        <li class="badge {{ results.status }}">{{ ('Official result as of ' ~ (results.official_as_of|day_label('year'))) if results.status == 'official' else 'Provisional, updated daily' }}</li>
+        <li class="badge official">Official result as of {{ results.through|day_label('year') }}</li>
       </ul>
+      {% endif %}
       {% set counted = (results.points or [])|selectattr('articles')|map(attribute='articles')|sum %}
       <dl class="markets-kpis">
         <div class="kpi-period"><dt>Period</dt><dd>{{ results.start|day_label('year') }} – {{ results.through|day_label('year') }}</dd></div>
@@ -228,7 +230,7 @@
             <li>The wider market is SPY, a fund that tracks the S&amp;P 500. It includes these companies alongside about 490 others.</li>
             <li>English-language articles found by GNews, counted between two 16:00 closes in New York.</li>
             <li>Adjusted daily closing prices; results announcement dates from SEC filings.</li>
-            <li>The official result covers {{ results.start|day_label('year') }} – {{ (results.official_as_of or results.through)|day_label('year') }}; the page is updated every evening after that.</li>
+            {% if results.mode != "demo" %}<li>The official result covers {{ results.start|day_label('year') }} – {{ results.through|day_label('year') }} and is recalculated with each daily update.</li>{% endif %}
           </ul>
         </div>
         <div class="chart-box text-block">

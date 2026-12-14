@@ -203,7 +203,7 @@ class AnalysisTests(unittest.TestCase):
         h1 = results["hypotheses"][0]
         self.assertEqual(h1["id"], "H1")
         self.assertGreater(h1["interval"][0], 0)
-        self.assertEqual(results["status"], "provisional")
+        self.assertEqual(results["status"], "official")
         self.assertEqual(results["windows"]["missing"], 1)
         self.assertEqual(results["days"], len(SESSIONS) - 21)
         self.assertGreater(results["peaks"], 5)
@@ -219,16 +219,22 @@ class AnalysisTests(unittest.TestCase):
         self.assertLess(low, 0)
         self.assertGreater(high, 0)
 
-    def test_official_cutoff_and_page(self):
+    def test_rolling_official_result_and_page(self):
         path = self.root / "markets.sqlite3"
         store = build_store(path)
         cutoff = SESSIONS[-1]
-        results = publish(store, COMPANIES, cutoff=cutoff, repetitions=100)
+        previous, _ = analyze(store, COMPANIES, cutoff=SESSIONS[-3], repetitions=100)
+        path.with_suffix(".official.json").write_text(json.dumps(previous))
+        results = publish(store, COMPANIES, repetitions=100)
         self.assertEqual(results["status"], "official")
         official = json.loads(path.with_suffix(".official.json").read_text())
         self.assertEqual(official["through"], cutoff.isoformat())
-        later = publish(store, COMPANIES, cutoff=SESSIONS[-3], repetitions=100)
-        self.assertEqual(later["status"], "provisional")
+        snapshot = path.with_suffix(f".official.{SESSIONS[-3]}.json")
+        self.assertEqual(json.loads(snapshot.read_text()), previous)
+        later = publish(store, COMPANIES, repetitions=100)
+        self.assertEqual(later["official_as_of"], cutoff.isoformat())
+        self.assertEqual(json.loads(path.with_suffix(".official.json").read_text()), later)
+        self.assertEqual(json.loads(snapshot.read_text()), previous)
         with store.transaction() as connection:
             first = connection.execute(
                 "SELECT rebased_close FROM market_display WHERE ticker = 'SPY' ORDER BY day LIMIT 1").fetchone()[0]
@@ -240,7 +246,7 @@ class AnalysisTests(unittest.TestCase):
             client = create_app(archive).test_client()
         overview = client.get("/markets")
         self.assertEqual(overview.status_code, 200)
-        self.assertIn(b"Provisional, updated daily", overview.data)
+        self.assertIn(b"Official result as of", overview.data)
         self.assertNotIn(b"Example data", overview.data)
         with patch.dict("os.environ", {"OBS_MARKETS_DB_PATH": str(path)}):
             categories = create_app(archive, category_view=True).test_client()

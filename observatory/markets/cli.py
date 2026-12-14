@@ -69,6 +69,7 @@ def add_commands(commands):
     report.add_argument("--companies", type=Path, required=True, help="Company list fixed in the protocol")
     report.add_argument("--extra-companies", type=Path,
                         help="Second-round candidates, for the variant that also includes NVDA and WMT")
+    report.add_argument("--through", type=date.fromisoformat, help="Historical cutoff (YYYY-MM-DD), default latest SPY close")
     report.add_argument("--output", type=Path, help="Write the JSON here instead of printing it")
 
 
@@ -107,7 +108,7 @@ def run(args, gnews_key):
         from .report import report
 
         extra = load_companies(args.extra_companies) if args.extra_companies else None
-        text = json.dumps(report(store, load_companies(args.companies), extra=extra, cutoff=official_date()), indent=1)
+        text = json.dumps(report(store, load_companies(args.companies), extra=extra, cutoff=args.through), indent=1)
         if args.output:
             args.output.write_text(text + "\n", encoding="utf-8")
             print(f"Report data: {args.output}")
@@ -164,14 +165,6 @@ def run(args, gnews_key):
     return 0
 
 
-def official_date():
-    value = os.getenv("OBS_MARKETS_OFFICIAL_DATE", "").strip()
-    try:
-        return date.fromisoformat(value) if value else None
-    except ValueError:
-        raise ValueError("Set OBS_MARKETS_OFFICIAL_DATE as YYYY-MM-DD") from None
-
-
 def update(store, args, gnews_key):
     from .analysis import publish
     from .prices import collect_earnings, collect_prices
@@ -179,7 +172,6 @@ def update(store, args, gnews_key):
     companies = load_companies(args.companies)
     if len(companies) > MAX_COMPANIES:
         raise ValueError("The study is limited to 30 Dow Jones companies")
-    cutoff = official_date()
     report = {}
     if args.command == "markets-daily":
         key = twelve_data_key()
@@ -201,7 +193,7 @@ def update(store, args, gnews_key):
     report["gnews_requests_today"], _ = store.usage("gnews", LIVE_BATCH, day)
     report["gnews_available_today"] = max(0, gnews_daily_cap() - report["gnews_requests_today"])
     report["twelve_data_requests_today"], _ = store.usage("twelve-data", "", day)
-    results = publish(store, companies, cutoff=cutoff)
+    results = publish(store, companies)
     report.update(status=results["status"], through=results["through"], days=results["days"],
                   windows=results["windows"], peaks=results["peaks"])
     print(json.dumps(report))

@@ -1,6 +1,6 @@
-# Copertura e mercati: risultato ufficiale
+# Copertura e mercati: analisi storica all’8 dicembre 2026
 
-**Dati dal 9 settembre all'8 dicembre 2026.** Il metodo e le decisioni sono nel [protocollo](07_MARKETS_COVERAGE_PROTOCOL.md). I numeri vengono da `markets-report` (file `report-esteso-2026-12-08.json` sul server, fuori dal repository). I grafici sono nella pagina `/markets`, che dopo l'8 dicembre mostra il risultato provvisorio aggiornato ogni sera.
+**Dati dal 9 settembre all’8 dicembre 2026.** Questa fotografia storica si riproduce con `markets-report --through 2026-12-08`. Il risultato ufficiale aggiornato è in `/markets` e si calcola con `markets-report` senza limite temporale. Vedi il [protocollo](07_MARKETS_COVERAGE_PROTOCOL.md).
 
 ## In breve
 
@@ -130,7 +130,7 @@ La conclusione non cambia togliendo Microsoft (decisione 6) né restringendo la 
 
 ## Prossimi passi
 
-L'aggiornamento giornaliero continua. Dopo l'8 dicembre i risultati sono provvisori e si leggono nella pagina `/markets`. Con più sedute gli intervalli si restringono: se un legame dovesse emergere, si vedrà lì.
+Ogni aggiornamento giornaliero ricalcola il risultato ufficiale. Citare sempre la data di fine campione mostrata in `/markets`.
 
 ## Aggiunte per la pagina (11 dicembre 2026)
 

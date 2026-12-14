@@ -348,7 +348,7 @@ def answer_text(h1, h1_clean, h3):
 
 
 def analyze(store, companies, *, cutoff=None, now=None, repetitions=REPETITIONS):
-    """Aggregate results for the page. `cutoff` limits the data to the official reference date."""
+    """Aggregate results for the page. `cutoff` limits the data to a historical reference date."""
     period = store.period()
     if period is None:
         raise ValueError("Acquire the SPY calendar before running the analysis")
@@ -405,12 +405,11 @@ def analyze(store, companies, *, cutoff=None, now=None, repetitions=REPETITIONS)
         })
     peaks, event_values, event = event_chart(panel, exclude_earnings=True, repetitions=repetitions)
     peaks_all, _, event_all = event_chart(panel, exclude_earnings=False, repetitions=repetitions)
-    official = cutoff is not None and through == cutoff
     robustness = correlation(panel, absolute, 0, x=panel.z_outlets, repetitions=repetitions)
     results = {
         "mode": "study",
-        "status": "official" if official else "provisional",
-        "official_as_of": cutoff.isoformat() if cutoff else None,
+        "status": "official",
+        "official_as_of": through.isoformat(),
         "computed_at": utc_text(now or utc_now()),
         "start": start.isoformat(), "through": through.isoformat(),
         "days": len(panel.days), "peaks": peaks, "peaks_with_earnings": peaks_all,
@@ -475,23 +474,25 @@ def write_json(path, payload):
     Path(temporary.name).replace(path)
 
 
-def publish(store, companies, *, cutoff=None, now=None, repetitions=REPETITIONS):
-    """Recompute the results, refresh the display table and save the JSON read by the page.
-
-    The official result is written once to `<db>.official.json` and never overwritten.
-    """
+def publish(store, companies, *, now=None, repetitions=REPETITIONS, demo=False):
+    """Publish through the latest SPY close and retain the previous dated result."""
     results, panel = analyze(store, companies, now=now, repetitions=repetitions)
-    if cutoff is not None and results["through"] >= cutoff.isoformat():
-        official_path = store.path.with_suffix(".official.json")
-        if not official_path.exists():
-            official, _ = analyze(store, companies, cutoff=cutoff, now=now, repetitions=repetitions)
-            write_json(official_path, official)
-        if results["through"] == cutoff.isoformat():
-            results["status"] = "official"
-    if cutoff is not None:
-        results["official_as_of"] = cutoff.isoformat()
+    official = store.path.with_suffix(".official.json")
+    if demo:
+        results["mode"] = "demo"
+    elif official.exists():
+        previous = json.loads(official.read_text(encoding="utf-8"))
+        day = date.fromisoformat(previous["through"]).isoformat()
+        if day > results["through"]:
+            raise ValueError("Refusing to replace a newer official result")
+        if day < results["through"]:
+            snapshot = store.path.with_suffix(f".official.{day}.json")
+            if not snapshot.exists():
+                write_json(snapshot, previous)
     with store.transaction(write=True) as connection:
         connection.execute("DELETE FROM market_display")
         connection.executemany("INSERT INTO market_display VALUES (?, ?, ?, ?, ?)", display_rows(panel))
+    if not demo:
+        write_json(official, results)
     write_json(store.path.with_suffix(".results.json"), results)
     return results

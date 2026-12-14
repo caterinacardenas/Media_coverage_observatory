@@ -45,7 +45,7 @@ Fasi sul server, nell'ordine:
 3. `markets-backfill --companies … --latest-sessions N --max-requests M`: notizie storiche a lotti approvati, dalle sedute più recenti.
 4. `markets-daily --companies …`: dopo la chiusura di Wall Street (dalle 22:30 ora italiana). Aggiorna i prezzi corretti per frazionamenti e dividendi di SPY e delle aziende e aggiunge le nuove sedute. Raccoglie una finestra GNews per azienda per ogni seduta dopo lo storico, con fino a 3 tentativi per le finestre fallite. Una volta a settimana aggiorna le date delle trimestrali dalla SEC, poi ricalcola i risultati. Un secondo avvio nello stesso giorno non ripete le richieste già riuscite.
 5. `markets-analyze --companies …`: ricalcola i risultati senza rete.
-6. `markets-report --companies … [--extra-companies …] [--output …]`: in sola lettura, stampa i numeri del risultato ufficiale e delle varianti dichiarate nel protocollo (senza Microsoft, soglia di pertinenza al 15%; quella al 25% solo con `--extra-companies`). Non modifica l'archivio né la pagina. Le aziende senza prezzi compaiono in `without_prices`: in quel caso la variante non è valida.
+6. `markets-report --companies … [--through YYYY-MM-DD] [--extra-companies …] [--output …]`: in sola lettura, stampa i numeri del risultato ufficiale e delle varianti dichiarate nel protocollo (senza Microsoft, soglia di pertinenza al 15%; quella al 25% solo con `--extra-companies`). Non modifica l'archivio né la pagina. Le aziende senza prezzi compaiono in `without_prices`: in quel caso la variante non è valida.
 7. `markets-prices --companies …`: scarica solo prezzi e date delle trimestrali, senza notizie e senza ricalcolare i risultati. Serve per le aziende delle varianti che non fanno parte della raccolta giornaliera.
 
 `markets-period --history-sessions N [--extend-calendar]` fissa lo storico alle ultime `N` sedute fino alla fine attuale e sposta i 20 giorni di base subito prima. Con `--extend-calendar` aggiunge al calendario le sedute precedenti che mancano, dal calendario NYSE 2026; il successivo `markets-daily` scarica di nuovo i prezzi e segnala in `sessions_without_spy` le sedute senza chiusura di SPY. `markets-backfill --with-preparation` raccoglie anche le notizie dei 20 giorni di base. Le finestre già raccolte, anche durante la revisione, non vengono richieste di nuovo; quelle fallite si riprovano fino a 3 volte.
@@ -57,7 +57,7 @@ Fasi sul server, nell'ordine:
 | `TWELVE_DATA_API_KEY` | Calendario e prezzi giornalieri, circa 31 chiamate al giorno con una pausa di 8 secondi. |
 | `SEC_USER_AGENT` | Nome e contatto richiesti dalla SEC per le date delle trimestrali. Senza questa variabile le trimestrali non vengono aggiornate. |
 | `OBS_MARKETS_GNEWS_DAILY_CAP` | Richieste GNews dello studio per giorno UTC (predefinito 80, massimo 600). Va alzato solo mentre il worker live gira meno spesso. |
-| `OBS_MARKETS_OFFICIAL_DATE` | Data di riferimento (`YYYY-MM-DD`). Il risultato calcolato fino a quella data si salva una sola volta in `<db>.official.json`. |
+| `OBS_MARKETS_OFFICIAL_DATE` | Obsoleta e ignorata. Ogni aggiornamento ricalcola `<db>.official.json` e `<db>.results.json` fino all’ultima chiusura SPY disponibile. Il precedente risultato viene conservato in `<db>.official.YYYY-MM-DD.json` al cambio di seduta. Per replicare una data usare `markets-report --through YYYY-MM-DD`. |
 
 ### Aggiornamento giornaliero sul server
 
@@ -93,7 +93,7 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-`markets.env` contiene `OBS_MARKETS_DB_PATH`, `SEC_USER_AGENT` e `OBS_MARKETS_OFFICIAL_DATE=2026-12-08`. I nomi dei file delle chiavi sono esempi: vanno usati quelli presenti sul server. Attivazione: `systemctl --user daemon-reload && systemctl --user enable --now observatory-markets.timer`. Per far comparire la pagina nel sito, il servizio web deve avere `OBS_MARKETS_DB_PATH` nel suo ambiente e va riavviato.
+`markets.env` contiene `OBS_MARKETS_DB_PATH` e `SEC_USER_AGENT`. I nomi dei file delle chiavi sono esempi: vanno usati quelli presenti sul server. Attivazione: `systemctl --user daemon-reload && systemctl --user enable --now observatory-markets.timer`. Per far comparire la pagina nel sito, il servizio web deve avere `OBS_MARKETS_DB_PATH` nel suo ambiente e va riavviato.
 
 L'analisi scrive `<db>.results.json`, letto dalla pagina, e aggiorna la tabella di visualizzazione con le chiusure ribasate a 100. Definizioni: copertura `C = log(1 + totalArticles)`; copertura anomala rispetto ai 20 giorni di borsa precedenti; `AR` = rendimento logaritmico dell'azienda meno quello di SPY; giorni di trimestrale = giorno del comunicato e seduta successiva. Ipotesi:
 

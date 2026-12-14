@@ -78,11 +78,13 @@ class MarketsWebTests(unittest.TestCase):
         client = self.application(markets).test_client()
         path = results_path(markets)
         results = json.loads(path.read_text())
+        self.assertNotIn(b"Official result as of", client.get("/markets").data)
+        self.assertFalse(markets.with_suffix(".official.json").exists())
         results["mode"] = "study"
         path.write_text(json.dumps(results))
         self.assertIn(b"Official result as of", client.get("/markets").data)
         results["status"] = "provisional"
         path.write_text(json.dumps(results))
-        self.assertIn(b"Provisional, updated daily", client.get("/markets").data)
+        self.assertIn(b"Official result as of", client.get("/markets").data)
         path.unlink()
         self.assertIn(b"Results pending", client.get("/markets").data)

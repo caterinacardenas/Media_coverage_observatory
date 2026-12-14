@@ -137,7 +137,5 @@ def build_demo(path, *, repetitions=300):
         if not check_demo_database(connection):
             seed(connection, trading_days(), Random(20261211))
     companies = {ticker: {"query": ticker, "name": name, "symbol": ticker} for ticker, name, *_ in COMPANIES}
-    results = analysis.publish(store, companies, cutoff=THROUGH, now=None, repetitions=repetitions)
-    results["mode"] = "demo"
-    analysis.write_json(store.path.with_suffix(".results.json"), results)
+    analysis.publish(store, companies, demo=True, repetitions=repetitions)
     return store.path

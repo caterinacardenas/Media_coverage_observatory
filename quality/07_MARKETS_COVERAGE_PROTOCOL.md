@@ -12,7 +12,7 @@ Il 10 dicembre 2026 lo storico è stato esteso di 30 sedute con la decisione 7. 
 
 - **Base iniziale**: 20 sedute, 11 agosto – 8 settembre 2026. Servono solo a misurare cosa è "più del solito" per i primi giorni analizzati. Non entrano nell'analisi.
 - **Storico analizzato**: 61 sedute, 9 settembre – 3 dicembre 2026.
-- **Aggiornamento giornaliero**: dalla seduta successiva in poi. La data di riferimento del risultato ufficiale è l'8 dicembre 2026 (`OBS_MARKETS_OFFICIAL_DATE`): 64 sedute (le 61 dello storico più 4, 7 e 8 dicembre). Dopo quella data i risultati sono provvisori e crescono di una seduta al giorno.
+- **Aggiornamento giornaliero**. Dal 14 dicembre 2026 il risultato ufficiale si ricalcola su un campione crescente fino all’ultima chiusura SPY acquisita. L’8 dicembre resta un riferimento storico riproducibile con `markets-report --through 2026-12-08`. La correzione per quattro ipotesi vale per ciascuna elaborazione e non copre le verifiche ripetute nel tempo.
 
 Periodi precedenti, conservati per la storia delle decisioni:
 
