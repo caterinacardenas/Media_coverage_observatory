@@ -1097,12 +1097,8 @@ class ArchiveTests(unittest.TestCase):
         self.assertLess(home.index("Harbor trial"), home.index("Research grant"))
         self.assertIn("at least 3 articles", home)
         chart = json.loads(re.search(r'<script type="application/json">(.*?)</script>', home, re.S).group(1))
-        self.assertEqual(chart["kind"], "panels")
+        self.assertEqual(chart["kind"], "lines")
         self.assertEqual(chart["collected"], [5])
-        # Ogni pannello porta i totali del topic nel periodo, mostrati sopra la sua riga.
-        for series in chart["series"]:
-            self.assertEqual(series["articles"], sum(point or 0 for point in series["points"]))
-            self.assertGreaterEqual(series["outlets"], 1)
         for invalid in ("/?events=7", "/?topics=some", f"/events/1?sort=random"):
             with self.subTest(path=invalid):
                 self.assertEqual(create_app(self.archive).test_client().get(invalid).status_code, 400)

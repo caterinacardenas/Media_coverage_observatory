@@ -64,7 +64,7 @@
     {% if context %}<li>{{ swatch('context') }}All articles collected</li>{% endif %}
     <li>{{ swatch('partial') }}Partial day</li>
     <li>{{ hatch_swatch(id ~ '-legend-hatch') }}No data collected</li>
-    {% if weekend %}<li>{{ swatch('weekend') }}Weekend</li>{% endif %}
+    <li>{{ swatch('weekend') }}Weekend</li>
   </ul>
 {% endmacro %}
 
@@ -145,13 +145,8 @@
 
 {# Simbolo di un topic nel grafico a linee: colore + forma del marcatore (identità mai solo colore). #}
 {% macro series_symbol(slot, line=true) -%}
-  <svg class="series-symbol{{ ' with-line' if line }} sym-{{ slot }}" viewBox="{{ '0 0 22 12' if line else '5 0 12 12' }}" aria-hidden="true" focusable="false">
-    {%- if line %}<line x1="0" y1="6" x2="22" y2="6"></line>{% endif -%}
-    {%- if slot == 0 %}<circle cx="11" cy="6" r="3.6"></circle>
-    {%- elif slot == 1 %}<rect x="7.8" y="2.8" width="6.4" height="6.4"></rect>
-    {%- elif slot == 2 %}<path d="M11 1.8 15 9.4H7z"></path>
-    {%- elif slot == 3 %}<path d="M11 1.6 15.4 6 11 10.4 6.6 6z"></path>
-    {%- else %}<path d="M9.6 2h2.8v2.6H15v2.8h-2.6V10H9.6V7.4H7V4.6h2.6z"></path>{% endif -%}
+  <svg class="series-symbol{{ ' with-line' if line }} sym-{{ slot }}" viewBox="{{ '0 0 22 12' if line else '0 0 12 12' }}" aria-hidden="true" focusable="false">
+    {%- if line %}<line x1="2" y1="6" x2="20" y2="6"></line>{% else %}<line x1="1.5" y1="6" x2="10.5" y2="6"></line>{% endif -%}
   </svg>
 {%- endmacro %}
 
@@ -162,13 +157,13 @@
     {{ short_topic(tags, label) }}</a>
 {%- endmacro %}
 
-{% macro chart_key(selected=false, context=false, partial=true, lines=false, weekend=true) %}
+{% macro chart_key(selected=false, context=false, partial=true, lines=false) %}
   <ul class="viz-legend" aria-label="Key">
     {% if selected %}<li>{{ swatch('accent') }}Selected day</li>{% endif %}
     {% if context %}<li>{{ swatch('context') }}All articles collected</li>{% endif %}
-    {% if partial and lines %}<li><svg class="key-line" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="0" y1="6" x2="17" y2="6"></line><circle cx="17" cy="6" r="3.4"></circle></svg>Partial day (dashed, hollow marker)</li>
+    {% if partial and lines %}<li><svg class="key-line" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="1" y1="6" x2="21" y2="6"></line></svg>Partial day (dashed line)</li>
     {% elif partial %}<li>{{ swatch('partial') }}Partial day</li>{% endif %}
     <li>{{ hatch_swatch('key-hatch-' ~ (1 if selected else 0) ~ (1 if context else 0)) }}No data</li>
-    {% if weekend %}<li>{{ swatch('weekend') }}Weekend</li>{% endif %}
+    <li>{{ swatch('weekend') }}Weekend</li>
   </ul>
 {% endmacro %}

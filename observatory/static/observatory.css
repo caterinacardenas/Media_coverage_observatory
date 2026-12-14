@@ -217,7 +217,7 @@ main { padding: 1.6rem 0 1rem; }
 .viz-legend li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .viz-legend svg { width: 14px; height: 14px; flex: none; }
 .viz-legend svg.key-line { width: 22px; height: 12px; }
-.key-line line { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 3; }
+.key-line line { stroke: var(--muted); stroke-width: 2.25; stroke-dasharray: 4 4; stroke-linecap: round; }
 .key-line circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
 .swatch-mark { fill: var(--viz-mark); }
 .swatch-accent { fill: var(--viz-accent); }
@@ -305,23 +305,23 @@ th a.sort[aria-current] { color: var(--ink); text-decoration: none; }
 .bar-meta .topic-name::before { content: "Topic:"; font-weight: 400; }
 .series-symbol { width: 12px; height: 12px; flex: none; }
 .series-symbol.with-line { width: 22px; }
-.series-symbol line { stroke-width: 2; }
+.series-symbol line { stroke-width: 3; stroke-linecap: round; }
 .sym-0 { fill: var(--viz-cat-0); stroke: var(--viz-cat-0); }
 .sym-1 { fill: var(--viz-cat-1); stroke: var(--viz-cat-1); }
 .sym-2 { fill: var(--viz-cat-2); stroke: var(--viz-cat-2); }
 .sym-3 { fill: var(--viz-cat-3); stroke: var(--viz-cat-3); }
 .sym-4 { fill: var(--viz-cat-4); stroke: var(--viz-cat-4); }
 .series-key { display: flex; flex-wrap: wrap; gap: 0.45rem 1.4rem; list-style: none; margin: 0 0 0.6rem; padding: 0; font-size: 0.88rem; }
-.series-key li { display: inline-flex; align-items: center; gap: 0.45rem; }
+.series-key li { display: inline-flex; align-items: center; gap: 0.45rem; transition: opacity 120ms; }
 .series-key a { color: var(--ink); font-weight: 600; text-decoration: none; }
-/* With JavaScript the names sit above their own row of the chart, so the key is not needed. */
-.js .series-key { display: none; }
-.topic-panel + .topic-panel { margin-top: 0.35rem; }
-.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; margin: 0 0 0.1rem; font-size: 0.88rem; }
-.panel-head .series-symbol { align-self: center; }
-.panel-head a { color: var(--ink); font-weight: 650; text-decoration: none; }
-.panel-head a:hover, .panel-head a:focus-visible { text-decoration: underline; }
-.panel-meta { color: var(--muted); font-size: 0.8rem; }
+.series-key a:hover, .series-key a:focus-visible { text-decoration: underline; }
+.viz-lines :is(.vs0, .vs1, .vs2, .vs3, .vs4) { transition: opacity 120ms; }
+[data-focus="0"] :is(.vs1, .vs2, .vs3, .vs4), [data-focus="1"] :is(.vs0, .vs2, .vs3, .vs4),
+[data-focus="2"] :is(.vs0, .vs1, .vs3, .vs4), [data-focus="3"] :is(.vs0, .vs1, .vs2, .vs4),
+[data-focus="4"] :is(.vs0, .vs1, .vs2, .vs3),
+[data-focus="0"] .series-key li:not([data-series="0"]), [data-focus="1"] .series-key li:not([data-series="1"]),
+[data-focus="2"] .series-key li:not([data-series="2"]), [data-focus="3"] .series-key li:not([data-series="3"]),
+[data-focus="4"] .series-key li:not([data-series="4"]) { opacity: 0.18; }
 
 @media (max-width: 900px) {
   .two-columns { grid-template-columns: minmax(0, 1fr); }

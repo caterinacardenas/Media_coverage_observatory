@@ -50,7 +50,7 @@ Dettagli e motivazioni: `references/measures.md`.
 |---|---|---|
 | Confrontare gruppi (classifica del giorno, topic tra loro) | **Distinct outlets** (testate distinte), con articoli come valore secondario | Satura invece di frammentarsi: meno sensibile al recall basso e a una testata che pubblica molto |
 | Andamento di **un** gruppo nel tempo | **Articles per day** (valore minimo) | La forma della serie è affidabile anche se il livello è sottostimato |
-| Confrontare **più** topic nel tempo | **Articles per day** (valore minimo) in small multiples a scala condivisa (una riga per topic), con la striscia "Total articles collected" sotto e i weekend marcati | Il volume raccolto varia molto (weekend −35/40%): la striscia dà il contesto senza calcolare rapporti. La share è rinviata (decisione D2) |
+| Confrontare **più** topic nel tempo | **Articles per day** (valore minimo) in linee sovrapposte a scala condivisa, con la striscia "Total articles collected" sotto e i weekend marcati | Il volume raccolto varia molto (weekend −35/40%): la striscia dà il contesto senza calcolare rapporti. La share è rinviata (decisione D2) |
 
 Regole di comunicazione sempre attive:
 - Nomi delle metriche: "Articles collected", "Outlets" ("Share of collected articles" è rinviata).
@@ -82,7 +82,7 @@ Specifiche complete, quantità iniziali e anti-pattern per vista: `references/vi
 | Vista | Forma | Elementi iniziali |
 |---|---|---|
 | Day overview | Barre orizzontali ordinate (eventi, con etichetta del topic); strip KPI del giorno; date picker con copertura dati | 5 eventi |
-| Topics over time | **Small multiples** (deciso dic. 2026): una riga di colonne giornaliere per topic, scala x e y condivisa, nome sopra la riga; striscia del totale raccolto sotto. Heatmap solo per molti topic o periodi lunghi | 5 topic |
+| Topics over time | **Linee sovrapposte** (deciso), un punto al giorno, scala condivisa in articoli "at least"; striscia del totale raccolto sotto. Heatmap solo per molti topic o periodi lunghi | 5 topic |
 | Peak & cause | Barre giornaliere del topic + giorno selezionato → eventi che contribuiscono quel giorno, con marcatore "first seen" | Giorno di picco del range selezionato |
 | Outlet distribution | Barre orizzontali ordinate + "Other (N outlets)" | 15 testate |
 | Event detail | Dot timeline articoli × testata + tabella articoli con link originali | Tutti, paginati a 50 |
@@ -126,9 +126,10 @@ Ogni grafico o lista segue lo stesso ordine, per separare spiegazione e dato:
 Nomi: i **topic** si mostrano con i loro tag (max 3, `short_topic`) e il titolo completo nel
 `title`; gli **eventi** sempre con il titolo completo, mai troncato. Si mantiene "at least".
 Nelle barre il numero della misura principale sta grande a sinistra della barra, la misura
-secondaria piccola a destra. Negli small multiples dei topic ogni topic ha un colore categoriale
-(5 slot validati, `--viz-cat-0..4`) che si ripete accanto al suo nome nella tabella dei topic;
-con anche una forma di marcatore propria, perché la palette non regge il confronto tra tutte le coppie.
+secondaria piccola a destra. Nel grafico a linee dei topic ogni topic ha un colore categoriale
+(5 slot validati, `--viz-cat-0..4`) che si ripete accanto al suo nome nella tabella dei topic.
+Niente marcatori diversi su ogni giorno (decisione dell'operatore, 14 dicembre 2026): linee morbide
+monotone-x, un punto solo dove si trova il puntatore, e passando su un topic gli altri sbiadiscono.
 
 ## Colore e marche
 

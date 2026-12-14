@@ -87,7 +87,7 @@
 
   // Daily columns shared by the topic chart and the context strips.
   function dailyColumns({ days, points, width, height, maximum, fill, hatch, selected = null, urls = null,
-    tip, ariaLabel, xAxis = true, marginLeft = 40, yTicks = 3 }) {
+    tip, ariaLabel, xAxis = true, marginLeft = 40 }) {
     const keys = days.map((day) => day.day);
     const rows = days.map((day, index) => ({ ...day, value: points[index] }));
     const top = Math.max(1, maximum);
@@ -133,7 +133,7 @@
       ariaLabel,
       x: { type: "band", domain: keys, padding, label: null, tickSize: 0, axis: xAxis ? "bottom" : null,
         tickFormat: tickLabels(keys, width - marginLeft) },
-      y: { domain: [0, top], nice: true, ticks: yTicks, grid: true, label: null, tickFormat: integerTicks(top) },
+      y: { domain: [0, top], nice: true, ticks: 3, grid: true, label: null, tickFormat: integerTicks(top) },
       marks,
     });
   }
@@ -155,11 +155,9 @@
     return Math.max(0, ...values.filter((value) => value !== null));
   }
 
-  // Topics over time: small multiples, one row of daily columns per topic (slides "multiple lines
-  // visual": no tangle of lines, no legend to decode). Every row shares the same x and y scale, so
-  // heights compare across rows and the days line up with the "all articles collected" strip below.
-  // Identity: the topic's name above its row, plus its color and marker kept for the session.
-  const SLOT_COUNT = 5;
+  // Topics over time: one smooth line per topic on a shared scale, no marker on each day. Identity =
+  // color, named only in the key above the chart (the template draws it with the same colors).
+  const SYMBOLS = [0, 1, 2, 3, 4]; // the five color slots
 
   // A topic keeps its color and marker for the whole browser session: when the period changes,
   // topics already seen get their slot back if it is free, new topics take the free slots.
@@ -175,7 +173,7 @@
       const taken = new Set();
       slots = series.map((item) => {
         const slot = remembered.get(item.id);
-        if (Number.isInteger(slot) && slot >= 0 && slot < SLOT_COUNT && !taken.has(slot)) {
+        if (Number.isInteger(slot) && slot >= 0 && slot < SYMBOLS.length && !taken.has(slot)) {
           taken.add(slot);
           return slot;
         }
@@ -218,37 +216,85 @@
     });
   }
 
-  function renderPanels(canvas, data, width) {
+  function linesTip(data, day, index, focus) {
+    const lines = data.series.map((series) => {
+      const value = series.points[index];
+      const amount = value === null ? "no data" : value === 0 ? "no articles" : `at least ${plural(value, "article")}`;
+      return `${series.slot === focus ? "▸" : " "} ${series.label}: ${amount}`;
+    });
+    const partial = day.status !== "covered" && !day.today && day.status !== "missing" ? " (partial day)" : "";
+    return `${dayName(day)}${partial}\n${lines.join("\n")}`;
+  }
+
+  function renderLines(canvas, data, width) {
     const figure = canvas.closest("figure");
-    const slots = topicSlots(figure, data.series);
-    // Shared y scale for every row; each row labels only zero and the top of that scale.
+    const keys = data.days.map((day) => day.day);
+    const marginLeft = 40;
+    // The rounded top of the axis, so weekend and no-data bands reach the top of the plot.
     const top = d3.nice(0, Math.max(1, maxOf(data.series.flatMap((series) => series.points))), 4)[1];
-    const bank = document.querySelector(".symbol-bank");
-    const rowHeight = width < 520 ? 64 : 72;
+    const padding = 0.18;
+    const step = (width - marginLeft - 6) / (keys.length + padding);
+    const spread = -(step * padding) / 2 - 0.5;
+    const solidPoint = (day) => day.status === "covered";
+    // withHatch (below) attaches the pattern with this id to the finished SVG.
+    const hatch = `url(#viz-hatch-${patternCount + 1})`;
+    const marks = [
+      Plot.barY(data.days.filter((day) => day.weekend), {
+        x: "day", y: top, fill: COLORS.weekend, insetLeft: spread, insetRight: spread,
+      }),
+      Plot.barY(data.days.filter((day) => day.status === "missing"), {
+        x: "day", y: top, fill: hatch, insetLeft: spread, insetRight: spread,
+      }),
+      Plot.ruleY([0], { stroke: COLORS.axis }),
+    ];
+    const points = [];
+    const slots = topicSlots(figure, data.series);
     data.series.forEach((series, position) => {
       const slot = slots[position];
-      const panel = document.createElement("div");
-      panel.className = "topic-panel";
-      const head = document.createElement("p");
-      head.className = "panel-head";
-      const symbol = bank?.querySelector(`.series-symbol:not(.with-line).sym-${slot}`);
-      if (symbol) head.append(symbol.cloneNode(true));
-      const link = document.createElement("a");
-      link.href = series.url;
-      link.title = series.title;
-      link.textContent = series.label;
-      const meta = document.createElement("span");
-      meta.className = "panel-meta";
-      meta.textContent = `at least ${plural(series.articles, "article")} · ${plural(series.outlets, "outlet")}`;
-      head.append(link, meta);
-      const last = position === data.series.length - 1;
-      panel.append(head, withHatch((hatch) => dailyColumns({
-        days: data.days, points: series.points, width, height: rowHeight + (last ? 18 : 0), maximum: top,
-        fill: `var(--viz-cat-${slot})`, hatch, xAxis: last, yTicks: [0, top],
-        tip: (row) => `${series.label}\n${groupTip(row)}`, ariaLabel: `Articles per day about ${series.label}`,
-      })));
-      canvas.append(panel);
+      series.slot = slot;
+      const color = `var(--viz-cat-${slot})`;
+      const rows = data.days.map((day, index) => ({ ...day, value: series.points[index], slot, index }));
+      // Solid segments join two complete days; a segment touching a partial day (today included)
+      // is dashed. A day without data is NaN, so the line breaks there instead of crossing it.
+      const partialAt = (index) => rows[index] && rows[index].value !== null && !solidPoint(rows[index]);
+      const solid = rows.map((row) => ({ ...row, y: row.value !== null && solidPoint(row) ? row.value : NaN }));
+      const dashed = rows.map((row, index) => ({
+        ...row,
+        y: row.value !== null && (partialAt(index) || partialAt(index - 1) || partialAt(index + 1)) ? row.value : NaN,
+      }));
+      const className = `vs${slot}`;
+      // No marker on every day: smooth lines only. "monotone-x" passes through every daily value
+      // and never overshoots it, so it adds no peak or dip that is not in the data.
+      const line = { x: "day", y: "y", stroke: color, strokeWidth: 2.25, strokeLinecap: "round", strokeLinejoin: "round", curve: "monotone-x", className };
+      marks.push(
+        Plot.lineY(dashed, { ...line, strokeDasharray: "4 4" }),
+        Plot.lineY(solid, line),
+      );
+      points.push(...rows.filter((row) => row.value !== null));
     });
+    let focus = null;
+    // A single point appears only where the pointer is, in the topic's color.
+    marks.push(Plot.dot(points, Plot.pointer({
+      x: "day", y: "value", r: 4.5, fill: (row) => `var(--viz-cat-${row.slot})`, stroke: COLORS.surface, strokeWidth: 2,
+    })));
+    marks.push(Plot.tip(points, Plot.pointer({
+      x: "day", y: "value", fontSize: 12, lineWidth: 48, title: (row) => linesTip(data, data.days[row.index], row.index, row.slot),
+    })));
+    const plot = withHatch(() => Plot.plot({
+      width, height: width < 520 ? 230 : 290, marginLeft, marginRight: 6, marginTop: 10, marginBottom: 24,
+      className: "viz-plot",
+      ariaLabel: "Articles per day for each topic, one line per topic",
+      x: { type: "band", domain: keys, padding, label: null, tickSize: 0, tickFormat: tickLabels(keys, width - marginLeft) },
+      y: { domain: [0, top], nice: true, ticks: 4, grid: true, label: null, tickFormat: integerTicks(top) },
+      marks,
+    }));
+    plot.classList.add("viz-lines");
+    // Pointing at a point (or at a name in the key) brings its topic forward and dims the others.
+    plot.addEventListener("input", () => {
+      focus = plot.value ? plot.value.slot : null;
+      setFocus(figure, focus);
+    });
+    canvas.append(plot);
     const title = document.createElement("p");
     title.className = "viz-strip-title";
     title.textContent = "All articles collected per day (own scale), for reference";
@@ -256,6 +302,25 @@
       days: data.days, points: data.collected, width, height: 78, maximum: maxOf(data.collected),
       fill: COLORS.context, hatch, tip: collectedTip, ariaLabel: "All articles collected per day",
     })));
+    bindKey(figure);
+  }
+
+  function setFocus(figure, slot) {
+    if (!figure) return;
+    if (slot === null || slot === undefined) delete figure.dataset.focus;
+    else figure.dataset.focus = String(slot);
+  }
+
+  function bindKey(figure) {
+    if (!figure || figure.dataset.keyBound) return;
+    figure.dataset.keyBound = "1";
+    for (const item of figure.querySelectorAll("[data-series]")) {
+      const slot = Number(item.dataset.series);
+      item.addEventListener("mouseenter", () => setFocus(figure, slot));
+      item.addEventListener("mouseleave", () => setFocus(figure, null));
+      item.addEventListener("focusin", () => setFocus(figure, slot));
+      item.addEventListener("focusout", () => setFocus(figure, null));
+    }
   }
 
   function renderColumns(canvas, data, width) {
@@ -317,7 +382,7 @@
     canvas.append(plot);
   }
 
-  const renderers = { panels: renderPanels, columns: renderColumns, dots: renderDots };
+  const renderers = { lines: renderLines, columns: renderColumns, dots: renderDots };
 
   function render(figure) {
     const data = JSON.parse(figure.querySelector('script[type="application/json"]').textContent);

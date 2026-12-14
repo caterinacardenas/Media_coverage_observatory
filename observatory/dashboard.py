@@ -125,9 +125,8 @@ def register_dashboard(app, archive):
 
         params = url_filters(filters)
         # Livello: topic. Misura: articoli al giorno (minimi), scala y condivisa fra i pannelli.
-        totals = {topic["id"]: topic for topic in featured}
         chart = {
-            "kind": "panels",
+            "kind": "lines",
             "days": days,
             "series": [
                 {
@@ -136,8 +135,6 @@ def register_dashboard(app, archive):
                     "title": item["label"],
                     "url": url_for("topic", topic_id=item["id"], **params),
                     "points": reports.daily_points(days, item["totals"]),
-                    "articles": totals[item["id"]]["articles"],
-                    "outlets": totals[item["id"]]["outlets"],
                 }
                 for item in timeline
             ],

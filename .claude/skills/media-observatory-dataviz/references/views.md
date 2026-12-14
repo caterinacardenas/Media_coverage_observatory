@@ -31,31 +31,30 @@ Mostra sempre il totale nascosto: "Showing 10 of 37 topics".
 - **Livello**: topic.
 - **Misura**: Articles per day ("at least"), con la striscia "Total articles collected" sotto
   (stessa scala x, scala y propria, grigio) e i weekend marcati sull'asse. Share rinviata (D2).
-- **Forma A — small multiples (decisa e in uso dal 14 dicembre 2026, sostituisce la C)**:
-  - Una riga di colonne giornaliere per topic, una sotto l'altra a tutta larghezza, **stessa
-    scala x e y** per tutte; i giorni sono allineati tra le righe e con la striscia "All
-    articles collected" sotto. Ogni riga etichetta solo 0 e il massimo della scala comune.
-  - Ordine delle righe: per Outlets nel periodo, decrescente (stabile, non per crescita).
-  - Nome del topic sopra la sua riga (link alla pagina topic) con simbolo e colore della
-    sessione e i totali del periodo ("at least N articles · M outlets"); niente legenda.
-  - Giorni parziali: colonna chiara con bordo tratteggiato; giorni senza dati tratteggiati.
-  - Motivo (slide "Multiple lines visual", Data visualization p. 110–113): le linee
-    sovrapposte con legenda si intrecciano e costringono a decodificare colori e marcatori;
-    gli small multiples a scala condivisa si leggono riga per riga e restano confrontabili.
+- **Forma A — small multiples** (fino a 8 topic):
+  - Un piccolo grafico per topic, griglia 2–4 colonne, **stessa scala x e y** per tutti
+    (indispensabile per confrontare); area o colonne giornaliere sottili.
+  - Ordine dei pannelli: per Outlets nel periodo, decrescente (stabile, non per crescita).
+  - Etichetta del topic sopra ogni pannello, niente legenda.
 - **Forma B — heatmap topic × giorno** (più di 8 topic o periodi > 60 giorni):
   - Righe = topic, colonne = giorni, colore sequenziale a una tinta = articoli al giorno.
   - Celle No data tratteggiate; legenda con scala e voce "No data".
   - Ordine righe: per prima attività (cronologico) o per Outlets nel periodo; selezionabile.
-- **Forma C — linee sovrapposte (usata fino al 13 dicembre 2026, sostituita dalla A)**: una linea per topic,
+- **Forma C — linee sovrapposte (decisa e in uso, dicembre 2026)**: una linea per topic,
   **un punto al giorno** (i conteggi orari sono troppo piccoli e diventerebbero rumore),
   **scala condivisa in articoli "at least"** (scelta A: niente indicizzazione al picco).
-  - Segmenti diritti, **niente smoothing** (sposta i picchi e inventa valori); un marcatore
-    per giorno con **forma diversa per topic** (cerchio, quadrato, triangolo, rombo, croce),
-    così l'identità non dipende solo dal colore.
+  - Linee morbide con curva **monotone-x** (decisione dell'operatore, 14 dicembre 2026, per un
+    grafico meno caotico): passa per ogni valore giornaliero e non lo supera mai, quindi non
+    inventa picchi né avvallamenti. Resta vietato lo smoothing che sposta i valori (medie mobili,
+    curve che oltrepassano i punti).
+  - **Nessun marcatore sui giorni** (decisione dell'operatore: i segni diversi a ogni giorno
+    rendevano il grafico caotico): un solo punto, nel colore del topic, compare dove si trova il
+    puntatore. L'identità è data dal colore della sessione e dal nome nella legenda.
   - Giorno senza dati: la linea si interrompe e il giorno è tratteggiato sullo sfondo. Giorno
-    parziale (oggi compreso): segmento tratteggiato e marcatore vuoto.
+    parziale (oggi compreso): segmento tratteggiato.
   - **Nomi solo nella legenda** sopra il grafico (decisione del team: niente etichette sulle
-    linee); legenda con linea + marcatore + nome breve (tag), titolo completo nel tooltip.
+    linee); legenda con un trattino del colore del topic + nome breve (tag), titolo completo
+    nel tooltip.
   - Passando su un punto o su un nome della legenda il topic resta pieno e gli altri sbiadiscono;
     il tooltip elenca i valori di tutti e cinque i topic in quel giorno.
   - Sotto, la striscia "All articles collected" con stessa x e scala propria (mai secondo asse).
