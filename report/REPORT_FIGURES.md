@@ -28,7 +28,7 @@ The JSON with all values (including daily series) is in `var/experiments/report-
 ### Acquisition
 
 - **Query:** GNews Top Headlines, 9 categories (general, world, nation, business, technology, entertainment, sports, science, health), English. Up to 2 pages of 25 articles per category.
-- **Schedule:** a cycle every 30 minutes (median gap 30 min; 90th percentile 60 min). Each cycle asks for a **3-hour window**, so consecutive windows overlap.
+- **Schedule:** a cycle every 30 minutes until the evening of 7 Dec, then every **60 minutes**. The override `zz-interval-60.conf` was introduced to leave GNews quota to the markets study (`quality/07`, "for two days") and is still active on 14 Dec. Each cycle asks for a **3-hour window**, so consecutive windows overlap.
 - **Cycles:** 1,126 from 18 Nov 10:53 to 14 Dec. 1,078 successful, 47 partial (at least one category failed), 1 failed.
 - **Gaps:** after the start of continuous acquisition, no time interval is left uncovered by a successful or partial window.
 - **Sampling limit:** in 10,089 of 10,103 category queries (99.9%), GNews reported more articles than it returned. Overall it returned 297,947 articles out of 570,485 reported (52%). Coverage counts therefore describe a sample.
@@ -117,6 +117,17 @@ There are 3,047 gold articles scored on 8 Dec; another 324 are excluded or cover
 | 10 | Nvidia lawyer on Jensen Huang's affair | 9 / 9 | 2 (22%), split into 6 pieces | 103 |
 
 The two misses are stories told from many angles (coaching rumours; testimony in an ongoing affair). Their articles share the subject but not the wording, so the system leaves them as separate pieces. The two automatic top-10 stories that are not in the gold top 10 (Declan Rice, Frehiwot Gesese) are ranked 11th and 12th in the gold.
+
+### Ranking by distinct outlets (as on the site)
+
+The site ranks the stories of a day by **distinct outlets** (`observatory/templates/home.html`), and shows articles as a minimum. With the same criterion on both sides (ties broken by articles):
+
+- **Agreement:** 8 of the gold top 10 are in the automatic top 10, and ranks 1–3 coincide.
+- **Capture:** the median capture is 90% of the story's outlets (88% of its articles).
+- **The two misses:** the Nvidia lawyer testimony (automatic rank 86, 6 pieces) and the upgraded charges in the NYC killing of Liang Jie Cai (automatic rank 87, 7 pieces).
+- **Automatic stories outside the gold top 10:** Declan Rice and Ocasio-Cortez, ranked 16th and 15th in the gold.
+
+The technical report uses this ranking.
 
 ## Figures already available from the repository (§7)
 

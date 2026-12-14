@@ -1,0 +1,366 @@
+\documentclass[10pt,a4paper]{article}
+% Group 12 -- Web and Data Science, Politecnico di Milano
+% Compile: latexmk -pdf team12_technical_report.tex   (or upload the folder to Overleaf)
+% Figures pulled from the live archive on 14 Dec 2026, 14:34 CET (report/REPORT_FIGURES.md).
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{pgfplots}
+\usepgfplotslibrary{dateplot}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{3pt}
+\definecolor{c1}{HTML}{2A7FA8}
+\definecolor{c2}{HTML}{D1495B}
+\definecolor{c3}{HTML}{5B8E3E}
+\newcommand{\repo}{\url{https://github.com/caterinacardenas/Media_coverage_observatory}}
+
+\title{\vspace{-1.2cm}\textbf{What Is the World Talking About Today?}\\[2pt]
+\large A Story-Level Observatory of Online News Coverage}
+\author{Nicola Rota \and Caterina Cardenas\\[2pt]
+\small Group 12 -- Web and Data Science, Politecnico di Milano\\
+\small Repository: \repo}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\begin{abstract}
+\noindent Counting articles does not tell what the news is about: the same story is republished by dozens of outlets, while most stories are covered once. We built a public web observatory that collects English-language headlines from the GNews API every 30 minutes, groups them automatically into \emph{stories of the day} and multi-day \emph{topics} with a small local embedding model, and shows how many articles and how many distinct outlets covered each of them, for today and for any past day. Over 88{,}650 articles from 4{,}723 outlets (4~November--14~December~2026) coverage turns out to be extremely dispersed: even in a hand-annotated day 63\% of the articles belong to stories that no other article covers, and the ten largest stories hold under 5\% of the day. Against the hand annotation, the automatic daily ranking recovers 8 of the 10 most covered stories, with the first three in the same positions, and captures a median 90\% of their outlets; counts are therefore lower bounds, accurate for the head of the distribution and fragmented in its tail. As a use case, the same coverage measure applied to eight Dow Jones companies shows no association between abnormal coverage and abnormal stock moves ($\rho = 0.00$, 95\% CI $-0.06$ to $0.07$).
+\end{abstract}
+
+%=====================================================================
+\section{Introduction and research question}
+
+Thousands of news articles are published online every day. A raw article count says little about \emph{what} the news is talking about: a single announcement is republished, rewritten and syndicated by many outlets, while the same outlet may publish several articles on one story. The natural unit for measuring media coverage is therefore the \emph{story}, not the article.
+
+The Media Coverage Observatory is a public website, usable without an account, that turns a continuous stream of headlines into stories and topics and shows their coverage. Its home page answers a simple question --- \emph{which stories did the news cover most on this day?} --- for today and for any past day in the archive, and its topic pages follow a story over days and weeks. The site measures \emph{coverage in the observed corpus}: how many articles and how many distinct outlets talk about something. It does not measure the importance of a story, public interest, or truthfulness.
+
+The project is driven by one research question:
+
+\begin{quote}
+\textbf{RQ.} \emph{Which stories receive the most coverage on a given day, measured in articles and distinct outlets, and how does the coverage of a topic rise and fall over days and weeks?}
+\end{quote}
+
+Answering it requires an automatic grouping of articles that nobody labels in advance, so the quality of the measure is part of the answer. We contribute (i)~a near-real-time pipeline in production since November 2026, built on a free news API and a 33M-parameter local embedding model; (ii)~a story-level coverage measure, validated against hand-annotated days; (iii)~descriptive findings on how coverage is distributed across stories and over time; and (iv)~a use case that applies the same coverage measure to stock-market data.
+
+%=====================================================================
+\section{Related work}
+
+\textbf{Media monitoring.} The Europe Media Monitor~\cite{emm} clusters news from thousands of sources into stories in many languages and was the reference idea for this project. GDELT~\cite{gdelt} codes world events from news at global scale, and Media Cloud~\cite{mediacloud} offers an open archive for studying attention across outlets. Our observatory works at a much smaller scale, on a free API and a single server, and focuses on two transparent measures --- articles and distinct outlets --- at the level of the story of the day.
+
+\textbf{News and markets.} Media content and media attention have been linked to stock prices~\cite{tetlock,fangperess}; our use case (Section~\ref{sec:markets}) asks a narrower, descriptive question about abnormal coverage and abnormal returns of very large companies.
+
+%=====================================================================
+\section{Data sources}
+\label{sec:data}
+
+\textbf{Source and query.} Articles come from the GNews API (academic access, 1{,}000 requests per day). Every 30 minutes the worker queries the \emph{Top Headlines} endpoint for nine categories (general, world, nation, business, technology, entertainment, sports, science, health) in English, with up to two pages of 25 articles per category. Each cycle asks for the last three hours, so consecutive windows overlap and articles that the source indexes late are still collected. Each article keeps its title, description, URL, outlet domain, publication time and acquisition time; calendar days follow Rome time. Full texts are not stored or published.
+
+\textbf{Normalisation and deduplication.} Because windows overlap, most articles are returned more than once; 68\% of the records received were already in the archive (Table~\ref{tab:corpus}). An article is stored only once: it is recognised by its URL (after removing tracking parameters and similar variations), by the identifier GNews assigns to it, or --- when the same page is returned under a different address --- by an identical outlet, publication time, title and description. In the last two cases the new address is kept as an \emph{alias} pointing to the stored article (368 such addresses), so the article is not counted twice. Before storage the worker also discards technical pages (e.g.\ ``Just a moment\ldots''), excluded outlets and pages without a fact (horoscopes, deals, games, match-day prediction pages): 8{,}022 records, 2.7\% of those received, more than half of them in sports. Articles published by \emph{different} outlets are always counted separately, even when they reuse the same agency text.
+
+\textbf{What the counts describe.} GNews does not expose a complete, unfiltered stream: Top Headlines returns a selection per category, and in almost every query it reported more articles than it returned. All counts in this report therefore describe the observed sample of English-language headlines, not the whole media landscape. Because every acquisition window is logged, the site distinguishes a day with little coverage from a day with missing data and flags partial days (Figure~\ref{fig:dashboard}). Table~\ref{tab:corpus} summarises the corpus.
+
+\begin{table}[H]
+\centering\small
+\caption{Corpus and acquisition, as of 14 December 2026, 14:34 CET.}
+\label{tab:corpus}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Articles / outlets & 88{,}650 articles from 4{,}723 distinct outlets, all in English \\
+Period & 4 Nov -- 14 Dec 2026 (41 days). 4--17 Nov: one-off historical import ($\approx$370 articles/day); continuous acquisition from 18 Nov \\
+Daily volume & Full days 19 Nov -- 13 Dec: median 3{,}226 articles (min 2{,}127, max 4{,}033) \\
+Acquisition cycles & 1{,}126 cycles: 1{,}078 successful, 47 partial (at least one category failed), 1 failed; no time left uncovered since 18 Nov \\
+Received vs.\ stored & 297{,}947 records received; 202{,}796 (68\%) already archived; 95{,}151 new articles \\
+Sampling & In 99.9\% of category queries GNews reported more matching articles than it returned; overall 52\% of the reported articles were received (44\% for \emph{general}, 68\% for \emph{science}) \\
+Groups & 70{,}101 events (stories) and 56{,}393 topics \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{System overview}
+
+The system (Figure~\ref{fig:pipeline}) runs on a single Ubuntu server. Every 30 minutes a worker acquires a window, stores the new articles in a SQLite archive, turns each of them into a vector with a local embedding model (Section~\ref{sec:method}) served by Ollama, without any external AI service, and updates stories and topics; a cycle takes about seven minutes. Every clustering version and its parameters are stored, so results can be reconstructed. The dashboard (Figure~\ref{fig:dashboard}) is an English-language web application that shows the stories of a chosen day ranked by distinct outlets, with the article count as a minimum (``at least''), the five largest topics over a chosen period, and detail pages for every story and topic with its articles, outlets and daily coverage.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=c1!70!black,fill=c1!8,rounded corners=2pt,align=center,font=\scriptsize,minimum height=0.95cm,text width=1.75cm,inner sep=2pt},
+  arr/.style={-{Stealth[length=4pt]},thick,c1!70!black},
+  node distance=0.28cm]
+\node[box] (a) {GNews\\Top Headlines\\(9 categories)};
+\node[box,right=of a] (b) {Normalise,\\filter,\\deduplicate};
+\node[box,right=of b] (c) {SQLite\\archive};
+\node[box,right=of c] (d) {Embed\\title + descr.\\(local model)};
+\node[box,right=of d] (e) {Articles $\to$\\stories};
+\node[box,right=of e] (f) {Stories $\to$\\topics};
+\node[box,right=of f] (g) {Same-day\\merge and\\fusion};
+\node[box,right=of g,fill=c3!10,draw=c3!70!black] (h) {Web\\dashboard};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f,f/g,g/h} \draw[arr] (\x) -- (\y);
+\node[font=\scriptsize\itshape,below=0.12cm of b.south east,anchor=north] {every 30 min, 3-hour window};
+\node[font=\scriptsize\itshape,below=0.12cm of e.south east,anchor=north] {$\approx$7 min per cycle on CPU};
+\end{tikzpicture}
+\caption{Pipeline of the observatory. The dashboard reads the same archive, including past days no longer available from the source.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/dashboard_2026-12-09.png}
+\caption{The daily view of the dashboard for 9 December 2026. Bars show the distinct outlets covering each story; the second number is the article count, shown as a minimum. The badge flags a day with partially collected hours.}
+\label{fig:dashboard}
+\end{figure}
+
+%=====================================================================
+\section{Method}
+\label{sec:method}
+
+\textbf{Units.} An \emph{article} is a single GNews record. An \emph{event} is the \emph{story of the day}: the articles that report the same development of a story, which may continue for at most three calendar days. A \emph{topic} is a saga that groups the distinct developments of the same circumscribed story (e.g.\ the successive stages of a government formation). Neither events nor topics come from a predefined list of categories.
+
+\textbf{From text to numbers: embeddings.} To compare articles automatically, each one is turned into an \emph{embedding}: a list of 384 numbers produced by a language model (Snowflake Arctic Embed, 33M parameters~\cite{arctic}) from the article's title and description, the only text the source provides. The model is trained so that texts with a similar meaning get similar lists of numbers, even when they use different words. The similarity of two articles is measured as the \emph{cosine similarity} of their embeddings, a number that is 1 for texts with the same meaning and decreases as the meanings diverge. Two unrelated headlines typically score around 0.56 (the median over all pairs of 8 December), so the useful range is narrow: in our hand-annotated data, 80\% of the pairs of articles about the same story score at least 0.80, but only 34\% score at least 0.879.
+
+\textbf{From numbers to groups: clustering.} \emph{Clustering} means grouping items so that similar items end up together, without a list of groups fixed in advance. Our clustering is \emph{incremental}, because articles arrive continuously: each new article is compared with the existing stories, represented by the average embedding of their articles, and it either joins the most similar story or opens a new one. The same idea is applied one level up, to group stories into topics. Each decision compares a similarity with a \emph{threshold}: above it two items are treated as the same story, below it as different ones.
+
+\textbf{Where the thresholds come from.} The thresholds are not theoretical values. We annotated news days by hand (Section~\ref{sec:reliability}), replayed the whole pipeline on those days with different values, and kept the value that best matched the annotation while keeping precision high --- we weighted precision twice as much as recall, because a wrong merge inflates a story's coverage while a split only lowers it. Table~\ref{tab:thresholds} gives each rule, its value and the experiment it comes from.
+
+\textbf{The steps.} (1)~A new article joins the most similar recent story if the similarity is at least 0.879 \emph{and} the two share at least one informative word of the title; the shared word protects against articles that are about the same subject but a different fact (two matches of the same team). Above 0.95 the similarity alone is enough, to catch paraphrases. (2)~Different wordings of the same story often still open separate events. Within each day, events whose articles of that day have average embeddings scoring at least 0.88 and share a title word are counted as one story in the daily view, recomputed at every cycle; live blogs and round-ups are never merged, since they would bridge different matches or stories. Six hours after the day closes the merged events are \emph{fused} into the largest one, provided the result spans at most three calendar days; an event kept apart by this limit is moved into the topic of the surviving event. (3)~A new event joins an existing topic when the two share a rare proper name (one that appeared in at most ten events in the previous 28 days) and score at least 0.80, or when the article step would have merged them with a looser threshold (0.85), as long as the other event was active in the last 24 hours. (4)~Events and topics are labelled with the title of a representative article; no generative model is used.
+
+\begin{table}[H]
+\centering\small
+\caption{Rules and thresholds of the live pipeline, and how each value was chosen.}
+\label{tab:thresholds}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Step & Rule & How the value was chosen \\
+\midrule
+Article $\to$ event & similarity $\geq 0.879$ and $\geq 1$ shared title word, or similarity $\geq 0.95$; story open 96 h, at most 14 days & Grid search on hand-annotated days of 4--17 Nov, verified on 18--19 Nov; the best value was the upper end of the grid (0.88) \\
+Same-day merge & similarity $\geq 0.88$ and a shared title word; no chaining, no live blogs & Values 0.82--0.89 replayed on the fully annotated 8 Dec: 0.88 doubles recall at unchanged precision, 0.87 merges different stories \\
+Fusion at day close & merged events become one; at most 3 calendar days & The definition of a story of the day; without a limit, events grew to 17 days \\
+Event $\to$ topic: names & shared rare name (in $\leq$ 10 events of the last 28 days) and similarity $\geq 0.80$, within 7 days & Rarity limits 10--25 replayed on the annotated 22--26 Nov: above 10, stories of other sagas entered the topics \\
+Event $\to$ topic: near link & would merge at similarity $\geq 0.85$; other event active in the last 24 h & Values 0.835--0.86 and 12--96 h replayed on 22--26 Nov; 24 h balanced correct links (74\%, up from 66\% at 96 h) and recall \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Coverage results}
+\label{sec:results}
+
+\textbf{The stories of a day.} Table~\ref{tab:dec8} shows the ten most covered stories of 8 December 2026 as ranked by the site. The day's coverage is led by a science story (NASA's first images from the Roman Space Telescope, 20 outlets), a celebrity story, a US indictment over Nvidia chips and a German political story. Even the largest story is covered by only 20 of the day's outlets: on a typical day no single story dominates the observed headlines.
+
+\begin{table}[H]
+\centering\small
+\caption{The ten most covered stories of 8 December 2026, ranked by distinct outlets as on the site. Articles are minimums. The last column gives the rank of the same story in the hand annotation (Section~\ref{sec:reliability}).}
+\label{tab:dec8}
+\begin{tabular}{@{}rlrrr@{}}
+\toprule
+\# & Story & Outlets & Articles & Hand-annotated rank \\
+\midrule
+1 & NASA reveals the Roman Space Telescope's first images & 20 & 20 & 1 \\
+2 & Pink files for divorce from Carey Hart after 20 years & 16 & 17 & 2 \\
+3 & Chinese CEO diverted Nvidia AI chips to China, US indictment alleges & 14 & 15 & 3 \\
+4 & Frank Miller, creator of \emph{Sin City} and \emph{300}, dies at 69 & 11 & 11 & 5 \\
+5 & Far-right AfD on the verge of governing a German state & 10 & 15 & 4 \\
+6 & Ethiopian athlete Frehiwot Gesese found dead at 20 & 9 & 9 & 9 \\
+7 & Woolworths shuts down online shopping after a cyber incident & 7 & 12 & 6 \\
+8 & Trump threatens to withdraw Ukraine aid and troops over a shutdown & 7 & 8 & 7 \\
+9 & Declan Rice commits to a long-term Arsenal contract & 6 & 9 & 16 \\
+10 & Alexandria Ocasio-Cortez announces a 2028 Senate run & 6 & 8 & 15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Coverage is dispersed.} Table~\ref{tab:sizes} shows how the day's articles are distributed over stories. On 8 December the 3{,}371 articles form 2{,}906 stories; 79\% of the articles belong to stories with a single article, and the ten largest stories hold 3.7\% of the day. The same pattern holds on every day from 1 to 13 December (77\% on average). This is not only an artefact of the grouping: in the hand annotation of the same day 63\% of the articles are single-article stories and the top ten hold 4.4\%. The system makes the tail somewhat longer, because it splits part of the small multi-article stories (Section~\ref{sec:reliability}), but the dispersion itself is a property of the headlines GNews returns.
+
+\begin{table}[H]
+\centering\small
+\caption{Share of a day's articles by size of the story they belong to.}
+\label{tab:sizes}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& Articles & Stories & 1 article & 2--5 & 6--10 & $>$10 & Top-10 share \\
+\midrule
+Automatic, 8 Dec & 3{,}371 & 2{,}906 & 78.9\% & 17.0\% & 1.4\% & 2.7\% & 3.7\% \\
+Hand-annotated, 8 Dec & 3{,}047 & 2{,}292 & 63.4\% & 27.0\% & 6.4\% & 3.2\% & 4.4\% \\
+Automatic, mean 1--13 Dec & & & 77.3\% & 17.9\% & 2.3\% & 2.5\% & 3.8\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Topics over time.} Figure~\ref{fig:topics} follows three topics chosen because they are both widely covered and compact, i.e.\ the system keeps most of their articles in one topic (concentration 0.63--0.73, purity 0.93--1.00, measured with a story keyword). They show three typical shapes. The \emph{Israeli government formation} (230 articles, 55 outlets, 84 events) is a long saga: a few articles a day through November, then peaks on 28 November (Netanyahu offers to rotate the premiership), 6--7 December (the deadline to end the Netanyahu era) and 10--11 December (Eisenkot on the verge of forming a government). The \emph{Roman Space Telescope} (67 articles, 55 outlets) is a single sharp peak around the release of the first images on 7--8 December, picked up by almost one outlet per article. \emph{Voyager 1 reaching one light-day from Earth} (77 articles, 59 outlets) builds up for a week before peaking on 18--19 November and fading within ten days.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\linewidth, height=4.6cm,
+  date coordinates in=x,
+  xmin=2026-11-04, xmax=2026-12-13,
+  xtick={2026-11-04,2026-11-11,2026-11-18,2026-11-25,2026-12-02,2026-12-09},
+  xticklabel={\day\ \ifcase\month\or Jan\or Feb\or Mar\or Apr\or May\or Jun\or Jul\or Aug\or Sep\or Oct\or Nov\or Dec\fi},
+  ymin=0, ymax=30, ylabel={articles per day}, ylabel style={font=\small},
+  tick label style={font=\scriptsize},
+  legend style={font=\scriptsize,at={(0.01,0.98)},anchor=north west,draw=none,fill=white,fill opacity=0.8,text opacity=1},
+  legend cell align=left,
+  grid=major, grid style={gray!15},
+  every axis plot/.append style={thick,mark=none},
+]
+\fill[gray!12] (axis cs:2026-11-04,0) rectangle (axis cs:2026-11-18,30);
+\node[font=\scriptsize\itshape,gray,anchor=north] at (axis cs:2026-11-11,29) {historical import};
+\addplot[c1] coordinates {(2026-11-04,0) (2026-11-05,0) (2026-11-06,0) (2026-11-07,1) (2026-11-08,1) (2026-11-09,0) (2026-11-10,2) (2026-11-11,0) (2026-11-12,0) (2026-11-13,1) (2026-11-14,1) (2026-11-15,0) (2026-11-16,0) (2026-11-17,0) (2026-11-18,3) (2026-11-19,3) (2026-11-20,2) (2026-11-21,4) (2026-11-22,6) (2026-11-23,3) (2026-11-24,2) (2026-11-25,4) (2026-11-26,3) (2026-11-27,5) (2026-11-28,13) (2026-11-29,10) (2026-11-30,3) (2026-12-01,3) (2026-12-02,7) (2026-12-03,11) (2026-12-04,4) (2026-12-05,3) (2026-12-06,24) (2026-12-07,23) (2026-12-08,10) (2026-12-09,15) (2026-12-10,26) (2026-12-11,26) (2026-12-12,8) (2026-12-13,2)};
+\addlegendentry{Israeli government formation (Eisenkot--Netanyahu)}
+\addplot[c2] coordinates {(2026-11-04,0) (2026-11-05,0) (2026-11-06,0) (2026-11-07,0) (2026-11-08,0) (2026-11-09,0) (2026-11-10,0) (2026-11-11,0) (2026-11-12,0) (2026-11-13,0) (2026-11-14,0) (2026-11-15,0) (2026-11-16,0) (2026-11-17,0) (2026-11-18,0) (2026-11-19,0) (2026-11-20,0) (2026-11-21,0) (2026-11-22,0) (2026-11-23,0) (2026-11-24,0) (2026-11-25,0) (2026-11-26,0) (2026-11-27,0) (2026-11-28,0) (2026-11-29,0) (2026-11-30,0) (2026-12-01,1) (2026-12-02,0) (2026-12-03,0) (2026-12-04,1) (2026-12-05,0) (2026-12-06,0) (2026-12-07,26) (2026-12-08,20) (2026-12-09,5) (2026-12-10,4) (2026-12-11,3) (2026-12-12,2) (2026-12-13,2)};
+\addlegendentry{NASA Roman Space Telescope}
+\addplot[c3] coordinates {(2026-11-04,0) (2026-11-05,0) (2026-11-06,0) (2026-11-07,1) (2026-11-08,0) (2026-11-09,1) (2026-11-10,0) (2026-11-11,0) (2026-11-12,0) (2026-11-13,2) (2026-11-14,6) (2026-11-15,4) (2026-11-16,1) (2026-11-17,6) (2026-11-18,17) (2026-11-19,21) (2026-11-20,4) (2026-11-21,4) (2026-11-22,1) (2026-11-23,0) (2026-11-24,4) (2026-11-25,4) (2026-11-26,0) (2026-11-27,1) (2026-11-28,0) (2026-11-29,0) (2026-11-30,0) (2026-12-01,0) (2026-12-02,0) (2026-12-03,0) (2026-12-04,0) (2026-12-05,0) (2026-12-06,0) (2026-12-07,0) (2026-12-08,0) (2026-12-09,0) (2026-12-10,0) (2026-12-11,0) (2026-12-12,0) (2026-12-13,0)};
+\addlegendentry{Voyager 1 one light-day from Earth}
+\end{axis}
+\end{tikzpicture}
+\caption{Daily articles of three topics. Before 18 November the archive holds a one-off historical import with about one ninth of the later daily volume, so earlier values are not comparable with later ones.}
+\label{fig:topics}
+\end{figure}
+
+\textbf{Articles and outlets.} The two measures tell different things. The Roman telescope story has as many outlets as articles, a sign of wide pick-up; the Woolworths cyber-attack has 12 articles from 7 outlets, because Australian and New Zealand outlets published several follow-ups (ABC alone published four). For this reason the site ranks stories by distinct outlets and shows articles as a secondary, minimum count.
+
+%=====================================================================
+\section{Reliability of the measure}
+\label{sec:reliability}
+
+\textbf{Reference data and metrics.} To measure how far the counts can be trusted we annotated by hand every article of 5--8 December 2026 (12{,}692 articles) with the definitions of Section~\ref{sec:method}: 11{,}317 articles are scored, after excluding 1{,}285 pages without a specific fact and 90 articles covering several stories. We compare the automatic groups with the annotated ones using two standard measures~\cite{bagga,amigo}. \emph{B-cubed} precision asks, for each article, which share of the articles in its automatic group really belong to its story; recall asks which share of its story ended up in its group; both are averaged over articles. \emph{Pairwise} precision and recall do the same on pairs of articles, so large stories weigh more. Precision matters most for a coverage measure: a wrong merge inflates a story, a split only lowers it.
+
+\textbf{The ranking a user sees is reliable.} On 8 December, 8 of the 10 most covered stories in the hand annotation are also in the automatic top 10, and the first three are in the same positions (Table~\ref{tab:dec8}). For these ten stories the main automatic group captures a median of 90\% of their outlets (88\% of their articles), and the automatic top-10 groups are pure: nine contain only articles of the same story, the Nvidia-chips indictment 87\%. The two misses are stories told from many angles --- testimony in the ongoing Nvidia affair, and the upgraded charges in a New York killing case --- whose articles share a subject but not their wording; the system leaves them in six and seven pieces. The two automatic top-10 stories outside the annotated top 10 are ranked 15th and 16th there. Counts on the site are therefore lower bounds, by about 10\% for the head of the ranking.
+
+\textbf{Overall agreement.} Table~\ref{tab:gold} reports the agreement of the live system over all scored articles. Precision is between 70\% and 93\%, while recall is low: the system splits many small stories, which is what lengthens the tail in Table~\ref{tab:sizes}. The reason is the one seen in Section~\ref{sec:method}: only 34\% of the pairs of articles that belong to the same story reach the 0.879 similarity threshold, so recall is limited by how similar two different wordings of the same story look to the embedding model, not by the rules that follow it. Lowering the threshold buys recall only by merging different stories. The daily view, which is what the ranking uses, scores best: the same-day merge and the fusion bring together most of the wordings of the larger stories.
+
+\begin{table}[H]
+\centering\small
+\caption{Agreement of the live pipeline with the hand annotation of 5--8 December (11{,}317 articles), in \%.}
+\label{tab:gold}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Level & B-cubed P / R & Pairwise P / R \\
+\midrule
+Article $\to$ story of the day (event) & 73.1 / 41.6 & 77.9 / 29.8 \\
+Article $\to$ topic & 69.9 / 51.6 & 78.9 / 32.9 \\
+Stories of each day, as counted in the daily view & -- & 93.1 / 50.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{How the configuration was reached.} The live configuration is the last of a series of variants, each replayed on the same archive and compared with the annotation (Figure~\ref{fig:calibration}). We started with topics formed only by stories sharing a rare proper name: precise, but most sagas stayed split (topic recall 34\%). Linking a new story to the topic of a very similar recent story raised topic recall to 49\% but cost 9 points of precision, because links chained across loosely related stories; accepting the link only for stories active in the last 24 hours recovered 5 points of precision for 1.4 points of recall. Finally, merging and then fusing same-day events added 8 points of event recall at no cost in precision and made stories, topics and the daily ranking consistent.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.68\linewidth, height=4.3cm,
+  symbolic x coords={1,2,3,4},
+  xtick=data, xticklabels={(1) shared names,(2) + similar-story link,(3) link within 24 h,(4) + same-day fusion},
+  x tick label style={font=\scriptsize,align=center,text width=2cm},
+  tick label style={font=\scriptsize},
+  ymin=25, ymax=80, ylabel={B-cubed, \%}, ylabel style={font=\small},
+  legend style={font=\scriptsize,at={(1.02,0.5)},anchor=west,draw=none},
+  legend cell align=left,
+  grid=major, grid style={gray!15},
+  every axis plot/.append style={thick,mark size=2pt},
+  enlarge x limits=0.12,
+]
+\addplot[c1,mark=*] coordinates {(1,72.4) (2,72.4) (3,72.4) (4,73.1)};
+\addlegendentry{event precision}
+\addplot[c1,dashed,mark=o] coordinates {(1,33.3) (2,33.3) (3,33.3) (4,41.6)};
+\addlegendentry{event recall}
+\addplot[c2,mark=square*] coordinates {(1,73.8) (2,64.9) (3,69.7) (4,69.9)};
+\addlegendentry{topic precision}
+\addplot[c2,dashed,mark=square] coordinates {(1,34.3) (2,49.2) (3,47.8) (4,51.6)};
+\addlegendentry{topic recall}
+\end{axis}
+\end{tikzpicture}
+\caption{Calibration steps on the 5--8 December annotation. (1)~Topics only from shared rare names; (2)~a new story also joins the topic of a very similar recent story; (3)~that link only for stories active in the last 24 hours; (4)~same-day merge and fusion at day close (live since 13 December).}
+\label{fig:calibration}
+\end{figure}
+
+\textbf{Choice of the embedding model.} Before the pipeline was finalised we compared three local embedding models on an earlier hand-annotated sample (18--19 November, 3{,}413 articles), with the same article-to-story algorithm. Table~\ref{tab:models} shows why B-cubed alone is misleading here: in that sample most stories consist of a single article, and an article correctly left alone counts as perfectly grouped, so every model scores above 0.88. Pairwise scores and scores on multi-article stories only separate them. Mixedbread is the most precise but misses more of the larger stories; EmbeddingGemma merges too much (pairwise precision 0.51); Snowflake has the best balance and is seven times faster than Mixedbread, which matters on a CPU server that must keep up with the stream. These figures compare models on an earlier, finer-grained annotation; the accuracy of the live system is the one in Table~\ref{tab:gold}.
+
+\begin{table}[H]
+\centering\small
+\caption{Embedding models on the 18--19 November sample (precision / recall).}
+\label{tab:models}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & B-cubed, all articles & Pairwise & Multi-article stories only & Speed (texts/s) \\
+\midrule
+\textbf{Snowflake Arctic Embed (33M)} & \textbf{0.98 / 0.92} & \textbf{0.84 / 0.49} & \textbf{0.99 / 0.79} & \textbf{18.3} \\
+Mixedbread & 0.99 / 0.90 & 0.93 / 0.37 & 0.99 / 0.72 & 2.5 \\
+EmbeddingGemma & 0.89 / 0.96 & 0.51 / 0.73 & 0.95 / 0.90 & 4.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Use case: coverage and markets}
+\label{sec:markets}
+
+To show the coverage measure at work outside the observatory, we asked whether, for large listed companies, \emph{trading days with abnormally high news coverage coincide with abnormally large stock moves, net of the market}. The study applies the same idea of coverage (articles and outlets from GNews) to a different selection of news: a GNews search per company name for each close-to-close window, stored in a separate archive and shown on the site's \texttt{/markets} page. It does not use the observatory's events and topics.
+
+\textbf{Design.} Eight Dow Jones companies (AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE), 64 trading sessions from 9 September to 8 December 2026, after a 20-session baseline: 512 company-days, all with news collected. Coverage is $C = \log(1 + \text{articles})$ using the total declared by GNews (278 windows had more than the 25 articles returned), and \emph{abnormal coverage} is its deviation from the previous 20 sessions. The abnormal return is the company's log return minus that of SPY; prices come from Twelve Data and earnings dates from the SEC. Four hypotheses were fixed in a protocol before the analysis: same-day association with $|AR|$ (H1), coverage leading the move (H2), the move leading coverage (H3), and coverage with the sign of $AR$ (H4). Estimates are Spearman correlations over all company-days with 95\% intervals from a 5-day block bootstrap common to all companies, and Benjamini--Hochberg correction~\cite{bh} over the four hypotheses.
+
+\begin{table}[H]
+\centering\small
+\caption{Abnormal coverage and abnormal returns, 8 companies, 64 sessions (Spearman $\rho$, 95\% block-bootstrap interval, BH-corrected $q$).}
+\label{tab:markets}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+& Measures & All days & Without earnings days & $q$ \\
+\midrule
+H1 & coverage and $|AR|$, same day & 0.00 ($-0.06$; 0.07) & $-0.02$ ($-0.09$; 0.05) & 0.91 \\
+H2 & coverage today, $|AR|$ tomorrow & $-0.03$ ($-0.11$; 0.04) & $-0.04$ ($-0.12$; 0.02) & 0.75 \\
+H3 & $|AR|$ today, coverage tomorrow & $-0.03$ ($-0.13$; 0.07) & $-0.05$ ($-0.16$; 0.06) & 0.75 \\
+H4 & coverage and sign of $AR$ & $-0.06$ ($-0.15$; 0.01) & $-0.05$ ($-0.16$; 0.02) & 0.38 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Results.} Days with unusually high coverage did not see unusually large moves (Table~\ref{tab:markets}). The same-day correlation is zero with a narrow interval that excludes a positive association above about 0.07; none of the other hypotheses gives a clear result. The conclusion holds without earnings days, without Microsoft, with a stricter relevance threshold, when coverage is measured in distinct outlets ($\rho = -0.02$), and in a regression with company fixed effects and day-clustered errors (coefficients $-0.01$ and $-0.02$, $p > 0.7$). An exploratory comparison even finds smaller moves on the 21 coverage peaks outside earnings days (0.84\% vs.\ 1.21\% on normal days). For companies this large, news appears to be priced quickly, and higher coverage is not a sign of an abnormal move. The study measures association, not causation, over 64 sessions and eight very large firms; the name search tolerates up to 20\% of irrelevant articles.
+
+%=====================================================================
+\section{Limitations}
+
+\textbf{GNews is a sample.} All counts describe the English-language headlines that GNews Top Headlines returned for nine categories --- about half of what it reported as available --- not the whole media landscape. Coverage of a story reflects the source's selection as much as editorial attention.
+
+\textbf{Single annotator.} The reference days were annotated by one person, starting from candidate groups suggested by similarity; recall may be optimistic for stories that the candidates never brought together, and borderline decisions (where one story ends and the next begins) were not checked by a second annotator.
+
+%=====================================================================
+\section{Conclusion}
+
+The observatory answers its research question with a measure that is reliable where it matters most. On a given day the most covered stories can be identified automatically --- eight of the ten largest stories of an annotated day, with the leading ones in the right order and about 90\% of their outlets --- but coverage of online headlines is strikingly dispersed: most stories are covered by a single article, and the largest ones reach only a few percent of the day. Over time, topics show distinct shapes, from long political sagas with repeated peaks to single, widely syndicated science announcements. The counts are lower bounds, precise for the head of the distribution and fragmented in its tail, a limit that comes from how different wordings of the same story look to a compact embedding model. A larger or multilingual model, more sources (e.g.\ outlet RSS feeds) and more languages are the natural next steps. Code, documentation and experiment reports are available at \repo.
+
+%=====================================================================
+\small
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
+\bibitem{amigo} E.~Amig\'o, J.~Gonzalo, J.~Artiles, F.~Verdejo. A comparison of extrinsic clustering evaluation metrics based on formal constraints. \emph{Information Retrieval}, 12(4):461--486, 2009.
+\bibitem{bagga} A.~Bagga, B.~Baldwin. Algorithms for scoring coreference chains. In \emph{LREC Workshop on Linguistic Coreference}, 1998.
+\bibitem{bh} Y.~Benjamini, Y.~Hochberg. Controlling the false discovery rate: a practical and powerful approach to multiple testing. \emph{J.\ Royal Statistical Society B}, 57(1):289--300, 1995.
+\bibitem{fangperess} L.~Fang, J.~Peress. Media coverage and the cross-section of stock returns. \emph{Journal of Finance}, 64(5):2023--2052, 2009.
+\bibitem{gdelt} K.~Leetaru, P.~A.~Schrodt. GDELT: Global data on events, location, and tone, 1979--2012. In \emph{ISA Annual Convention}, 2013.
+\bibitem{arctic} L.~Merrick, D.~Xu, G.~Nuti, D.~Campos. Arctic-Embed: Scalable, efficient, and accurate text embedding models. arXiv:2405.05374, 2024.
+\bibitem{mediacloud} H.~Roberts et al. Media Cloud: Massive open source collection of global news on the open web. In \emph{Proc.\ ICWSM}, 2021.
+\bibitem{emm} R.~Steinberger, B.~Pouliquen, E.~van der Goot. An introduction to the Europe Media Monitor family of applications. In \emph{SIGIR Workshop on Information Access in a Multilingual World}, 2009.
+\bibitem{tetlock} P.~C.~Tetlock. Giving content to investor sentiment: The role of media in the stock market. \emph{Journal of Finance}, 62(3):1139--1168, 2007.
+\end{thebibliography}
+
+\end{document}
