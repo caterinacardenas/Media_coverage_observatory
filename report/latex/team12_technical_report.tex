@@ -21,6 +21,7 @@
 \usepgfplotslibrary{dateplot}
 \pgfplotsset{compat=1.17}
 \usepackage[hidelinks]{hyperref}
+\usepackage{amsmath}
 
 \setlist{nosep,leftmargin=*}
 \setlength{\parskip}{3pt}
@@ -31,9 +32,9 @@
 
 \title{\vspace{-1.2cm}\textbf{What Is the World Talking About Today?}\\[2pt]
 \large A Story-Level Observatory of Online News Coverage}
-\author{Nicola Rota \and Caterina Cardenas\\[2pt]
-\small Group 12 -- Web and Data Science, Politecnico di Milano\\
-\small Repository: \repo}
+\author{Nicola Rota and Morena Caterina Cardenas Estrada \\[2pt]
+\small Web and Data Science, Politecnico di Milano\\
+}
 \date{\small December 2026}
 
 \begin{document}
@@ -139,7 +140,11 @@ The system (Figure~\ref{fig:pipeline}) runs on a single Ubuntu server. Every 30 
 
 \textbf{Where the thresholds come from.} The thresholds are not theoretical values. We annotated news days by hand (Section~\ref{sec:reliability}), replayed the whole pipeline on those days with different values, and kept the value that best matched the annotation while keeping precision high --- we weighted precision twice as much as recall, because a wrong merge inflates a story's coverage while a split only lowers it. Table~\ref{tab:thresholds} gives each rule, its value and the experiment it comes from.
 
-\textbf{The steps.} (1)~A new article joins the most similar recent story if the similarity is at least 0.879 \emph{and} the two share at least one informative word of the title; the shared word protects against articles that are about the same subject but a different fact (two matches of the same team). Above 0.95 the similarity alone is enough, to catch paraphrases. (2)~Different wordings of the same story often still open separate events. Within each day, events whose articles of that day have average embeddings scoring at least 0.88 and share a title word are counted as one story in the daily view, recomputed at every cycle; live blogs and round-ups are never merged, since they would bridge different matches or stories. Six hours after the day closes the merged events are \emph{fused} into the largest one, provided the result spans at most three calendar days; an event kept apart by this limit is moved into the topic of the surviving event. (3)~A new event joins an existing topic when the two share a rare proper name (one that appeared in at most ten events in the previous 28 days) and score at least 0.80, or when the article step would have merged them with a looser threshold (0.85), as long as the other event was active in the last 24 hours. (4)~Events and topics are labelled with the title of a representative article; no generative model is used.
+\textbf{Level 1: from articles to events.} Each new article is compared with the events that received articles in the last 96 hours. Its score for an event is the lower of two similarities: with the average embedding of the event and with the event's first article, so that the average cannot drift step by step towards a different fact. The article joins the best-scoring event if the score is at least 0.879 \emph{and} its title shares at least one informative word with the event's title; the shared word protects against articles on the same subject but a different fact (two matches of the same team). Above 0.95 the similarity alone is enough, to catch paraphrases. Otherwise the article opens a new event.
+
+\textbf{Same-day merge and fusion.} Different wordings of the same story often still open separate events. At every cycle, events of the same day whose articles of that day have average embeddings scoring at least 0.88 and share a title word are counted as one story in the daily view; two groups are merged only if they remain this close as a whole, so that A--B and B--C do not chain A to C, and live blogs and round-ups are never merged, since they would bridge different stories. Six hours after the day closes the merged events are \emph{fused} into the largest one, provided the result spans at most three calendar days; an event kept apart by this limit is moved into the topic of the surviving event.
+
+\textbf{Level 2: from events to topics.} Every new event starts in a topic of its own; during its first 48 hours, as its articles arrive, the system checks whether it continues an existing saga, and if so moves it into that topic. Two kinds of evidence are accepted. \emph{Shared rare names}: the event and one event of the topic, active in the last 7 days, share at least two proper names that each appear in at least 30\% of their articles and in at most ten events of the previous 28 days, and their embeddings score at least 0.80; rarity excludes names, such as those of heads of state, that occur in many unrelated stories. \emph{Near link}: the first article of the new event would have joined an event active in the last 24 hours if the article threshold were 0.85 instead of 0.879; the two events stay distinct, but the new one enters the topic of the other. Events and topics are labelled with the title of a representative article; no generative model is used.
 
 \begin{table}[H]
 \centering\small
@@ -152,8 +157,8 @@ Step & Rule & How the value was chosen \\
 Article $\to$ event & similarity $\geq 0.879$ and $\geq 1$ shared title word, or similarity $\geq 0.95$; story open 96 h, at most 14 days & Grid search on hand-annotated days of 4--17 Nov, verified on 18--19 Nov; the best value was the upper end of the grid (0.88) \\
 Same-day merge & similarity $\geq 0.88$ and a shared title word; no chaining, no live blogs & Values 0.82--0.89 replayed on the fully annotated 8 Dec: 0.88 doubles recall at unchanged precision, 0.87 merges different stories \\
 Fusion at day close & merged events become one; at most 3 calendar days & The definition of a story of the day; without a limit, events grew to 17 days \\
-Event $\to$ topic: names & shared rare name (in $\leq$ 10 events of the last 28 days) and similarity $\geq 0.80$, within 7 days & Rarity limits 10--25 replayed on the annotated 22--26 Nov: above 10, stories of other sagas entered the topics \\
-Event $\to$ topic: near link & would merge at similarity $\geq 0.85$; other event active in the last 24 h & Values 0.835--0.86 and 12--96 h replayed on 22--26 Nov; 24 h balanced correct links (74\%, up from 66\% at 96 h) and recall \\
+Event $\to$ topic: names & $\geq 2$ shared rare names (each in $\leq$ 10 events of the last 28 days) and similarity $\geq 0.80$ with one event of the topic, within 7 days & Rarity limits 10--25 replayed on the annotated 22--26 Nov: above 10, stories of other sagas entered the topics \\
+Event $\to$ topic: near link & first article would join at similarity $\geq 0.85$; other event active in the last 24 h & Values 0.835--0.86 and 12--96 h replayed on 22--26 Nov; 24 h balanced correct links (74\%, up from 66\% at 96 h) and recall \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -241,15 +246,65 @@ Automatic, mean 1--13 Dec & & & 77.3\% & 17.9\% & 2.3\% & 2.5\% & 3.8\% \\
 \section{Reliability of the measure}
 \label{sec:reliability}
 
-\textbf{Reference data and metrics.} To measure how far the counts can be trusted we annotated by hand every article of 5--8 December 2026 (12{,}692 articles) with the definitions of Section~\ref{sec:method}: 11{,}317 articles are scored, after excluding 1{,}285 pages without a specific fact and 90 articles covering several stories. We compare the automatic groups with the annotated ones using two standard measures~\cite{bagga,amigo}. \emph{B-cubed} precision asks, for each article, which share of the articles in its automatic group really belong to its story; recall asks which share of its story ended up in its group; both are averaged over articles. \emph{Pairwise} precision and recall do the same on pairs of articles, so large stories weigh more. Precision matters most for a coverage measure: a wrong merge inflates a story, a split only lowers it.
+\textbf{Reference data and metrics.} To measure how far the counts can be trusted we annotated by hand every article of 5--8 December 2026 (12{,}692 articles) with the definitions of Section~\ref{sec:method}: 11{,}317 articles are scored, after excluding 1{,}285 pages without a specific fact and 90 articles covering several stories. We use three measures, each answering a different question.
+\begin{itemize}
+\item \emph{B-cubed}~\cite{bagga,amigo} looks at each article. Precision: of the other articles in its automatic group, which share belong to the same story? Recall: of the other articles of its story, which share ended up in its group? Both are averaged over articles. We exclude the article itself from its companions, so an article left alone does not count as perfectly grouped; precision is computed over the articles that the system placed with others, recall over those whose story has more than one article. The classic variant, which counts the article itself, stays close to 1 whenever most articles are isolated, as in news, and would mostly measure how easy the data are.
+\item \emph{Pairwise} precision and recall look at pairs of articles: of the pairs the system put together, which share is correct, and of the true pairs, which share it found. A story of $n$ articles contributes $n(n-1)/2$ pairs, so large stories --- the ones that reach the site's front page --- weigh the most.
+\item The \emph{topic pages} measure is the most direct: for the largest annotated topics, it counts what a user would see on the page the site opens --- how many articles of the story are there, how many belong to other stories, and whether the peak falls on the right day.
+\end{itemize}
+Precision matters most for a coverage measure: a wrong merge inflates a story, a split only lowers it.
 
-\textbf{The ranking a user sees is reliable.} On 8 December, 8 of the 10 most covered stories in the hand annotation are also in the automatic top 10, and the first three are in the same positions (Table~\ref{tab:dec8}). For these ten stories the main automatic group captures a median of 90\% of their outlets (88\% of their articles), and the automatic top-10 groups are pure: nine contain only articles of the same story, the Nvidia-chips indictment 87\%. The two misses are stories told from many angles --- testimony in the ongoing Nvidia affair, and the upgraded charges in a New York killing case --- whose articles share a subject but not their wording; the system leaves them in six and seven pieces. The two automatic top-10 stories outside the annotated top 10 are ranked 15th and 16th there. Counts on the site are therefore lower bounds, by about 10\% for the head of the ranking.
+\textbf{The ranking a user sees is reliable.} On 8 December, 8 of the 10 most covered stories in the hand annotation are also in the automatic top 10, and the first three are in the same positions (Table~\ref{tab:dec8}). For these ten stories the main automatic group captures a median of 90\% of their outlets (88\% of their articles), and the automatic top-10 groups are pure: nine contain only articles of the same story, the Nvidia-chips indictment 87\%. The two misses are stories told from many angles --- testimony in the ongoing Nvidia affair, and the upgraded charges in a New York killing case --- whose articles share a subject but not their wording; the system leaves them in six and seven pieces. The two automatic top-10 stories outside the annotated top 10 are ranked 15th and 16th there. The other annotated days give the same picture: over 5--8 December, 33 of the 40 daily top-10 stories are in the automatic top 10 (8, 8, 9 and 8 per day), with a median of 79--90\% of their outlets captured. Counts on the site are therefore lower bounds, by about 10--20\% for the head of the ranking.
 
-\textbf{Overall agreement.} Table~\ref{tab:gold} reports the agreement of the live system over all scored articles. Precision is between 70\% and 93\%, while recall is low: the system splits many small stories, which is what lengthens the tail in Table~\ref{tab:sizes}. The reason is the one seen in Section~\ref{sec:method}: only 34\% of the pairs of articles that belong to the same story reach the 0.879 similarity threshold, so recall is limited by how similar two different wordings of the same story look to the embedding model, not by the rules that follow it. Lowering the threshold buys recall only by merging different stories. The daily view, which is what the ranking uses, scores best: the same-day merge and the fusion bring together most of the wordings of the larger stories.
+\textbf{What the system gets right, and what it misses.} Figure~\ref{fig:bysize} looks at the stories of each day as the site shows them, grouped by size. The stories shown are pure at every size: on average 95--98\% of the articles in a shown story belong to it, so the system almost never attributes an article to the wrong story. What it misses depends on size. For the large stories of a day (more than ten articles), the main group shown collects a median of about 80\% of their articles; for stories of two to ten articles, half to two thirds, the rest being shown as separate smaller stories. The errors are therefore splits in the long tail of small stories, not wrong merges, and they leave the head of the ranking --- what a user reads first --- largely intact.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=9pt,
+  width=0.8\linewidth, height=4.3cm,
+  symbolic x coords={a,b,c,d,e},
+  xtick=data,
+  xticklabels={2,3--5,6--10,11--20,$>$20},
+  xlabel={articles in the story that day}, xlabel style={font=\small},
+  ymin=0, ymax=105, ylabel={\%}, ylabel style={font=\small},
+  tick label style={font=\scriptsize},
+  nodes near coords, nodes near coords style={font=\tiny},
+  legend style={font=\scriptsize,at={(0.5,1.03)},anchor=south,legend columns=2,draw=none},
+  enlarge x limits=0.15,
+  grid=major, grid style={gray!15},
+]
+\addplot[fill=c3!70,draw=c3!80!black] coordinates {(a,98) (b,98) (c,97) (d,95) (e,98)};
+\addlegendentry{purity of the stories shown (mean)}
+\addplot[fill=c1!70,draw=c1!80!black] coordinates {(a,50) (b,67) (c,57) (d,83) (e,79)};
+\addlegendentry{share of a true story in its main shown story (median)}
+\end{axis}
+\end{tikzpicture}
+\caption{Stories of each day, 5--8 December, by size (shown stories by their size on the site, true stories by their size in the annotation). Purity: share of the articles of a shown story that belong to its main true story (stories shown: 566, 212, 34, 20, 4). Capture: share of the articles of a true story that the site shows in a single story (true stories: 801, 411, 71, 29, 8).}
+\label{fig:bysize}
+\end{figure}
+
+\textbf{Topic pages.} For the ten largest annotated topics of the week 2--8 December (566 annotated articles) we scored the page the site would open (Table~\ref{tab:pages}). The pages are clean --- 15 articles from other stories in total --- and the peak falls on the right day for 8 of 10 topics, but 309 annotated articles are missing, concentrated on a few pages (the Abu Dhabi Grand Prix misses 75 of 86, Nvidia/Huang 54, Ebola 38). The 125 extra articles are not errors in most cases: 76 of them are articles on the Nvidia/Huang affair from 2--4 December, the same saga but outside the annotated days.
 
 \begin{table}[H]
 \centering\small
-\caption{Agreement of the live pipeline with the hand annotation of 5--8 December (11{,}317 articles), in \%.}
+\caption{The pages of the ten largest annotated topics, 2--8 December, live configuration.}
+\label{tab:pages}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Annotated articles & Found on the page & Missing & From other stories & Correct peak day \\
+\midrule
+566 & 257 & 309 & 15 & 8 / 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Overall agreement.} For completeness, Table~\ref{tab:gold} averages over all scored articles. Precision is between 70\% and 93\%, while recall is low: the average is dominated by the hundreds of stories with two to five articles, the ones the system splits most (Figure~\ref{fig:bysize}), which is also what lengthens the tail in Table~\ref{tab:sizes}. The reason is the one seen in Section~\ref{sec:method}: only 34\% of the pairs of articles that belong to the same story reach the 0.879 similarity threshold, so recall is limited by how similar two different wordings of the same story look to the embedding model, not by the rules that follow it. Lowering the threshold buys recall only by merging different stories. The daily view, which is what the ranking uses, scores best: the same-day merge and the fusion bring together most of the wordings of the larger stories.
+
+\begin{table}[H]
+\centering\small
+\caption{Agreement of the live pipeline with the hand annotation of 5--8 December (11{,}317 articles), in \%. B-cubed excludes the article itself.}
 \label{tab:gold}
 \begin{tabular}{@{}lcc@{}}
 \toprule
@@ -262,7 +317,7 @@ Stories of each day, as counted in the daily view & -- & 93.1 / 50.0 \\
 \end{tabular}
 \end{table}
 
-\textbf{How the configuration was reached.} The live configuration is the last of a series of variants, each replayed on the same archive and compared with the annotation (Figure~\ref{fig:calibration}). We started with topics formed only by stories sharing a rare proper name: precise, but most sagas stayed split (topic recall 34\%). Linking a new story to the topic of a very similar recent story raised topic recall to 49\% but cost 9 points of precision, because links chained across loosely related stories; accepting the link only for stories active in the last 24 hours recovered 5 points of precision for 1.4 points of recall. Finally, merging and then fusing same-day events added 8 points of event recall at no cost in precision and made stories, topics and the daily ranking consistent.
+\textbf{How the configuration was reached.} Each step of Figure~\ref{fig:calibration} was replayed on the same archive and compared with the annotation. Topics built only from shared rare names were precise but left most sagas split (recall 34\%); linking a story to the topic of a very similar recent story raised recall to 49\% at a cost of 9 points of precision, which limiting the link to the last 24 hours mostly recovered; merging and fusing same-day events added 8 points of event recall at no cost in precision.
 
 \begin{figure}[H]
 \centering
@@ -294,19 +349,21 @@ Stories of each day, as counted in the daily view & -- & 93.1 / 50.0 \\
 \label{fig:calibration}
 \end{figure}
 
-\textbf{Choice of the embedding model.} Before the pipeline was finalised we compared three local embedding models on an earlier hand-annotated sample (18--19 November, 3{,}413 articles), with the same article-to-story algorithm. Table~\ref{tab:models} shows why B-cubed alone is misleading here: in that sample most stories consist of a single article, and an article correctly left alone counts as perfectly grouped, so every model scores above 0.88. Pairwise scores and scores on multi-article stories only separate them. Mixedbread is the most precise but misses more of the larger stories; EmbeddingGemma merges too much (pairwise precision 0.51); Snowflake has the best balance and is seven times faster than Mixedbread, which matters on a CPU server that must keep up with the stream. These figures compare models on an earlier, finer-grained annotation; the accuracy of the live system is the one in Table~\ref{tab:gold}.
+\textbf{Choice of the embedding model.} Before the pipeline was finalised we compared three local embedding models on an earlier hand-annotated sample (18--19 November, 3{,}413 articles), with the same article-to-story algorithm. In that sample about 87\% of the groups contained a single article, so the classic B-cubed (F$_{0.5}$ between 0.90 and 0.97 for all models) said little about how they group the stories that matter. Table~\ref{tab:models} therefore compares the models on pairwise scores and on the stories with more than one article (1{,}107 articles), as differences from Snowflake; since that annotation used finer-grained facts over two days, only the comparison between models is meaningful, not the absolute values. Mixedbread is marginally more precise but finds fewer of the articles that belong together; EmbeddingGemma finds more of them but merges far more different stories. Snowflake offers the best balance and is four to seven times faster, which matters on a CPU server that must keep up with the stream.
 
 \begin{table}[H]
 \centering\small
-\caption{Embedding models on the 18--19 November sample (precision / recall).}
+\caption{Embedding models on the 18--19 November sample: differences from Snowflake Arctic Embed (33M), the model in use.}
 \label{tab:models}
-\begin{tabular}{@{}lcccc@{}}
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-Model & B-cubed, all articles & Pairwise & Multi-article stories only & Speed (texts/s) \\
+& \multicolumn{2}{c}{Pairwise} & \multicolumn{2}{c}{Multi-article stories} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model & Precision & Recall & Precision & Recall & Speed \\
 \midrule
-\textbf{Snowflake Arctic Embed (33M)} & \textbf{0.98 / 0.92} & \textbf{0.84 / 0.49} & \textbf{0.99 / 0.79} & \textbf{18.3} \\
-Mixedbread & 0.99 / 0.90 & 0.93 / 0.37 & 0.99 / 0.72 & 2.5 \\
-EmbeddingGemma & 0.89 / 0.96 & 0.51 / 0.73 & 0.95 / 0.90 & 4.4 \\
+\textbf{Snowflake (reference)} & -- & -- & -- & -- & \textbf{18.3 texts/s} \\
+Mixedbread & $+0.09$ & $-0.12$ & $0.00$ & $-0.07$ & $7\times$ slower \\
+EmbeddingGemma & $-0.33$ & $+0.24$ & $-0.04$ & $+0.11$ & $4\times$ slower \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -317,7 +374,23 @@ EmbeddingGemma & 0.89 / 0.96 & 0.51 / 0.73 & 0.95 / 0.90 & 4.4 \\
 
 To show the coverage measure at work outside the observatory, we asked whether, for large listed companies, \emph{trading days with abnormally high news coverage coincide with abnormally large stock moves, net of the market}. The study applies the same idea of coverage (articles and outlets from GNews) to a different selection of news: a GNews search per company name for each close-to-close window, stored in a separate archive and shown on the site's \texttt{/markets} page. It does not use the observatory's events and topics.
 
-\textbf{Design.} Eight Dow Jones companies (AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE), 64 trading sessions from 9 September to 8 December 2026, after a 20-session baseline: 512 company-days, all with news collected. Coverage is $C = \log(1 + \text{articles})$ using the total declared by GNews (278 windows had more than the 25 articles returned), and \emph{abnormal coverage} is its deviation from the previous 20 sessions. The abnormal return is the company's log return minus that of SPY; prices come from Twelve Data and earnings dates from the SEC. Four hypotheses were fixed in a protocol before the analysis: same-day association with $|AR|$ (H1), coverage leading the move (H2), the move leading coverage (H3), and coverage with the sign of $AR$ (H4). Estimates are Spearman correlations over all company-days with 95\% intervals from a 5-day block bootstrap common to all companies, and Benjamini--Hochberg correction~\cite{bh} over the four hypotheses.
+\textbf{Design.} Eight Dow Jones companies (AAPL, AMZN, BA, DIS, GOOGL, MCD, MSFT, NKE), 64 trading sessions from 9 September to 8 December 2026, after a 20-session baseline: 512 company-days, all with news collected. Coverage is $C = \log(1 + \text{articles})$ using the total declared by GNews (278 windows had more than the 25 articles returned), and \emph{abnormal coverage} is its deviation from the previous 20 sessions. The abnormal return is the company's log return minus that of SPY; prices come from Twelve Data and earnings dates from the SEC. Four hypotheses were fixed in a protocol before the analysis: same-day association with $|AR|$ (H1), coverage leading the move (H2), the move leading coverage (H3), and coverage with the sign of $AR$ (H4).
+Estimates are computed using Spearman's rank correlation coefficient
+($\rho$) across all available company-day observations. This measure
+assesses the strength and direction of a monotonic relationship
+between two variables without assuming linearity. It ranges from
+$-1$ (perfect negative association) to $+1$ (perfect positive
+association), with values close to zero indicating little or no
+monotonic association. We compute 95\% confidence intervals using
+a block bootstrap with 1,000 resamples of five consecutive trading
+days, keeping all companies together within each block to account
+for temporal dependence and correlations across companies.
+Since four hypotheses are tested simultaneously, we apply the
+Benjamini--Hochberg correction~\cite{bh} to control the false
+discovery rate, i.e., the expected proportion of false positives
+among statistically significant findings. Results are considered
+statistically significant when the adjusted $p$-value ($q$)
+is below $0.05$.
 
 \begin{table}[H]
 \centering\small
@@ -347,7 +420,7 @@ H4 & coverage and sign of $AR$ & $-0.06$ ($-0.15$; 0.01) & $-0.05$ ($-0.16$; 0.0
 %=====================================================================
 \section{Conclusion}
 
-The observatory answers its research question with a measure that is reliable where it matters most. On a given day the most covered stories can be identified automatically --- eight of the ten largest stories of an annotated day, with the leading ones in the right order and about 90\% of their outlets --- but coverage of online headlines is strikingly dispersed: most stories are covered by a single article, and the largest ones reach only a few percent of the day. Over time, topics show distinct shapes, from long political sagas with repeated peaks to single, widely syndicated science announcements. The counts are lower bounds, precise for the head of the distribution and fragmented in its tail, a limit that comes from how different wordings of the same story look to a compact embedding model. A larger or multilingual model, more sources (e.g.\ outlet RSS feeds) and more languages are the natural next steps. Code, documentation and experiment reports are available at \repo.
+The observatory answers its research question with a measure that is reliable where it matters most. On a given day the most covered stories can be identified automatically --- 33 of the 40 daily top-ten stories over four annotated days, with most of their outlets, and almost no article attributed to the wrong story --- but coverage of online headlines is strikingly dispersed: most stories are covered by a single article, and the largest ones reach only a few percent of the day. Over time, topics show distinct shapes, from long political sagas with repeated peaks to single, widely syndicated science announcements. The counts are lower bounds, precise for the head of the distribution and fragmented in its tail, a limit that comes from how different wordings of the same story look to a compact embedding model. A larger or multilingual model, more sources (e.g.\ outlet RSS feeds) and more languages are the natural next steps. Code, documentation and experiment reports are available at \repo.
 
 %=====================================================================
 \small
