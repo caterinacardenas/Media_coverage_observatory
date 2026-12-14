@@ -26,6 +26,8 @@ from experiments.clustering.story_replay import NearTopics  # noqa: E402
 from experiments.clustering.story_input import (  # noqa: E402
     load_archive_window, load_gold_json, load_reference, load_stream,
 )
+import os  # noqa: E402
+
 from observatory.clustering import ClusteringSettings  # noqa: E402
 from observatory.event_merges import day_groups  # noqa: E402
 from observatory.models import parse_timestamp  # noqa: E402
@@ -62,6 +64,11 @@ def score(gold, predicted):
             "precision": sum(precision) / len(precision) if precision else None,
             "recall": sum(recall) / len(recall) if recall else None,
             "precision_units": len(precision), "recall_units": len(recall),
+        },
+        # As in the v13 benchmark: each unit counts itself, so singletons score 1.
+        "bcubed_with_self": {
+            "precision": sum(n * n / pred_size[p] for (g, p), n in cells.items()) / len(gold),
+            "recall": sum(n * n / gold_size[g] for (g, p), n in cells.items()) / len(gold),
         },
         "pairwise": {
             "precision": tp / predicted_pairs if predicted_pairs else None,
@@ -169,6 +176,20 @@ def main_pages(ordered, vectors, reference, event_of, topic_of):
                       for page in pages]}
 
 
+def v13_scores(snapshot, gold_path, ordered, boundary, predicted_event, article_topic):
+    """Score with the v13 benchmark code: days after the boundary, gold events crossing it left out."""
+    from experiments.clustering.gold import load_gold
+
+    os.environ["BENCH_SNAPSHOT"], os.environ["BENCH_GOLD"] = str(snapshot), str(gold_path)
+    holdout = {article.id for article in ordered if article.publication_day > boundary}
+    gold = load_gold(holdout, boundary, "verification")
+    topics = gold.topic_metrics({a: a for a in gold.article_topics | gold.events.keys() if a in article_topic},
+                                article_topic)
+    return {"boundary": boundary, "holdout_articles": len(holdout), "boundary_articles": gold.boundary_articles,
+            "events": gold.event_metrics(predicted_event), "topics": topics,
+            "events_live_scoring": score(gold.events, predicted_event)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, help="Annotated snapshot (with --gold)")
@@ -178,6 +199,9 @@ def main():
     parser.add_argument("--from-day", help="First publication day replayed from --archive (warm-up before the gold)")
     parser.add_argument("--history", type=Path)
     parser.add_argument("--embedding-archive", type=Path)
+    parser.add_argument("--experiment-cache", type=Path, help="Embedding benchmark cache SQLite file")
+    parser.add_argument("--reviewed-only", action="store_true", help="Replay only reviewed articles of --snapshot")
+    parser.add_argument("--v13-boundary", help="Also score with the v13 benchmark protocol after this day")
     parser.add_argument("--output", type=Path, required=True, help="JSON file to write")
     parser.add_argument("--near-threshold", type=float,
                         help="Also link a new event to the topic of the event a looser matcher would have joined")
@@ -197,7 +221,7 @@ def main():
     args = parser.parse_args()
     settings = ClusteringSettings.from_env()
     paths = {k: getattr(args, k).resolve(strict=True) if getattr(args, k) else None
-             for k in ("snapshot", "gold", "history", "embedding_archive", "archive", "gold_json")}
+             for k in ("snapshot", "gold", "history", "embedding_archive", "archive", "gold_json", "experiment_cache")}
     if paths["archive"]:
         if not (paths["gold_json"] and args.from_day):
             parser.error("--archive needs --gold-json and --from-day")
@@ -208,6 +232,7 @@ def main():
             parser.error("Give --snapshot and --gold, or --archive with --gold-json")
         reference = load_reference(paths["gold"], paths["snapshot"])
         ordered, vectors, metadata = load_stream(paths["snapshot"], paths["history"], paths["embedding_archive"],
+                                                 paths["experiment_cache"], reviewed_only=args.reviewed_only,
                                                  reference=reference)
     options = {"review_hours": 48, "neighbors": 10, "similarity": 0.65, "anchor_min": 2, "anchor_df": 10,
                "anchor_cos": 0.80, "anchor_days": 7, "anchor_specific": True}
@@ -282,6 +307,10 @@ def main():
             article_topic = {a: topics[stream.event_for[a]] for a in gold_topics}
             results["article_topic_end_to_end"] = both(gold_topics, article_topic)
             results["pending_events_at_end"] = len(rule.pending)
+            if args.v13_boundary:
+                every_topic = {a: topics[d] for a, d in stream.event_for.items()}
+                results["v13_protocol"] = v13_scores(paths["snapshot"], paths["gold"], ordered, args.v13_boundary,
+                                                     predicted_event, every_topic)
             if args.pages:
                 topic_of = {a: topics[d] for a, d in stream.event_for.items()}
                 results["main_pages"] = main_pages(ordered, vectors, reference, predicted_event, topic_of)
