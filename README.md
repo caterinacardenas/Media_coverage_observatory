@@ -1,16 +1,47 @@
 # Media Coverage Observatory
 
-Progetto del corso Web and Data Science del Politecnico di Milano. Il sito mostra quanti articoli e quante testate del corpus osservato hanno coperto un evento o un topic. L'interfaccia è in inglese e le date del sito seguono `Europe/Rome`. [Definizione del prodotto](PRODUCT_DEFINITION.md)
+**What is the world talking about today?** The observatory collects English-language headlines from the [GNews API](https://gnews.io) every 30 minutes, groups them automatically into *events* (the stories of the day) and multi-day *topics* with a small local embedding model (`snowflake-arctic-embed:33m` via Ollama), and shows how many articles and how many distinct outlets covered each of them, for today and for any past day. It measures coverage in the observed corpus, not the importance or truthfulness of a story.
+
+Group 12 project for the Web and Data Science course at Politecnico di Milano, by Nicola Rota and Morena Caterina Cardenas Estrada (December 2026).
+
+## Report and presentation
+
+- **Technical report**: [`report/latex/team12_technical_report.tex`](report/latex/team12_technical_report.tex). Compile it with `latexmk -pdf team12_technical_report.tex` from `report/latex/`, or upload that folder to Overleaf. The figures come from [`report/REPORT_FIGURES.md`](report/REPORT_FIGURES.md) and are recomputed from the archive by [`report/compute_figures.py`](report/compute_figures.py).
+- **Slides**: [`report/deliverables/team12_presentation_slides.pdf`](report/deliverables/team12_presentation_slides.pdf).
+- **Live site**: <https://serverino-dell.tail828380.ts.net:10000/>, served from the project's own server, so it may be offline.
+
+## Quick start with demo data
+
+You need Python 3.10 or later. The demo builds a SQLite archive of invented articles, so it needs neither a GNews key nor Ollama.
+
+```bash
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt      # Windows: .venv\Scripts\python.exe
+.venv/bin/python -m observatory --database var/demo.sqlite3 demo
+.venv/bin/python -m observatory --database var/demo.sqlite3 serve
+```
+
+Then open <http://127.0.0.1:8000>. Run the tests with `python -m unittest discover -s tests -v`.
+
+## Repository layout
+
+| Path | Content |
+| --- | --- |
+| `observatory/` | The application: GNews acquisition, archive (SQLite), embeddings and clustering into events and topics, Flask dashboard, and the optional coverage-and-markets study (`observatory/markets/`). |
+| `experiments/`, `scripts/` | Clustering, labelling and topic-rule benchmarks and replays. |
+| `quality/` | Manual annotation guide, benchmark and evaluation reports. |
+| `report/` | Technical report (LaTeX), figures and their computation, slides. |
+| `tests/` | Unit tests. |
+
+The documentation below, for development and server operation, is in Italian.
+
+---
+
+## Panoramica (italiano)
+
+Il sito mostra quanti articoli e quante testate del corpus osservato hanno coperto un evento o un topic. L'interfaccia è in inglese e le date del sito seguono `Europe/Rome`. [Definizione del prodotto](PRODUCT_DEFINITION.md)
 
 Il [registro degli esperimenti](REGISTRO_ESPERIMENTI.md) raccoglie i risultati, i riferimenti ai commit e la mappa delle cartelle di lavoro.
-
-## Da fare
-
-- [ ] **Qualità del clustering.** Confrontare Snowflake con modelli alternativi usando il riferimento annotato e valutare un cambio se riduce gli errori. [Riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md)
-- [ ] **Raggruppamento evento → topic.** Ridurre ancora la contaminazione della regola `near`, limitata dal 7 dicembre agli eventi attivi nelle ultime 24 ore, e controllare a campione le decisioni `near_merge` e `shared_anchor`. Direzioni e stato di partenza in [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md).
-- [ ] **Articoli in italiano su GNews.** Rilevare giorno per giorno quali articoli e testate restituisce GNews con `lang=it`, quanti articoli unici si ottengono e dove il campionamento limita i risultati.
-- [ ] **Copertura e mercati.** Completare la revisione delle ricerche, lo storico e il protocollo `quality/07_MARKETS_COVERAGE_PROTOCOL.md`, poi attivare `markets-daily` con un timer. Vedi [Copertura e mercati](#copertura-e-mercati-studio-facoltativo).
-- [ ] **Feed RSS.** Verificare se i feed delle testate possono alimentare l'osservatorio, controllando disponibilità, frequenza di aggiornamento e metadati forniti.
 
 ## Avvio locale con dati di prova
 
@@ -71,12 +102,12 @@ Description=Coverage and markets daily update
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/nicola-rota/projects/Media_coverage_observatory
+WorkingDirectory=%h/projects/Media_coverage_observatory
 EnvironmentFile=%h/.config/media-coverage-observatory/markets.env
 LoadCredential=gnews:%h/.config/media-coverage-observatory/gnews.key
 LoadCredential=twelve-data:%h/.config/media-coverage-observatory/twelve-data.key
 Environment=GNEWS_API_KEY_FILE=%d/gnews TWELVE_DATA_API_KEY_FILE=%d/twelve-data
-ExecStart=/home/nicola-rota/projects/Media_coverage_observatory/.venv/bin/python -m observatory markets-daily --companies observatory/markets/companies.json
+ExecStart=%h/projects/Media_coverage_observatory/.venv/bin/python -m observatory markets-daily --companies observatory/markets/companies.json
 ```
 
 `~/.config/systemd/user/observatory-markets.timer`
@@ -234,3 +265,11 @@ I benchmark sono replay su archivi annotati: v364 copre il 22–26 novembre 2026
 - `reports.py` calcola i conteggi e distingue i giorni osservati da quelli parziali o mancanti. `web.py`, `templates/` e `static/` rendono le pagine e i grafici.
 
 Esegui i test con `python -m unittest discover -s tests -v` dall'ambiente virtuale. Per confrontare i modelli di embedding, segui il [riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md). Il comando `recluster` ricostruisce i gruppi con i parametri correnti, riutilizza i vettori compatibili e lascia consultabili gli ID delle versioni precedenti. Usa gli stessi parametri quando riavvii il worker.
+
+## Da fare
+
+- [ ] **Qualità del clustering.** Confrontare Snowflake con modelli alternativi usando il riferimento annotato e valutare un cambio se riduce gli errori. [Riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md)
+- [ ] **Raggruppamento evento → topic.** Ridurre ancora la contaminazione della regola `near`, limitata dal 7 dicembre agli eventi attivi nelle ultime 24 ore, e controllare a campione le decisioni `near_merge` e `shared_anchor`. Direzioni e stato di partenza in [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md).
+- [ ] **Articoli in italiano su GNews.** Rilevare giorno per giorno quali articoli e testate restituisce GNews con `lang=it`, quanti articoli unici si ottengono e dove il campionamento limita i risultati.
+- [ ] **Copertura e mercati.** Completare la revisione delle ricerche, lo storico e il protocollo `quality/07_MARKETS_COVERAGE_PROTOCOL.md`, poi attivare `markets-daily` con un timer. Vedi [Copertura e mercati](#copertura-e-mercati-studio-facoltativo).
+- [ ] **Feed RSS.** Verificare se i feed delle testate possono alimentare l'osservatorio, controllando disponibilità, frequenza di aggiornamento e metadati forniti.
