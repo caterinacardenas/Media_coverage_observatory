@@ -1,0 +1,79 @@
+\documentclass[10pt,a4paper]{article}
+% Group 12 -- Web and Data Science, Politecnico di Milano
+% Compile: latexmk -pdf team12_AI_use_error_analysis.tex
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{3pt}
+
+\title{\vspace{-1.2cm}\textbf{AI Use and Error Analysis}\\[2pt]
+\large Media Coverage Observatory}
+\author{Nicola Rota and Morena Caterina Cardenas Estrada \\[2pt]
+\small Web and Data Science, Politecnico di Milano}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+%=====================================================================
+\section{Tools and division of work}
+
+Both team members used two AI coding agents, \textbf{Claude Code} and \textbf{Codex}, throughout the project. The project had to be built in less than a month, and the agents made that possible. We kept a clear division of roles:
+
+\begin{itemize}
+\item \textbf{Decided by us:} the research question, the choice of the embedding model, the clustering thresholds, the definition of an \emph{event} as the story of the day, and every method change. We based these decisions on experiments that the agents ran and reported.
+\item \textbf{Produced by the AI:} almost all of the code (acquisition, clustering, dashboard, benchmark and figure scripts), the experiments and their measurements, and the reference annotations used for evaluation.
+\item \textbf{Written together:} the technical report. We wrote the structure, the agents drafted the sections, and we reviewed and rewrote each section repeatedly until we were satisfied.
+\end{itemize}
+
+The AI that runs inside the product is a different thing: a small local embedding model (\texttt{snowflake-arctic-embed:33m} via Ollama) that only turns text into vectors. No generative model and no external AI service is used by the live system.
+
+%=====================================================================
+\section{How outputs were verified}
+
+\begin{itemize}
+\item \textbf{Tests.} The agents wrote and ran the tests themselves before pushing to \texttt{main} and before any live release. Final checks (real embedding model, database, smoke tests) ran on the project server, and only we could authorise a deploy.
+\item \textbf{Measurement instead of trust.} A method change was adopted only if it improved its scores against the reference annotations. We did not accept the agent's statement that a change was better.
+\item \textbf{Hand checks.} We read a random sample of about 200 of the AI's annotation decisions and found all of them correct. Before adopting a change, we also looked at the events and topics it produced, to check that the articles grouped together really told the same story.
+\item \textbf{Shared experiment log.} Every experiment was recorded in common Markdown files with its input, parameters, output and decision. Because several agents and sessions worked on the project, this was their shared memory: it kept them from repeating experiments, from inventing past results, and from going back to approaches already rejected.
+\item \textbf{Report review.} We reviewed every section of the report against the measured results and rewrote it until we agreed with each claim.
+\end{itemize}
+
+%=====================================================================
+\section{Recurring errors}
+
+We describe the kinds of error that came up repeatedly, not single episodes.
+
+\begin{itemize}
+\item \textbf{Confident claims that were false.} The agents presented wrong conclusions in the same assured tone as correct ones. Nothing in the answer signalled the error.
+\item \textbf{Misreading results.} The most costly error was a wrong interpretation of a metric. The agent then built further experiments on that reading and moved the work in a wrong direction. These errors were usually recognised only after we questioned the conclusion, not by the agent on its own. This is one reason why we changed the clustering and grouping method several times.
+\item \textbf{Overstated wording.} Draft text described the results more strongly than the evidence supported. We toned it down during the review.
+\item \textbf{Loss of context.} Without written notes, a new session or a different agent did not know what had already been tried and decided, and could repeat or contradict earlier work. The shared experiment log was our answer to this.
+\end{itemize}
+
+Errors in the code itself were less of a problem, because tests and measurements exposed them. Errors in the \emph{reasoning about results} were harder to find: only a person who questioned the conclusion caught them.
+
+%=====================================================================
+\section{Remaining limitations}
+
+\begin{itemize}
+\item The reference annotations come from a single AI annotator. Only about 200 decisions were checked by hand, and borderline cases were not checked by a second person. Errors in the reference also affect every score measured against it.
+\item The tests were written and run by the same agents that wrote the code, so they can share its blind spots.
+\item Our review of the AI's reasoning depended on noticing that something was wrong. It was not systematic, so some wrong interpretations may have gone unnoticed.
+\item Most of the code was generated and we did not read all of it line by line. We relied on tests, measurements and the behaviour of the live system.
+\end{itemize}
+
+Looking back, we would ask the agents from the start to explain how they read every metric, and we would annotate a small reference set by hand to check the AI annotator against it.
+
+\end{document}
