@@ -274,7 +274,7 @@ Esegui i test con `python -m unittest discover -s tests -v` dall'ambiente virtua
 ## Da fare
 
 - [ ] **Qualità del clustering.** Confrontare Snowflake con modelli alternativi usando il riferimento annotato e valutare un cambio se riduce gli errori. [Riferimento manuale](quality/01_MANUAL_EVENT_TOPIC_ANNOTATION_GUIDE.md)
-- [ ] **Raggruppamento evento → topic.** Ridurre ancora la contaminazione della regola `near`, limitata dal 7 dicembre agli eventi attivi nelle ultime 24 ore, e controllare a campione le decisioni `near_merge` e `shared_anchor`. Direzioni e stato di partenza in [PROSSIMI_PASSI.md](PROSSIMI_PASSI.md).
+- [ ] **Raggruppamento evento → topic.** Ridurre ancora la contaminazione della regola `near`, limitata dal 7 dicembre agli eventi attivi nelle ultime 24 ore, e controllare a campione le decisioni `near_merge` e `shared_anchor`.
 - [ ] **Articoli in italiano su GNews.** Rilevare giorno per giorno quali articoli e testate restituisce GNews con `lang=it`, quanti articoli unici si ottengono e dove il campionamento limita i risultati.
 - [ ] **Copertura e mercati.** Completare la revisione delle ricerche, lo storico e il protocollo `quality/07_MARKETS_COVERAGE_PROTOCOL.md`, poi attivare `markets-daily` con un timer. Vedi [Copertura e mercati](#copertura-e-mercati-studio-facoltativo).
 - [ ] **Feed RSS.** Verificare se i feed delle testate possono alimentare l'osservatorio, controllando disponibilità, frequenza di aggiornamento e metadati forniti.
