@@ -6,7 +6,8 @@ Group 12 project for the Web and Data Science course at Politecnico di Milano, b
 
 ## Report and presentation
 
-- **Technical report**: [`report/latex/team12_technical_report.tex`](report/latex/team12_technical_report.tex). Compile it with `latexmk -pdf team12_technical_report.tex` from `report/latex/`, or upload that folder to Overleaf. The figures come from [`report/REPORT_FIGURES.md`](report/REPORT_FIGURES.md) and are recomputed from the archive by [`report/compute_figures.py`](report/compute_figures.py).
+- **Technical report**: [`report/deliverables/team12_technical_report.pdf`](report/deliverables/team12_technical_report.pdf). The LaTeX source is in [`report/latex/`](report/latex/); the figures come from [`report/REPORT_FIGURES.md`](report/REPORT_FIGURES.md) and are recomputed from the archive by [`report/compute_figures.py`](report/compute_figures.py).
+- **AI use and error analysis**: [`report/deliverables/team12_AI_use_error_analysis.pdf`](report/deliverables/team12_AI_use_error_analysis.pdf).
 - **Slides**: [`report/deliverables/team12_presentation_slides.pdf`](report/deliverables/team12_presentation_slides.pdf).
 - **Live site**: <https://serverino-dell.tail828380.ts.net:10000/>, served from the project's own server, so it may be offline.
 
@@ -32,6 +33,10 @@ Then open <http://127.0.0.1:8000>. Run the tests with `python -m unittest discov
 | `quality/` | Manual annotation guide, benchmark and evaluation reports. |
 | `report/` | Technical report (LaTeX), figures and their computation, slides. |
 | `tests/` | Unit tests. |
+
+## License
+
+The code is released under the [MIT License](LICENSE). The bundled D3 and Observable Plot libraries in `observatory/static/vendor/` keep their own licenses. News headlines shown by the site belong to their publishers.
 
 The documentation below, for development and server operation, is in Italian.
 
